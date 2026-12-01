@@ -45,6 +45,9 @@ SKIP_PREFIX = (
     "docs/minutes/",
     "docs/process/check_report.md",
     "docs/process/agent_def_check_report.md",
+    "docs/process/phase_metrics.jsonl",
+    "docs/process/.verify_cache.json",
+    "docs/process/.regression_baseline.json",
 )
 SKIP_HINT = ("記入例", "（例", "例:", "例）", "<name>", "<ペルソナ名>", "MyCompany",
              "<path>", "YYYY", "SPEC.md")
