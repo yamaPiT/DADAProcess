@@ -1,11 +1,10 @@
 # scratch/ — テンプレートメンテ用スクリプト
 
-本ディレクトリは **DADAプロセスでプログラムやエージェント定義を作るときのものではありません。**
-このリポジトリ（DADAProcess テンプレート）自体を改訂する開発者向けです。
+本ディレクトリは **DADAプロセス本体の保守者向け** です（このテンプレートを使ってソフトウェアやエージェント定義を開発するときは使用しません。利用者向けの正式なツール自動テストは `tests/` 配下にあります）。
 
-実行はリポジトリのルートから行います。追加パッケージは不要です（Python 3 標準ライブラリのみ）。
+リポジトリルートから、追加パッケージなし（Python 3 標準ライブラリのみ）で実行します。
 
-```text
+```bash
 python scratch/linkcheck.py
 python scratch/anchorcheck.py
 python scratch/regress.py
@@ -13,24 +12,17 @@ python scratch/test_asdoq_reviewer.py
 python scratch/update_readme.py
 ```
 
-Windows のコンソールが cp932 のときは、スクリプト側で UTF-8 出力に切り替えるか、次でもよいです。
-
-```text
-$env:PYTHONIOENCODING = "utf-8"
-```
+Windows コンソールで文字化けする場合は、実行前に `$env:PYTHONIOENCODING = "utf-8"` を設定してください。
 
 ## スクリプト一覧
 
-| ファイル | 目的 | いつ使うか |
+| ファイル | 目的 | 実行タイミング |
 | :--- | :--- | :--- |
-| `linkcheck.py` | Markdown 内のリポジトリパス参照が実在するかを検査する | README・スキル・ガイドラインを改訂したあと |
-| `anchorcheck.py` | 同一ファイル内の `[表示](#アンカー)` が、見出しスラッグまたは HTML の `<a id>` / `<a name>` に解決できるかを検査する | README の目次・章リンクを改訂したあと |
-| `regress.py` | `tools/dada_check.py` の回帰テスト（合成した最小成果物で終了コードを確認） | `dada_check.py` を改訂したあと |
-| `test_asdoq_reviewer.py` | `tools/asdoq_lint.py`・`asdoq_dictionary.json`・`export_skillset.py`・`asdoq-reviewer` スキル群の自動単体テスト一式（15件） | ASDoQレビュー機構・辞書・切り出しツール・READMEを改訂したあと |
-| `update_readme.py` | README 内の Global Rules 引用ブロック（`<RULE[user_global]>` … `</RULE[user_global]>`）を、スクリプト先頭のテンプレートで置換する | Global Rules の例文だけを一括更新したいとき |
+| `linkcheck.py` | Markdown 内のリポジトリパス参照実在検査 | `README.md`・スキル・ガイドライン改訂後 |
+| `anchorcheck.py` | 同一ファイル内 `#アンカー` の解決検査 | 目次・見出し・HTML `<a id>` 改訂後 |
+| `regress.py` | `tools/dada_check.py` の最小スモーク確認 | `dada_check.py` 改訂後（公式回帰は `tests/`） |
+| `test_asdoq_reviewer.py` | ASDoQレビュー機構・辞書・`export_skillset.py`・`README.md` 整合検証（15件） | ASDoQ関連や `README.md` 改訂後 |
+| `update_readme.py` | `README.md` 内の Global Rules 引用ブロック一括置換 | Global Rules テンプレート改訂時 |
 
-## 注意
-
-- **`anchorcheck.py` は HTML 明示アンカーを収集する。** README.md は日本語見出し・絵文字見出しのリンク先を安定させるため `<a id="...">` を置いている。見出しテキストから GitHub 方式で作ったスラッグだけを正とすると、目次が誤ってリンク切れになる。HTML id を廃止してスラッグに統一しないこと。
-- **`update_readme.py` は README.md を上書きする。** 実行前に diff を確認すること。カレントディレクトリはリポジトリルートであること。
-- 検査対象ファイルの一覧は、各スクリプト先頭の `TARGETS`（`regress.py` は対象外）が正である。新しいガイド文書を足したら `linkcheck.py` / `anchorcheck.py` の対象も更新する。
+> [!NOTE]
+> `README.md` では日本語・絵文字見出しのアンカー互換を保つため `<a id="...">` を維持しています。見出しを改訂しても既存の HTML id アンカーは削除しないでください。

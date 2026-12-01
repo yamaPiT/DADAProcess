@@ -57,7 +57,9 @@ def _make_base_agents_root(root: Path, agents_content: str | bytes, ref_exists: 
         "description: テスト用のサンプルスキル定義ファイルです。\n"
         "---\n\n"
         "参照: `docs/guidelines/ref.md`\n"
-        "出力先キャッシュ: `docs/process/.verify_cache.json` / `docs/process/benchmark_report.md`\n\n"
+        "出力先キャッシュ: `docs/process/.verify_cache.json` / `docs/process/benchmark_report.md` / "
+        "`docs/process/phase_metrics.jsonl` / `docs/process/.regression_baseline.json` / "
+        "`docs/process/revision_benchmark_report.md` / `docs/process/autoloop_log.md`\n\n"
         "## 禁止事項\n- 禁止事項テスト。\n",
         encoding="utf-8",
     )
@@ -142,6 +144,43 @@ class TestAgentDefCheckUnit010(unittest.TestCase):
         self.assertIn("役割の純化", out_kw.getvalue())
         self.assertEqual(rc_ref, 1)
         self.assertIn("docs/guidelines/ref.md", out_ref.getvalue())
+
+    def test_eval_carryover_format_and_single_trial_detection(self) -> None:
+        """UNIT-006 (REQ-005): eval_report.md の正規 Carry-over 合格・不正 Carry-over 及び 1回試行 High 検知を検証する。"""
+        # Arrange (準備): (1) 正規Carry-over合格、(2) 不正Carry-over、(3) 1回試行違反 の3パターンを準備する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for name, ev_line, expected_rc in (
+                ("valid_co", "| EV-001 | TC-001 | 10回 | 10回 | 100% | 90%以上 | Carry-over（v1.0 Pass / 影響なし） |\n", 0),
+                ("bad_co", "| EV-001 | TC-001 | 10回 | 10回 | 100% | 90%以上 | Carry-over |\n", 1),
+                ("one_trial", "| EV-001 | TC-001 | 1回 | 1回 | 100% | 90%以上 | 合格 |\n", 1),
+            ):
+                root = Path(tmpdir) / name
+                _make_base_agents_root(
+                    root,
+                    "# 憲法\n- ドキュメント絶対主義\n- 承認ゲート\n- アテンション\n- 役割の純化\n",
+                )
+                art = root / "docs" / "artifacts"
+                art.mkdir(parents=True, exist_ok=True)
+                (art / "SWP6_テスト.md").write_text(
+                    "# SWP6\n| 評価ID | 対応TC |\n| :--- | :--- |\n| EV-001 | TC-001 |\n",
+                    encoding="utf-8",
+                )
+                proc = root / "docs" / "process"
+                proc.mkdir(parents=True, exist_ok=True)
+                (proc / "eval_report.md").write_text(
+                    "# Eval\n| 評価ID | 対応TC | 試行回数 | 合格数 | 合格率 | 閾値 | 判定 |\n"
+                    "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                    + ev_line,
+                    encoding="utf-8",
+                )
+
+                # Act (実行): agent_def_check.py eval を実行する
+                out_buf = io.StringIO()
+                with redirect_stdout(out_buf):
+                    rc = agent_def_check.main(["eval", "--root", str(root), "--no-report"])
+
+                # Assert (検証): 期待どおり 0 または 1 が返ること
+                self.assertEqual(rc, expected_rc, msg=f"{name}: {out_buf.getvalue()}")
 
 
 if __name__ == "__main__":

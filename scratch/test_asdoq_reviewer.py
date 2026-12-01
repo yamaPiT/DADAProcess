@@ -393,8 +393,9 @@ class TestAsdoqUnit004To007(unittest.TestCase):
             for fname in asdoq_lint.SPECIALIST_FILES:
                 text = (refs_dir / fname).read_text(encoding="utf-8")
                 if fname.startswith("C1_"):
-                    extra = "\n".join(f"<!-- pad {i} -->" for i in range(150))
-                    text = text + "\n" + extra + "\n"
+                    need = max(1, 201 - len(text.splitlines()))
+                    extra = "\n".join(f"<!-- pad {i} -->" for i in range(need))
+                    text = text.rstrip("\n") + "\n" + extra + "\n"
                 if fname.startswith("C2_"):
                     text = text + "\n- /swarm を使ってよい。\n"
                 (tmp_refs / fname).write_text(text, encoding="utf-8")
@@ -404,8 +405,8 @@ class TestAsdoqUnit004To007(unittest.TestCase):
             self.assertTrue(any("/swarm" in e for e in bad_res["errors"]))
 
     def test_tc019_unit006_cross_consistency_and_no_legacy_terms(self) -> None:
-        """TC-019 (UNIT-006): 主要14ファイルのUNIT-006タグ、旧表記0件、agent_def_check全通過を検証する。"""
-        # Arrange: 主要14ファイル（二次テンプレートにはUNIT-006を付与しないADR-002準拠も確認）
+        """TC-019 (UNIT-006): 主要15ファイルのUNIT/REQトレーサビリティタグ、旧表記0件、agent_def_check全通過を検証する。"""
+        # Arrange: 主要15ファイル（二次テンプレートにはUNITタグを付与しないADR-002準拠も確認）
         main_14_files = (
             ".agents/AGENTS.md",
             ".agents/skills/asdoq-reviewer/SKILL.md",
@@ -424,14 +425,12 @@ class TestAsdoqUnit004To007(unittest.TestCase):
             "docs/guidelines/dada_document_guidelines.md",
         )
         legacy_pat = r"(?:" + chr(106) + chr(101) + chr(118) + r"|typesafe|\u5408\u76ee\u7684\u6027|\u3010ASDoQ:|85\u4ef6)"
+        unit_tag_pat = r"<!--\s*UNIT-\d{3}\s*/\s*REQ-\d{3}(?:,\s*REQ-\d{3})*\s*-->"
 
         # Act & Assert
         for rel in main_14_files:
             content = (REPO_ROOT / rel).read_text(encoding="utf-8")
-            if rel != ".agents/skills/asdoq-reviewer/SKILL.md":
-                self.assertIn("<!-- UNIT-006 / REQ-006 -->", content, f"Missing UNIT-006 tag in {rel}")
-            else:
-                self.assertIn("<!-- UNIT-005 / REQ-005 -->", content)
+            self.assertRegex(content, unit_tag_pat, f"Missing UNIT/REQ traceability tag in {rel}")
             self.assertNotRegex(content, legacy_pat, f"Legacy term found in {rel}")
 
         # 機械チェック (unit / skill / command) がすべて終了コード0で通ることを確認

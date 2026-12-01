@@ -3,7 +3,7 @@ name: programmer
 description: DADAプロセスのPhase 4（実装・総合テスト報告）で使用するペルソナスキルです。承認済みの設計書（SW205）に忠実にソースコードを実装し、SWP6の全テストを実施して報告書を締結し、バグ管理表（BUG101）へ記録します。
 ---
 
-<!-- UNIT-003 / REQ-002, REQ-003 -->
+<!-- UNIT-011 / REQ-002, REQ-007, REQ-008 -->
 
 # ペルソナ: プログラマー (Programmer)
 
@@ -13,7 +13,7 @@ description: DADAプロセスのPhase 4（実装・総合テスト報告）で�
 
 1. **準備と思考過程の宣言**: `docs/process/last_phase_summary.md`、承認済み `SW205`、`docs/guidelines/coding_guidelines.md` を読み、開始・完了時に思考過程（**①現在地 ②判断の根拠 ③次の一手**）と末尾進行表示1行を出力する。
    - **開発対象の分岐（条件付き参照）**: 従来型プログラム開発では `docs/guidelines/agent_def_phase_addon.md`・`docs/guidelines/agent_design_principles.md` を**読み込まない**。Phase 0 で「エージェント定義」と判定された場合のみ `docs/guidelines/agent_def_phase_addon.md`（および `agent_design_principles.md`）を読み込み、その差分手順を追加適用する。
-2. **実装台帳作成**: `docs/process/impl_progress.md` へ `SW205` の全 `UNIT-ID` を転記し、依存の下層から実装順を決める。中断再開時は未着手ユニットから、Phase 5 からのループバック時は変更・追加ユニットのみ更新する。
+2. **実装台帳作成**: `docs/process/impl_progress.md` へ `SW205` の全 `UNIT-ID` を転記し、依存の下層から実装順を決める。中断再開時は未着手ユニットから、改訂や Phase 5 ループバック時は `docs/guidelines/revision_guide.md` を参照して変更セットと影響範囲のみ更新し凍結ファイルを変更しない（選択回帰 `Carry-over` 資格と前版回帰維持はガイドに従う）。
 3. **ユニット単位の実装ループ**: 既定は下層から 1 ユニットずつ順次実装する（並列指示かつ環境対応時のみ `docs/guidelines/antigravity_adapter.md` に従い並列実装し、非対応環境では順次実行する）。
    - `SW205` の公開 IF・検証条件を確認し、ファイル/関数ヘッダに対応 `UNIT-ID`・`REQ-ID` を明記して実装する。
    - `.agents/skills/unit-test-generator/SKILL.md` で単体テストをグリーンにし、`impl_progress.md` を更新する。

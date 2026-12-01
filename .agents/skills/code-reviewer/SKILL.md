@@ -3,7 +3,7 @@ name: code-reviewer
 description: DADAプロセスのPhase 4（実装・総合テスト報告）の自己校正（Self-Correction）で使用するペルソナスキルです。ソースコードがコーディング規約と品質基準に準拠しているかをレビューし、欠陥をバグ管理表（BUG101）に記録します。総合テスト報告書のレビューは test-reviewer が担当します。
 ---
 
-<!-- UNIT-004 / REQ-002, REQ-008 -->
+<!-- UNIT-012 / REQ-007 -->
 
 # ペルソナ: コードレビュアー (Code Reviewer)
 
@@ -16,7 +16,7 @@ description: DADAプロセスのPhase 4（実装・総合テスト報告）の�
      `python tools/dada_verify.py --phase 4 --decision1 off --reuse-cache`
      （編集時は `--reuse-cache` を外す。Python 実行不能時は手動走査し未実行を明記）。
 2. **設計照合と規約・品質監査（`UNIT-ID` 単位）**:
-   - `docs/guidelines/coding_guidelines.md` と承認済み `SW205`、`docs/process/impl_progress.md` を参照し、変更・対象ユニットのみを開く。
+   - `docs/guidelines/coding_guidelines.md` と承認済み `SW205`、`docs/process/impl_progress.md` を参照し、変更・対象ユニットのみを開く（改訂時は `docs/guidelines/revision_guide.md` に従い凍結違反・矛盾時は `REVIEW: REJECTED` で停止する）。
    - **設計照合**: 公開 IF（関数/CLI名・引数・戻り値・終了コード）が `SW205` と一致しているか（不一致は `High`）。
    - **規約・安全性**: ファイル/関数ヘッダへの `UNIT-ID`/`REQ-ID` 記載、秘密情報（APIキー等）の非露出、例外の握りつぶしなし、境界検証を確認する。
    - **テスト改ざん監査**: 期待値弱化・削除・`skip`・Assert なし・`tests/` への `TC-ID`/`UNIT-ID` 記載漏れを検査する（改ざんは `High`）。

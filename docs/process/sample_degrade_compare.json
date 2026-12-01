@@ -1,0 +1,12 @@
+{
+  "v70": {
+    "frozen_req_edit_exit": 0,
+    "test_count_drop_exit": 0,
+    "frozen_file_edit_exit": 0
+  },
+  "v71": {
+    "frozen_req_edit_exit": 1,
+    "test_count_drop_exit": 1,
+    "frozen_file_edit_exit": 1
+  }
+}

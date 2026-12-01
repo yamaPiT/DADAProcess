@@ -1,22 +1,24 @@
 # docs/guidelines/ ディレクトリについて
 
-本ディレクトリは、AIエージェントが開発ドキュメントやソースコードを作成・レビューする際に参照する**作業ガイドライン**を格納します。
+AIエージェントが開発ドキュメントやソースコードを作成・レビューするときに参照する**オンデマンド作業ガイドライン**を格納します（常時読み込みによるトークン消費を抑えるため、必要な条件に一致したときのみ読み込みます）。
 
-## 格納ファイル
+## 格納ファイルとロード条件
 
 | ファイル | 役割 | ロードタイミング |
 | :--- | :--- | :--- |
-| `dada_document_guidelines.md` | ドキュメント作成ガイドライン（標準目次構造） | 文書の執筆・更新時 |
-| `asdoq_writing_rules.md` | ASDoQ執筆ルール12箇条（作成者向け・予防的品質作り込み） | 文書の**執筆・修正時**（作成者スキル） |
-| `asdoq_checklist.md` | ASDoQ品質チェックリスト（軽量版・文書別重点特性ガイド付き） | **通常時**のレビュー時（レビュアースキル） |
+| `dada_document_guidelines.md` | ドキュメント作成ガイドライン（標準目次構造・改訂耐性構造） | 文書の執筆・更新時 |
+| `asdoq_writing_rules.md` | ASDoQ執筆ルール12箇条（作成者向け・予防的品質作り込み） | 文書の執筆・修正時 |
+| `asdoq_checklist.md` | ASDoQ品質チェックリスト（軽量版・文書別重点特性ガイド付き） | 通常時のレビュー時 |
 | `asdoq_model_markdown.md` | ASDoQ品質モデル（フル版：例文・違反例付き） | 「ASDoQ文書品質モデルに基づき厳密にレビューして」と指示された時のみ |
-| `coding_guidelines.md` | コーディング規約（言語非依存の原則。コメント形式の例に JSDoc / Docstring を用いる。言語固有の規約はプロジェクトで追記） | 実装フェーズ（Phase 4）でのコード作成・レビュー時 |
-| `agent_design_principles.md` | エージェント定義 設計原則（三原則は必守、5つの設計パターンは吟味必須・採用任意、役割分割の判断基準、自然言語レイヤーとプログラムレイヤーの責務分担、評価の二重化、ポカヨケ設計基準） | **開発対象が「エージェント定義」の場合のみ**、Phase 1〜4の作成・レビュー時 |
+| `coding_guidelines.md` | コーディング規約（言語非依存の原則、テスト規約） | Phase 4 のコード作成・レビュー時 |
+| `revision_guide.md` | **改訂運用ガイド（宣言・統合ゲート・差分執筆レビュー・選択回帰・CLI手順）** | **改訂（`Hotfix` / `Minor` / `Major`）時のみ**（新規開発時は読込禁止） |
+| `agent_def_phase_addon.md` | エージェント定義開発専用の Phase 0〜4 差分手順 | 開発対象が「エージェント定義」の時のみ |
+| `agent_design_principles.md` | エージェント定義の設計原則（三原則必守・5パターン吟味・二重評価・ポカヨケ） | 開発対象が「エージェント定義」の時のみ |
+| `antigravity_adapter.md` | Antigravity 環境向けのモデル配分・`/swarm`・非対応環境フォールバック指針 | 並列監査・Phase 4 並列実装・環境制約確認時 |
 
 ## 運用ルール
 
-1. **デフォルト**では `dada_document_guidelines.md` の標準目次構造に従って文書を作成します。
-2. **ASDoQ品質モデルは三層で活用**します。執筆時は `asdoq_writing_rules.md`（書く時点で違反を作らない）、レビュー時は軽量版 `asdoq_checklist.md`（文書別の重点特性に集中して検出）、厳密な校正が必要な場合のみフル版 `asdoq_model_markdown.md` をロードします。
-3. **機械的に検出できる違反は、ガイドラインを読む前にスクリプトで潰します**。`python tools/dada_check.py all` および `python tools/asdoq_lint.py --input <対象.md> --profile <sw105|swp6|sw205|general>` が曖昧語・指示語・表の空欄・ID対応漏れ・拡張違反例辞書86件・図表ルール違反・構造クロスリファレンス表を漏れなく検出・抽出するため、ガイドラインを使った思考は「機械では判定できない品質」（一文一義、1概念1名称、理由の妥当性、目的適合性）に集中させてください。
-4. Product Ownerから「IEEE29148に準拠」等のテンプレート指定があった場合は、`docs/templates/` 配下のひな形が本ガイドラインより**優先**されます。
-5. **開発対象が「エージェント定義」の場合**は、`agent_design_principles.md` と `docs/templates/agent/` 配下のひな形を、テンプレート指定を待たずに参照します。ASDoQ執筆ルールは従来と同じく適用され、置き換えられません（追加されるのは「何を書くか」の観点のみです）。
+1. **既定の構造**: `dada_document_guidelines.md` の標準目次構造に従います（Product Owner から `docs/templates/` のひな形指定がある場合は指定ひな形を優先します）。
+2. **ASDoQ品質モデルの三層ロード**: 執筆時は `asdoq_writing_rules.md`、通常レビュー時は `asdoq_checklist.md`、厳密校正指示時のみフル版 `asdoq_model_markdown.md` を読み込みます。
+3. **機械検証の先取り**: 曖昧語・指示語・表空欄・ID対応・図表ルール・辞書違反・AI-Slop は `python tools/dada_verify.py` と `python tools/asdoq_lint.py` で機械検出します。ガイドラインを用いた思考は「一文一義」「目的適合性」「設計妥当性」などの意味品質に集中させてください。
+4. **エージェント定義と新規・改訂の切り分け**: 従来型プログラム開発時は `agent_def_phase_addon.md` / `agent_design_principles.md` を読み込まず、新規開発時は `revision_guide.md` を読み込みません。

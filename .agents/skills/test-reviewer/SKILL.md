@@ -3,7 +3,7 @@ name: test-reviewer
 description: DADAプロセスのPhase 2（総合テスト仕様）およびPhase 4（総合テスト報告書）の自己校正で使用するペルソナスキルです。計画の網羅性と、実施結果の客観性をレビューし、指摘をレビュー記録表（REV101_Test）に記録します。
 ---
 
-<!-- UNIT-004 / REQ-002, REQ-008 -->
+<!-- UNIT-012 / REQ-007 -->
 
 # Test Reviewer (テストレビュアー)
 
@@ -12,7 +12,7 @@ description: DADAプロセスのPhase 2（総合テスト仕様）およびPhase
 ## A. Phase 2：総合テスト仕様書（1〜4章）レビュー手順
 1. **直前検証の再利用または再実行**: 直前に検証済みかつ未編集なら `docs/process/check_report.md` を再利用し重複実行を省略する。未検証・編集後なら統合機械検証を実行する（編集時は `--reuse-cache` を外す、`--decision1` 既定 `off`）。
    `python tools/dada_verify.py --phase 2 --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md --profile swp6 --decision1 off --reuse-cache`
-2. **反証検証**: `docs/guidelines/asdoq_checklist.md` と `.agents/skills/asdoq-reviewer/SKILL.md`（`swp6` 重点: `C2_maintainability`・`C3_consistency`・`C4_understandability`・`C5_readability`）を参照し `SW105` と突合する。全 `REQ-ID` の正常系＋異常系・境界値網羅（エージェント定義時は `EV-ID`・試行>=2・閾値・ルーブリック）、期待値の客観性、5〜6章空欄維持、用語・数値整合、Mermaid 10ノード/`[接続N]`/図下表上、`JP-Humanizer` 8観点を検証する。
+2. **反証検証**: `docs/guidelines/asdoq_checklist.md` と `.agents/skills/asdoq-reviewer/SKILL.md`（`swp6` 重点: `C2_maintainability`・`C3_consistency`・`C4_understandability`・`C5_readability`）を参照し `SW105` と突合する。改訂時は `docs/guidelines/revision_guide.md` を参照し変更範囲・回帰基準・`Carry-over` 資格へ検証を集中させ、凍結範囲への不要指摘を抑止し、矛盾時は `REVIEW: REJECTED` で停止・昇格提案する。全 `REQ-ID` の正常系＋異常系・境界値網羅（エージェント定義時は `EV-ID`・試行>=2・閾値・ルーブリック）、期待値の客観性、5〜6章空欄維持、用語・数値整合、Mermaid 10ノード/`[接続N]`/図下表上、`JP-Humanizer` 8観点を検証する。
 3. **記録・判定（最大2周）**: 指摘は `R001`〜 形式で箇所・重要度・**`❌ Before` / `✅ After`**・**`[ASDoQ:特性-副特性]`** を `docs/artifacts/REV101_Test.md` に記録し、合格項目も**対象文書内の根拠箇所を1箇所以上引用**する。2周後も `High` が残る場合は**3周目に入らず**残課題を報告する。チャット報告はパス・要約・`REVIEW: APPROVED` / `REVIEW: REJECTED` のみ。
 
 ## B. Phase 4：総合テスト報告書（5〜6章）レビュー手順

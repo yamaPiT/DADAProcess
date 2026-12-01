@@ -1,0 +1,4 @@
+{"event": "start", "run_id": "v71", "timestamp": "2026-11-30T02:57:02.938462Z", "phase": "1+2", "dev_type": "minor_no_design", "exec_mode": "gate"}
+{"event": "end", "run_id": "v71", "timestamp": "2026-11-30T02:57:31.670945Z", "phase": "1+2", "dev_type": "minor_no_design", "exec_mode": "gate", "status": "done", "elapsed_seconds": 28.658, "regression_seconds": 0.0, "changed_ids_count": 0, "review_rounds": 0, "cli_calls": 2, "subagent_count": 1, "read_bytes": 6489, "gate_waits": 1}
+{"event": "start", "run_id": "v71", "timestamp": "2026-11-30T02:57:31.752302Z", "phase": "4", "dev_type": "minor_no_design", "exec_mode": "gate"}
+{"event": "end", "run_id": "v71", "timestamp": "2026-11-30T02:59:16.669602Z", "phase": "4", "dev_type": "minor_no_design", "exec_mode": "gate", "status": "done", "elapsed_seconds": 104.845, "regression_seconds": 0.335, "changed_ids_count": 0, "review_rounds": 0, "cli_calls": 2, "subagent_count": 1, "read_bytes": 1127, "gate_waits": 0}

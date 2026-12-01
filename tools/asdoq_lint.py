@@ -1931,14 +1931,14 @@ def validate_specialist_definitions(
         max_lines (int) - 1ファイルあたりの行数上限（既定 200行）
     関数の概要：
         .agents/skills/asdoq-reviewer/references/ 配下の6ファイル（C1〜C6）について、
-        実在・200行以下境界・UNIT-004記載・必須6要素・旧表記非混入・/swarm非依存を検証する。
+        実在・200行以下境界・UNIT-ID（UNIT-NNN形式）記載・必須6要素・旧表記非混入・/swarm非依存を検証する。
     対応機能ID（トレーサビリティ）：UNIT-004 (REQ-004, TC-013)
     """
     errors: List[str] = []
     file_reports: Dict[str, Any] = {}
 
     required_checks = [
-        ("unit_id", r"UNIT-004", "UNIT-004の記載"),
+        ("unit_id", r"\bUNIT-\d{3}\b", "UNIT-ID（UNIT-NNN形式）の記載"),
         ("sub_characteristic", r"副特性|測定項目", "①担当副特性・測定項目"),
         ("devils_advocate", r"反証|Devil's Advocate", "②反証駆動質問（Devil's Advocate）"),
         ("evidence_rule", r"証拠|根拠箇所|行番号", "③合格時の証拠引用ルール"),

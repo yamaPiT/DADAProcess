@@ -148,7 +148,7 @@ def generate_bundle_readme(set_name: str) -> str:
         return """# Office Document Suite (単体スキルバンドル)
 
 このフォルダは、DADAProcess から切り出された **Office文書・PDF（`.docx` / `.xlsx` / `.pptx` / `.pdf`）の読み込み・直接編集・相互変換** を行う単体スキルセットです。
-ソフトウェア開発プロセス（DADAプロセス Phase 0〜5）を起動せず、普段のドキュメント作成・改訂業務でそのままAIエージェント（Antigravity / Claude Code / Cursor 等）に読み込ませて使えます。
+ソフトウェア開発プロセス（DADAプロセス Phase 0〜5）を起動せず、普段のドキュメント作成・改訂業務でそのままAIエージェント（Antigravity / Claude Code / Grok Build（旧 Cursor） 等）に読み込ませて使えます。
 
 ## 1. セットアップ
 

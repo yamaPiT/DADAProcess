@@ -306,6 +306,65 @@ class TestDadaVerifyUnit008(unittest.TestCase):
         self.assertEqual(rc_key, 2)
         self.assertIn("GEMINI_API_KEY", err_key.getvalue())
 
+    def test_unit004_focus_changed_baseline_boundary_and_regression_integration(self) -> None:
+        """UNIT-004 (REQ-003, REQ-004, REQ-005, REQ-007): 変更ID優先表示・ベースライン境界・文書デグレード統合検証を行う。"""
+        # Arrange (準備): REQ-001/REQ-002 入り開発文書を用意し、スナップショット前後を比較する
+        import dada_regression
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            art = root / "docs" / "artifacts"
+            art.mkdir(parents=True, exist_ok=True)
+            sw105 = art / "SW105_仕様.md"
+            sw105.write_text(
+                "# 1. 概要\n目的は検証である。読み手は開発者とする。適用範囲は対象内とする。\n"
+                "#### REQ-001: 凍結機能\n- **概要**: 適切に動作する。10秒以内。\n"
+                "#### REQ-002: 改訂対象\n- **概要**: 適切に判定する。20件以内。\n",
+                encoding="utf-8",
+            )
+            (art / "SW205_設計.md").write_text(
+                "# SW205\n#### UNIT-001: 凍結\n- **対応要求**: REQ-001\n- **依存先**: なし\n"
+                "#### UNIT-002: 改訂\n- **対応要求**: REQ-002\n- **依存先**: なし\n",
+                encoding="utf-8",
+            )
+            (art / "SWP6_テスト.md").write_text(
+                "# SWP6\n| テストID | 対象要件 | シナリオ | 前提条件 | 入力データ | 期待される出力 | 実行区分 |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| TC-001 | REQ-001 | test1 | なし | a | 10秒 | 自動 |\n"
+                "| TC-002 | REQ-002 | test2 | なし | b | 20件 | 自動 |\n",
+                encoding="utf-8",
+            )
+
+            # Act 1: 明示 --baseline 不在時は終了コード 2
+            err_b = io.StringIO()
+            with redirect_stderr(err_b):
+                rc_missing_b = dada_verify.main(["--root", str(root), "--phase", "1", "--baseline", "missing_b.json"])
+
+            # Act 2: スナップショット後に凍結 REQ-001 を無断改変 + REQ-002 優先表示
+            dada_regression.main(["snapshot", "--version", "1.0", "--root", str(root)])
+            sw105.write_text(
+                "# 1. 概要\n目的は検証である。読み手は開発者とする。適用範囲は対象内とする。\n"
+                "#### REQ-001: 凍結機能\n- **概要**: 適切に動作する。99秒以内。\n"
+                "#### REQ-002: 改訂対象\n- **概要**: 適切に判定する。20件以内。\n",
+                encoding="utf-8",
+            )
+            out_focus = io.StringIO()
+            t0 = time.perf_counter()
+            with redirect_stdout(out_focus):
+                rc_deg = dada_verify.main([
+                    "--root", str(root), "--phase", "1", "--input", str(sw105), "--profile", "sw105",
+                    "--changed-ids", "REQ-002", "--focus-changed",
+                ])
+            elapsed = time.perf_counter() - t0
+
+        # Assert (検証): 明示不在は2、凍結改変統合検出は1、REQ-002優先表示かつ5秒以内であること
+        self.assertEqual(rc_missing_b, 2)
+        self.assertEqual(rc_deg, 1, msg=out_focus.getvalue())
+        self.assertLess(elapsed, 5.0)
+        self.assertIn("変更ID優先表示: REQ-002", out_focus.getvalue())
+        self.assertIn("文書デグレード検証", out_focus.getvalue())
+        self.assertIn("[優先:変更範囲]", out_focus.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
