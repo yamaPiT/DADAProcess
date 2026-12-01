@@ -3,7 +3,7 @@ name: dada-process
 description: ソフトウェアの新規開発・機能追加・修正・バグ対応の依頼を受けた時に必ず使用します。要求定義・総合テスト仕様・設計・実装の全工程を、DADAプロセス（Phase 0〜5）に基づきオーケストレーションする標準開発ワークフローです。
 ---
 
-<!-- UNIT-002 / REQ-002, REQ-006 -->
+<!-- UNIT-009 / REQ-006, REQ-008 -->
 
 # DADAプロセス 標準開発ワークフロー
 
@@ -14,8 +14,8 @@ description: ソフトウェアの新規開発・機能追加・修正・バグ�
 1. **実在確認と文脈復元**: `docs/process/last_phase_summary.md` を読み、`python tools/dada_verify.py --summary`（または `python tools/dada_check.py all --summary`）で実ファイルを照合する。指示にある参照ファイルが存在しない場合は**推測補完・架空作成せず即座に停止**し、欠損パスを明示報告する。
 2. **動作モードと最適化アダプター判定**: 利用可能ツール一覧で `invoke_subagent`、`run_workflow`、`/swarm` の有無を確認する。
    - **ツール自動作成（推奨）**: `invoke_subagent` がある場合は独立サブエージェントへ委譲する（`context-reset` 方式A）。並列・モデル配分が必要な場面では `docs/guidelines/antigravity_adapter.md` をオンデマンドで読む。
-   - **人間作成（非対応環境フォールバック）**: `invoke_subagent`・`run_workflow`・`/swarm` 不在の環境（Antigravity IDE / Claude Code / Cursor 等）でもエラー停止せず、承認ゲート型は `context-reset` 方式B、自律型は方式C・順次実行（または標準サブエージェント）へ切り替える。
-3. **初回宣言（思考過程3項目＋末尾進行表示）**: 作業開始・完了時に **①現在地 ②判断の根拠 ③次の一手** を出力し、末尾に `[DADA | Phase N: フェーズ名 | 状態: 作成中/レビュー中/承認待ち | 対象: プログラム/エージェント定義 | 承認ゲート型/自律型 | ツール自動/人間作成 | Guided/Autonomous]` を付与する。新規開発の初回応答では4原則・ID体系（`REQ-001` 形式）・承認定義（PO の明示的肯定のみ承認）を簡潔に明示する。
+   - **人間作成（非対応環境フォールバック）**: `invoke_subagent`・`run_workflow`・`/swarm` 不在の環境（Antigravity IDE / Claude Code / Grok Build（旧 Cursor） 等）でもエラー停止せず、承認ゲート型は `context-reset` 方式B、自律型は方式C・順次実行（または標準サブエージェント）へ切り替える。
+3. **初回宣言（思考過程3項目＋末尾進行表示）**: 作業開始・完了時に **①現在地 ②判断の根拠 ③次の一手** を出力し、末尾に `[DADA | Phase N: フェーズ名 | 状態: 作成中/レビュー中/承認待ち | 対象: プログラム/エージェント定義 | 承認ゲート型/自律型 | ツール自動/人間作成 | Guided/Autonomous]` を付与する。新規開発の初回応答では4原則・ID体系（`REQ-001` 形式）・承認定義（PO の明示的肯定のみ承認）を簡潔に明示する。ファイル保存やツール実行を伴う場合も、最終報告テキスト（完了ツール結果含む）から **①現在地 ②判断の根拠 ③次の一手**・保存先パス・要約・末尾進行表示 1 行を一切省略しない。
 
 ## 2. Phase 0: ルーティング（3つの判定）
 
@@ -23,7 +23,9 @@ description: ソフトウェアの新規開発・機能追加・修正・バグ�
    - **従来型プログラム時**: `docs/guidelines/agent_def_phase_addon.md`・`docs/guidelines/agent_design_principles.md`・`docs/templates/agent/` は**読み込まない**。
    - **エージェント定義時**: 必ず `docs/guidelines/agent_def_phase_addon.md` と `docs/guidelines/agent_design_principles.md` をオンデマンドで読み込み、以降の工程で `docs/templates/agent/` 配下のひな形と三原則（Simplicity・Transparency・ACI）・5パターン吟味を適用する。
 2. **実行モード**: 明示的自律指示（旧称含む）がある場合のみ**自律型**（`docs/process/autoloop_log.md` に開始行追記）。なければ**承認ゲート型**（推定禁止）。
-3. **変更スケール**: 3問で **Hotfix** / **Minor** / **Major**（判定不能時は Major）を決定し、根拠とともに報告する。
+3. **変更スケール（4分岐）**: `Hotfix` / `Minor(設計無変更)` / `Minor(軽微設計差分)` / `Major`（判定不能・破壊的IF変更は `Major`）を決定し、根拠とともに報告する。
+   - **新規開発時**: `docs/guidelines/revision_guide.md` は**読み込まない**。
+   - **改訂時（特に Minor）**: `docs/guidelines/revision_guide.md` をオンデマンドで読み込み、冒頭と末尾進行表示（`| 改訂: <区分>`）で「マイナ改訂」・変更セット・凍結範囲を明示宣言する。`Minor` 限定の `Phase 1+2 統合ゲート（オプション）` の適用可否を確認し（拒否時は通常ゲートへ切替）、承認前の実装・仮ファイル作成を厳禁とする。非対応環境フォールバック（方式 B/C）も改訂時に維持する。
 
 ## 3. 共通フェーズ実行・レビュー手順（Phase 1〜3）
 
@@ -57,7 +59,7 @@ description: ソフトウェアの新規開発・機能追加・修正・バグ�
 - 欠損ファイルの推測補完、架空 ID・仕様の創作、成果物全文のチャット二重出力。
 
 ## 6. 完了前のチェックリスト
-- [ ] 思考過程3項目と末尾進行表示1行を出力したか
+- [ ] 最終応答テキストに思考過程3項目（①現在地・②判断の根拠・③次の一手）、保存先パス・要約、および末尾進行表示1行を省略せず出力したか
 - [ ] Phase 0 判定（開発対象・実行モード・スケール）と環境判定を宣言したか
 - [ ] ゲート通過条件・機械検証終了コード0・自己校正上限（2周）を確認したか
 - [ ] `context-reset` で `docs/process/last_phase_summary.md` を更新して引き継いだか

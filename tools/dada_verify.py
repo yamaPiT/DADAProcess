@@ -6,14 +6,14 @@
 作成日：2026-11-24
 プログラマ名：DADA Programmer Agent
 ファイルの概要：
-    DADAプロセス v7.0 の統合機械検証CLI（UNIT-008）。
-    単一プロセス内で既存の4つの検証モジュール（dada_check, asdoq_lint, style_check,
-    agent_def_check）の検査関数を直接呼び出し、重複する曖昧語・指示語・長文指摘を
-    (line, normalized_category) で直交正規化して重複排除する。
-    さらに docs/process/.verify_cache.json を用いた SHA-256 検証キャッシュ再利用と、
-    docs/process/check_report.md への統合レポート出力を行う。
+    DADAプロセス v7.1.0 の統合機械検証CLI（UNIT-004）。
+    単一プロセス内で既存の4検証モジュール（dada_check, asdoq_lint, style_check, agent_def_check）に加え、
+    --changed-ids / --focus-changed による変更範囲優先表示、およびベースライン実在時の
+    変更影響解析（dada_impact）・文書デグレード/回帰検証（dada_regression）を統合実行する。
+    さらに docs/process/.verify_cache.json による SHA-256 キャッシュ再利用と
+    docs/process/check_report.md 出力を行う。
 対応機能ID（トレーサビリティ）：
-    UNIT-008 (REQ-003, REQ-004, REQ-008)
+    UNIT-004 (REQ-003, REQ-004, REQ-005, REQ-007)
 """
 
 from __future__ import annotations
@@ -36,6 +36,8 @@ if str(TOOLS_DIR) not in sys.path:
 import agent_def_check  # noqa: E402
 import asdoq_lint  # noqa: E402
 import dada_check  # noqa: E402
+import dada_impact  # noqa: E402
+import dada_regression  # noqa: E402
 import style_check  # noqa: E402
 
 
@@ -284,15 +286,23 @@ def _find_style_snapshot(root: Path, target_file: Path, raw_input: Optional[str]
     return None
 
 
-def _collect_scope_files(root: Path, phase: str, input_path: Optional[Path]) -> List[Path]:
+def _collect_scope_files(
+    root: Path,
+    phase: str,
+    input_path: Optional[Path],
+    baseline_path: Optional[Path] = None,
+) -> List[Path]:
     """
     関数名：_collect_scope_files
     戻り値：ハッシュ計算対象となるファイルパスのソート済みリスト
-    引数：root (Path) - リポジトリルート, phase (str) - 対象フェーズ, input_path (Optional[Path]) - 指定入力ファイル
+    引数：root (Path), phase (str), input_path (Optional[Path]), baseline_path (Optional[Path])
     関数の概要：SHA-256 キャッシュ判定に用いる全入力ファイルを漏れなく収集する。
-    対応機能ID（トレーサビリティ）：UNIT-008 (REQ-004, REQ-008)
+    対応機能ID（トレーサビリティ）：UNIT-004 (REQ-004, REQ-007)
     """
     tracked: set[Path] = set()
+
+    if baseline_path is not None and baseline_path.is_file():
+        tracked.add(baseline_path.resolve())
 
     if input_path is not None and input_path.is_file():
         tracked.add(input_path.resolve())
@@ -336,7 +346,7 @@ def _compute_file_hashes(root: Path, files: List[Path]) -> Dict[str, str]:
     戻り値：{相対パス: SHA-256} の辞書
     引数：root (Path) - リポジトリルート, files (List[Path]) - ハッシュ対象ファイル一覧
     関数の概要：各ファイルのSHA-256ダイジェストを計算して辞書化する。
-    対応機能ID（トレーサビリティ）：UNIT-008 (REQ-004, REQ-008)
+    対応機能ID（トレーサビリティ）：UNIT-004 (REQ-004)
     """
     hashes: Dict[str, str] = {}
     for fpath in files:
@@ -345,13 +355,23 @@ def _compute_file_hashes(root: Path, files: List[Path]) -> Dict[str, str]:
     return hashes
 
 
-def _build_cache_key(phase: str, input_path: Optional[Path], root: Path, profile: str, decision1: str) -> str:
+def _build_cache_key(
+    phase: str,
+    input_path: Optional[Path],
+    root: Path,
+    profile: str,
+    decision1: str,
+    changed_ids: Optional[List[str]] = None,
+    focus_changed: bool = False,
+    baseline: Optional[str] = None,
+    skip_regression: bool = False,
+) -> str:
     """
     関数名：_build_cache_key
     戻り値：正規化されたJSON文字列のキャッシュキー
-    引数：phase, input_path, root, profile, decision1
+    引数：phase, input_path, root, profile, decision1, changed_ids, focus_changed, baseline, skip_regression
     関数の概要：CLI引数一式から一意なキャッシュキー文字列を構築する。
-    対応機能ID（トレーサビリティ）：UNIT-008 (REQ-004, REQ-008)
+    対応機能ID（トレーサビリティ）：UNIT-004 (REQ-007)
     """
     input_key = _rel_path(root, input_path) if input_path is not None else ""
     return json.dumps(
@@ -360,6 +380,10 @@ def _build_cache_key(phase: str, input_path: Optional[Path], root: Path, profile
             "input": input_key,
             "profile": profile,
             "decision1": decision1,
+            "changed_ids": list(changed_ids or []),
+            "focus_changed": bool(focus_changed),
+            "baseline": baseline or "",
+            "skip_regression": bool(skip_regression),
         },
         ensure_ascii=False,
         sort_keys=True,
@@ -402,6 +426,53 @@ def _resolve_asdoq_targets(
     return targets
 
 
+def _collect_focus_line_ranges(docs: Dict[str, Any], focus_ids: set[str]) -> List[Tuple[str, int, int]]:
+    """変更対象および影響ID群に対応する文書内行範囲一覧を収集する（UNIT-004 / REQ-007）。"""
+    ranges: List[Tuple[str, int, int]] = []
+    for doc_id, kind in (("SW105", "REQ"), ("SW205", "UNIT")):
+        doc = docs.get(doc_id)
+        if doc is None:
+            continue
+        for blk in doc.id_blocks(kind):
+            if blk["id"] in focus_ids:
+                start_ln = int(blk["lineno"])
+                end_ln = blk["lines"][-1][0] if blk["lines"] else start_ln
+                ranges.append((doc.rel, start_ln, end_ln))
+    swp6 = docs.get("SWP6")
+    if swp6 is not None:
+        _h, rows = swp6.tc_table()
+        for ln, cells in rows:
+            tids = dada_check.normalize_id_list(cells[0], "TC") if cells else []
+            if tids and tids[0] in focus_ids:
+                ranges.append((swp6.rel, ln, ln))
+    return ranges
+
+
+def _is_focus_finding(
+    finding: Dict[str, Any],
+    focus_ids: set[str],
+    focus_files: set[str],
+    focus_ranges: Optional[List[Tuple[str, int, int]]] = None,
+) -> bool:
+    """指摘が変更ID群・行範囲・影響ファイル群に関連するか判定する（UNIT-004 / REQ-007）。"""
+    f_path = str(finding.get("file", "")).replace("\\", "/")
+    f_line = int(finding.get("line", 0) or 0)
+    if focus_ranges and f_line > 0:
+        for r_rel, s_ln, e_ln in focus_ranges:
+            if f_path == r_rel and s_ln <= f_line <= e_ln:
+                return True
+    haystack = " ".join([
+        f_path,
+        str(finding.get("message", "")),
+        str(finding.get("section", "")),
+        str(finding.get("category", "")),
+    ])
+    for fid in focus_ids:
+        if re.search(rf"\b{re.escape(fid)}\b", haystack):
+            return True
+    return any(ff in f_path or f_path in ff for ff in focus_files if ff)
+
+
 def run_verification(
     root: Path,
     phase: str = "all",
@@ -411,30 +482,47 @@ def run_verification(
     decision1: str = "off",
     reuse_cache: bool = False,
     no_report: bool = False,
+    changed_ids: Optional[List[str]] = None,
+    focus_changed: bool = False,
+    baseline: Optional[str] = None,
+    skip_regression: bool = False,
 ) -> Dict[str, Any]:
     """
     関数名：run_verification
     戻り値：検証結果辞書（findings, counts, verdict, cache_status, report_markdown, summary_line, exit_code）
     引数：
-        root (Path) - リポジトリルート
-        phase (str) - 対象フェーズ ('1'|'2'|'3'|'4'|'all')
-        input_path (Optional[Path]) - 個別検査対象 .md パス
-        raw_input (Optional[str]) - CLIで渡された元の --input 文字列
-        profile (str) - ASDoQプロファイル ('sw105'|'swp6'|'sw205'|'general')
-        decision1 (str) - gemini-decision-1 モード ('off'|'on')
-        reuse_cache (bool) - SHA-256 キャッシュ再利用有無
-        no_report (bool) - check_report.md 出力抑止フラグ
+        root (Path), phase (str), input_path (Optional[Path]), raw_input (Optional[str]),
+        profile (str), decision1 (str), reuse_cache (bool), no_report (bool),
+        changed_ids (Optional[List[str]]), focus_changed (bool), baseline (Optional[str]), skip_regression (bool)
     関数の概要：
-        既存4検査エンジンを単一プロセスで直交実行し、重複排除・キャッシュ管理・
-        統合レポート生成・終了コード判定を一貫して行う。
-    対応機能ID（トレーサビリティ）：UNIT-008 (REQ-003, REQ-004, REQ-008)
+        既存4検査エンジン・変更影響解析（UNIT-002）・文書/回帰ベースライン検証（UNIT-003）を
+        単一プロセスで実行し、直交重複排除・変更範囲優先表示・キャッシュ管理・統合レポート出力を行う。
+    対応機能ID（トレーサビリティ）：UNIT-004 (REQ-003, REQ-004, REQ-005, REQ-007)
     """
     start_ts = time.perf_counter()
 
+    resolved_baseline: Optional[Path] = None
+    if not skip_regression:
+        if baseline is not None:
+            cand_b = Path(baseline)
+            if not cand_b.is_absolute() and not cand_b.is_file() and (root / cand_b).is_file():
+                cand_b = root / cand_b
+            if not cand_b.is_file():
+                raise ValueError(f"指定されたベースラインファイルが存在しません: {baseline}")
+            resolved_baseline = cand_b.resolve()
+        else:
+            def_b = root / dada_regression.DEFAULT_BASELINE_REL
+            if def_b.is_file():
+                resolved_baseline = def_b.resolve()
+
     # 1. キャッシュキーおよび対象ファイル群のSHA-256ハッシュを計算する
-    scope_files = _collect_scope_files(root, phase, input_path)
+    scope_files = _collect_scope_files(root, phase, input_path, resolved_baseline)
     file_hashes = _compute_file_hashes(root, scope_files)
-    cache_key = _build_cache_key(phase, input_path, root, profile, decision1)
+    cache_key = _build_cache_key(
+        phase, input_path, root, profile, decision1,
+        changed_ids=changed_ids, focus_changed=focus_changed,
+        baseline=baseline, skip_regression=skip_regression,
+    )
     cache_file = root / VERIFY_CACHE_REL
     scope_label = f"phase={phase}" + (f",input={_rel_path(root, input_path)}" if input_path else "")
 
@@ -487,8 +575,98 @@ def run_verification(
     raw_findings: List[Dict[str, Any]] = []
     notes: List[str] = []
 
-    # 3. dada_check の各検査を実行する
+    # 2.5 変更影響解析（--changed-ids 指定時 / UNIT-002 連動）
+    focus_id_set: set[str] = set(changed_ids or [])
+    focus_file_set: set[str] = set()
+    impact_tcs: List[str] = []
+    impact_evs: List[str] = []
+    if changed_ids:
+        try:
+            imp = dada_impact.analyze_impact(root, changed_ids)
+        except dada_impact.ImpactError as exc:
+            raise ValueError(str(exc)) from exc
+        impact_tcs = list(imp.get("impacted_tcs", []))
+        impact_evs = list(imp.get("impacted_evs", []))
+        focus_id_set.update(imp.get("impacted_units", []))
+        focus_id_set.update(imp.get("impacted_reqs", []))
+        focus_id_set.update(impact_tcs)
+        focus_id_set.update(impact_evs)
+        focus_file_set.update(imp.get("impacted_files", []))
+        notes.append(
+            f"[dada_impact] 起点={','.join(changed_ids)} / 影響UNIT={len(imp['impacted_units'])}件 / 影響TC={len(impact_tcs)}件"
+        )
+        for cw in imp.get("cycle_warnings", []):
+            raw_findings.append({
+                "source": "dada_impact",
+                "section": "変更影響範囲解析",
+                "severity": CHECK,
+                "file": "docs/artifacts/SW205",
+                "line": 0,
+                "rule_id": "",
+                "category": "循環依存警告",
+                "message": cw,
+                "hint": "設計ユニットの依存循環を確認する",
+            })
+
+    # 2.6 文書デグレード・回帰ベースライン検証（ベースライン存在時 / UNIT-003 連動）
     docs = dada_check.load_docs(root)
+    if not skip_regression and resolved_baseline is not None:
+        try:
+            doc_reg = dada_regression.verify_docs(root, str(resolved_baseline), changed_ids)
+            notes.append(f"[dada_regression] 文書デグレード検証実行 (High={len(doc_reg['findings'])})")
+            for df in doc_reg["findings"]:
+                d_file, d_line = _parse_location(df["location"])
+                raw_findings.append({
+                    "source": "dada_regression",
+                    "section": "文書デグレード検証",
+                    "severity": HIGH,
+                    "file": d_file,
+                    "line": d_line,
+                    "rule_id": "DOC-DEGRADE",
+                    "category": "文書デグレード",
+                    "message": df["message"],
+                    "hint": "変更セット外の凍結記述または廃止IDを前版へ復元する",
+                })
+            for dw in doc_reg["warnings"]:
+                d_file, d_line = _parse_location(dw["location"])
+                raw_findings.append({
+                    "source": "dada_regression",
+                    "section": "文書デグレード検証",
+                    "severity": CHECK,
+                    "file": d_file,
+                    "line": d_line,
+                    "rule_id": "DOC-SIG-WARN",
+                    "category": "意味極性・数値減少疑義",
+                    "message": dw["message"],
+                    "hint": "数値・否定表現の削除が意図通りか確認する",
+                })
+
+            swp6_doc = docs.get("SWP6")
+            if phase in ("4", "all") and swp6_doc is not None and swp6_doc.result_tc_table()[1]:
+                tst_reg = dada_regression.verify_tests(
+                    root, str(resolved_baseline),
+                    impact_tcs=impact_tcs, impact_evs=impact_evs,
+                )
+                notes.append(f"[dada_regression] 回帰ベースライン検証実行 (High={len(tst_reg['findings'])})")
+                for tf in tst_reg["findings"]:
+                    t_file, t_line = _parse_location(tf["location"])
+                    raw_findings.append({
+                        "source": "dada_regression",
+                        "section": "回帰ベースライン検証",
+                        "severity": HIGH,
+                        "file": t_file,
+                        "line": t_line,
+                        "rule_id": "TEST-REGRESS",
+                        "category": "回帰・Carry-over違反",
+                        "message": tf["message"],
+                        "hint": "全自動テスト実行と正規 Carry-over 書式・対象範囲を確認する",
+                    })
+        except dada_regression.RegressionError as exc:
+            raise ValueError(str(exc)) from exc
+    elif not skip_regression and baseline is None:
+        notes.append("[dada_regression] 既定ベースライン未作成のため初回開発として回帰比較をスキップした")
+
+    # 3. dada_check の各検査を実行する
     dada_sections: List[dada_check.Section] = [
         dada_check.check_trace(root, docs),
         dada_check.check_lint(root, docs),
@@ -642,6 +820,18 @@ def run_verification(
 
     # 6. 直交正規化による重複排除と集計
     deduped, removed_count = deduplicate_findings(raw_findings)
+    if focus_changed and changed_ids:
+        focus_ranges = _collect_focus_line_ranges(docs, focus_id_set)
+        for item in deduped:
+            item["priority_changed"] = _is_focus_finding(item, focus_id_set, focus_file_set, focus_ranges)
+        deduped.sort(
+            key=lambda x: (
+                0 if x.get("priority_changed") else 1,
+                SEVERITY_RANK.get(x["severity"], 9),
+                x.get("file", ""),
+                x.get("line", 0),
+            )
+        )
     counts = {
         HIGH: sum(1 for x in deduped if x["severity"] == HIGH),
         MID: sum(1 for x in deduped if x["severity"] == MID),
@@ -667,6 +857,7 @@ def run_verification(
         profile=profile,
         decision1=decision1,
         cache_status=cache_status,
+        changed_ids=changed_ids if focus_changed else None,
     )
 
     # 7. レポート出力およびキャッシュ保存（--no-report 時はファイル出力を抑止）
@@ -713,13 +904,14 @@ def render_verify_report(
     profile: str,
     decision1: str,
     cache_status: str,
+    changed_ids: Optional[List[str]] = None,
 ) -> str:
     """
     関数名：render_verify_report
     戻り値：Markdown形式の統合検証レポート文字列
-    引数：summary_line, verdict, counts, findings, notes, removed_count, phase, profile, decision1, cache_status
+    引数：summary_line, verdict, counts, findings, notes, removed_count, phase, profile, decision1, cache_status, changed_ids
     関数の概要：統合機械検証の全指摘と直交重複排除結果を人間・AIが読みやすいMarkdownに整形する。
-    対応機能ID（トレーサビリティ）：UNIT-008 (REQ-004)
+    対応機能ID（トレーサビリティ）：UNIT-004 (REQ-007)
     """
     lines = [
         "# DADA 統合機械検証レポート (dada_verify.py)",
@@ -736,7 +928,8 @@ def render_verify_report(
     else:
         lines.append("- 特記事項なし")
 
-    lines.extend(["", "## 2. 検出された指摘一覧（直交重複排除済み）"])
+    focus_suffix = f"（変更ID優先表示: {', '.join(changed_ids)}）" if changed_ids else ""
+    lines.extend(["", f"## 2. 検出された指摘一覧（直交重複排除済み）{focus_suffix}"])
     if not findings:
         lines.append("- 指摘なし")
     else:
@@ -744,8 +937,9 @@ def render_verify_report(
             loc = f"{f['file']}:{f['line']}" if f.get("line", 0) > 0 else (f.get("file") or "-")
             srcs = ",".join(f.get("sources", [f.get("source", "")]))
             hint_part = f"（対応: {f['hint']}）" if f.get("hint") else ""
+            prio_tag = "[優先:変更範囲] " if f.get("priority_changed") else ""
             lines.append(
-                f"- [{f['severity']}] {loc} ({f['normalized_category']} / {srcs}): "
+                f"- {prio_tag}[{f['severity']}] {loc} ({f['normalized_category']} / {srcs}): "
                 f"{f['message']}{hint_part}"
             )
         if len(findings) > MAX_RENDER_ITEMS:
@@ -797,6 +991,27 @@ def build_parser() -> argparse.ArgumentParser:
         "--reuse-cache",
         action="store_true",
         help="docs/process/.verify_cache.json のSHA-256キャッシュを再利用する",
+    )
+    parser.add_argument(
+        "--changed-ids",
+        nargs="+",
+        default=None,
+        help="改訂変更対象の REQ-ID または UNIT-ID 一覧",
+    )
+    parser.add_argument(
+        "--focus-changed",
+        action="store_true",
+        help="--changed-ids に関連する指摘を先頭セクションへ優先表示する",
+    )
+    parser.add_argument(
+        "--baseline",
+        default=None,
+        help="回帰・文書ベースラインJSONパス（既定: docs/process/.regression_baseline.json）",
+    )
+    parser.add_argument(
+        "--skip-regression",
+        action="store_true",
+        help="ベースライン比較（UNIT-003 連動）を明示的にスキップする",
     )
     parser.add_argument(
         "--summary",
@@ -869,6 +1084,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             decision1=args.decision1,
             reuse_cache=args.reuse_cache,
             no_report=args.no_report,
+            changed_ids=args.changed_ids,
+            focus_changed=args.focus_changed,
+            baseline=args.baseline,
+            skip_regression=args.skip_regression,
         )
     except (asdoq_lint.InputDocumentError, asdoq_lint.DictionaryValidationError, ValueError, RuntimeError) as exc:
         print(f"[ERROR] 検証実行エラー: {exc}", file=sys.stderr)

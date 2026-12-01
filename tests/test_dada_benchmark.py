@@ -167,6 +167,78 @@ class TestDadaBenchmarkUnit009(unittest.TestCase):
         self.assertEqual(rc_base, 2)
         self.assertTrue(len(err_base.getvalue()) > 0)
 
+    def test_tc030_tc031_tc032_tc039_revision_compare_and_degrade_detection(self) -> None:
+        """TC-030 / TC-031 / TC-032 / TC-039 (UNIT-007 / REQ-008): 改訂比較40%削減・不在ログ終了コード2・3種デグレード比較を検証する。"""
+        # Arrange (準備): 7指標達成フィクスチャ + v7.0/v7.1.0 計測ログ + 3種デグレード比較ログを作成する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            _create_benchmark_fixture(root, agents_bytes=8000, phase_file_bytes=2000, cli_lines_req_eng=2, cli_lines_req_rev=1)
+
+            v70_log = root / "v70.jsonl"
+            v71_log = root / "v71.jsonl"
+            v70_log.write_text(
+                json.dumps({"event": "start", "run_id": "r0", "timestamp": "2026-11-30T10:00:00Z", "phase": "1", "dev_type": "minor_no_design"}) + "\n"
+                + json.dumps({"event": "end", "run_id": "r0", "timestamp": "2026-11-30T10:05:00Z", "phase": "1", "dev_type": "minor_no_design", "status": "done", "elapsed_seconds": 300.0, "subagent_count": 8, "read_bytes": 180000, "gate_waits": 3}) + "\n",
+                encoding="utf-8",
+            )
+            v71_log.write_text(
+                json.dumps({"event": "start", "run_id": "r1", "timestamp": "2026-11-30T10:00:00Z", "phase": "1+2", "dev_type": "minor_no_design"}) + "\n"
+                + json.dumps({"event": "end", "run_id": "r1", "timestamp": "2026-11-30T10:02:30Z", "phase": "1+2", "dev_type": "minor_no_design", "status": "done", "elapsed_seconds": 150.0, "subagent_count": 4, "read_bytes": 90000, "gate_waits": 1}) + "\n",
+                encoding="utf-8",
+            )
+            deg_log = root / "degrade.json"
+            deg_log.write_text(
+                json.dumps({
+                    "v70": {"frozen_req_edit_exit": 0, "test_count_drop_exit": 0, "frozen_file_edit_exit": 0},
+                    "v71": {"frozen_req_edit_exit": 1, "test_count_drop_exit": 1, "frozen_file_edit_exit": 1},
+                }),
+                encoding="utf-8",
+            )
+
+            # Act (実行): (1) 正常比較(TC-030/031/039), (2) デグレード未達(TC-039境界), (3) 不在比較ログ(TC-032)
+            out_ok = io.StringIO()
+            with redirect_stdout(out_ok):
+                rc_ok = dada_benchmark.main([
+                    "--root", str(root),
+                    "--compare-logs", str(v70_log), str(v71_log),
+                    "--degrade-log", str(deg_log),
+                    "--min-revision-reduction", "40.0",
+                ])
+
+            bad_deg = root / "bad_degrade.json"
+            bad_deg.write_text(
+                json.dumps({
+                    "v70": {"frozen_req_edit_exit": 0, "test_count_drop_exit": 0, "frozen_file_edit_exit": 0},
+                    "v71": {"frozen_req_edit_exit": 1, "test_count_drop_exit": 0, "frozen_file_edit_exit": 1},
+                }),
+                encoding="utf-8",
+            )
+            out_bad_deg = io.StringIO()
+            with redirect_stdout(out_bad_deg):
+                rc_bad_deg = dada_benchmark.main([
+                    "--root", str(root),
+                    "--compare-logs", str(v70_log), str(v71_log),
+                    "--degrade-log", str(bad_deg),
+                ])
+
+            err_missing = io.StringIO()
+            with redirect_stderr(err_missing):
+                rc_missing = dada_benchmark.main([
+                    "--root", str(root),
+                    "--compare-logs", str(root / "missing_sample_log.jsonl"), str(v71_log),
+                ])
+
+            report_exists = (root / "docs" / "process" / "revision_benchmark_report.md").is_file()
+
+        # Assert (検証): 正常0・未達1・不在2 でありレポートが生成されていること
+        self.assertEqual(rc_ok, 0, msg=out_ok.getvalue())
+        self.assertIn("50.0%", out_ok.getvalue())
+        self.assertIn("DADA-BENCHMARK: PASS", out_ok.getvalue())
+        self.assertTrue(report_exists)
+        self.assertEqual(rc_bad_deg, 1, msg=out_bad_deg.getvalue())
+        self.assertEqual(rc_missing, 2)
+        self.assertIn("missing_sample_log.jsonl", err_missing.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

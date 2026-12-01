@@ -6,12 +6,12 @@
 作成日：2026-11-24
 プログラマ名：DADA Programmer Agent
 ファイルの概要：
-    DADAプロセス v7.0 のベースライン比較ベンチマークツール（UNIT-009）。
-    内蔵の v6.1.0 ベースライン実測値（または外部 JSON）と指定ルート配下の実ファイルを比較し、
-    憲法サイズ（12,288 bytes 以下）、主要5フェーズの読込削減率（50.0% 以上）、
-    および標準ワークフローのCLI検証回数（5回以下）の達成判定を行う。
+    DADAプロセス v7.1.0 のベースライン比較ベンチマークツール（UNIT-007）。
+    既存の v7.0 全7指標（憲法 12,288B 以下、主要5フェーズ読込削減率 50.0% 以上、CLI検証 5 回以下）を維持した上で、
+    --compare-logs と --degrade-log によりサンプル課題のマイナ改訂コスト削減率（>= 40.0%）および
+    3 種デグレード検出力比較を判定し、docs/process/revision_benchmark_report.md へ出力する。
 対応機能ID（トレーサビリティ）：
-    UNIT-009 (REQ-001, REQ-007)
+    UNIT-007 (REQ-008)
 """
 
 from __future__ import annotations
@@ -22,6 +22,19 @@ import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+TOOLS_DIR = Path(__file__).resolve().parent
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+import dada_metrics  # noqa: E402
+
+DEGRADE_SCENARIO_KEYS = (
+    "frozen_req_edit_exit",
+    "test_count_drop_exit",
+    "frozen_file_edit_exit",
+)
+DEFAULT_REVISION_REPORT_REL = "docs/process/revision_benchmark_report.md"
 
 
 # ---------------------------------------------------------------------------
@@ -299,20 +312,113 @@ def measure_workspace(root: Path, baseline: Dict[str, int]) -> Dict[str, Any]:
     }
 
 
+def evaluate_revision_logs(
+    v70_log: Path,
+    v71_log: Path,
+    min_reduction: float = 40.0,
+) -> Dict[str, Any]:
+    """
+    関数名：evaluate_revision_logs
+    戻り値：Dict[str, Any] - 経過時間・オーバーヘッド総合削減率および合否判定辞書
+    引数：v70_log (Path), v71_log (Path), min_reduction (float)
+    関数の概要：同一サンプル課題の v7.0 / v7.1.0 計測ログを照合し削減率閾値達成を判定する。
+    対応機能ID（トレーサビリティ）：UNIT-007 (REQ-008)
+    """
+    try:
+        p70 = dada_metrics.load_and_validate_metrics(v70_log)
+        p71 = dada_metrics.load_and_validate_metrics(v71_log)
+    except dada_metrics.MetricsError as exc:
+        raise BenchmarkMeasurementError(str(exc)) from exc
+
+    integrity_errors: List[str] = []
+    if p70["unpaired_starts"] or p70["unpaired_ends"]:
+        integrity_errors.append(f"v7.0 ログに未終了/不整合レコードあり ({v70_log})")
+    if p71["unpaired_starts"] or p71["unpaired_ends"]:
+        integrity_errors.append(f"v7.1.0 ログに未終了/不整合レコードあり ({v71_log})")
+
+    cmp_res = dada_metrics.compare_metric_summaries(
+        p70["overall"], p71["overall"], min_reduction=min_reduction
+    )
+    failures = list(integrity_errors) + list(cmp_res["failures"])
+    return {
+        "v70_log": v70_log.as_posix(),
+        "v71_log": v71_log.as_posix(),
+        "v70_overall": p70["overall"],
+        "v71_overall": p71["overall"],
+        "comparison": cmp_res,
+        "failures": failures,
+        "passed": len(failures) == 0,
+    }
+
+
+def evaluate_degrade_log(degrade_path: Path) -> Dict[str, Any]:
+    """
+    関数名：evaluate_degrade_log
+    戻り値：Dict[str, Any] - v7.0 / v7.1.0 の 3 種デグレード検出力比較辞書
+    引数：degrade_path (Path)
+    関数の概要：--degrade-log JSON を読み込み、v7.1.0 が全 3 種を終了コード 1 で阻止し v7.0 以上か判定する。
+    対応機能ID（トレーサビリティ）：UNIT-007 (REQ-008)
+    """
+    if not degrade_path.is_file():
+        raise BenchmarkMeasurementError(f"デグレード比較ログが見つかりません: {degrade_path}")
+    try:
+        raw = json.loads(degrade_path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise BenchmarkMeasurementError(f"デグレード比較ログの解析に失敗しました: {exc}") from exc
+
+    if not isinstance(raw, dict):
+        raise BenchmarkMeasurementError("デグレード比較ログのルートはJSONオブジェクトである必要があります。")
+
+    parsed_vers: Dict[str, Dict[str, int]] = {}
+    detected_counts: Dict[str, int] = {}
+    for ver in ("v70", "v71"):
+        entry = raw.get(ver)
+        if not isinstance(entry, dict):
+            raise BenchmarkMeasurementError(f"デグレード比較ログに必須キー '{ver}' が不足しています。")
+        parsed_entry: Dict[str, int] = {}
+        det = 0
+        for key in DEGRADE_SCENARIO_KEYS:
+            if key not in entry or isinstance(entry[key], bool):
+                raise BenchmarkMeasurementError(f"デグレード比較ログ '{ver}.{key}' が不足または不正です。")
+            try:
+                code = int(entry[key])
+            except (TypeError, ValueError) as exc:
+                raise BenchmarkMeasurementError(f"デグレード比較ログ '{ver}.{key}' が整数ではありません。") from exc
+            parsed_entry[key] = code
+            if code == 1:
+                det += 1
+        parsed_vers[ver] = parsed_entry
+        detected_counts[ver] = det
+
+    passed = (detected_counts["v71"] == len(DEGRADE_SCENARIO_KEYS)) and (
+        detected_counts["v71"] >= detected_counts["v70"]
+    )
+    return {
+        "degrade_log": degrade_path.as_posix(),
+        "v70": parsed_vers["v70"],
+        "v71": parsed_vers["v71"],
+        "v70_detected": detected_counts["v70"],
+        "v71_detected": detected_counts["v71"],
+        "total_scenarios": len(DEGRADE_SCENARIO_KEYS),
+        "passed": passed,
+    }
+
+
 def render_markdown_report(result: Dict[str, Any]) -> str:
     """
     関数名：render_markdown_report
     戻り値：Markdown形式のベンチマーク比較表文字列
-    引数：result (Dict[str, Any]) - measure_workspace の返却辞書
-    関数の概要：全7指標のベースライン比較表および未達項目一覧をMarkdown文字列へ整形する。
-    対応機能ID（トレーサビリティ）：UNIT-009 (REQ-001, REQ-007)
+    引数：result (Dict[str, Any]) - measure_workspace および改訂比較の統合結果辞書
+    関数の概要：全7指標・サンプル改訂比較・デグレード検出力比較をMarkdown文字列へ整形する。
+    対応機能ID（トレーサビリティ）：UNIT-007 (REQ-008)
     """
     lines = [
-        "# DADA v7.0 ベースライン比較ベンチマーク結果 (dada_benchmark.py)",
+        "# DADA ベースライン・改訂コスト比較ベンチマーク結果 (dada_benchmark.py)",
         "",
         f"- 計測対象ルート: `{result['root']}`",
         f"- 総合判定: **{result['status']}**",
         "",
+        "## 1. v7.0 互換 7 指標比較",
         "| 指標ID | 評価指標 | v6.1.0 基準値 | 現在実測値 | 削減率 | 目標閾値 | 判定 |",
         "| :--- | :--- | :---: | :---: | :---: | :---: | :---: |",
     ]
@@ -324,12 +430,47 @@ def render_markdown_report(result: Dict[str, Any]) -> str:
         )
 
     if result["failed_items"]:
-        lines.extend(["", "## 未達項目一覧"])
+        lines.extend(["", "### 未達項目一覧"])
         for f in result["failed_items"]:
             lines.append(
                 f"- **{f['key']}** ({f['label']}): 実測値 `{f['actual']}{f['unit']}` "
                 f"(削減率 `{f['reduction_pct']:.1f}%`) / 目標 `{f['threshold']}`"
             )
+
+    rev_cmp = result.get("revision_comparison")
+    if rev_cmp:
+        c = rev_cmp["comparison"]
+        ov_str = f"{c['overhead_total_reduction_pct']:.1f}%" if c["overhead_total_reduction_pct"] is not None else "N/A"
+        lines.extend([
+            "",
+            "## 2. サンプル課題マイナ改訂コスト比較（v7.0 vs v7.1.0）",
+            f"- 判定: **{'PASS' if rev_cmp['passed'] else 'FAIL'}**（目標閾値 `>= {c['min_reduction']:.1f}%`）",
+            "",
+            "| 比較項目 | v7.0 | v7.1.0 | 削減率 |",
+            "| :--- | :---: | :---: | :---: |",
+            f"| 合計経過秒数 | {c['baseline_elapsed_seconds']:.1f}秒 | {c['target_elapsed_seconds']:.1f}秒 | {c['elapsed_reduction_pct']:.1f}% |",
+            f"| オーバーヘッド総合削減率（算術平均） | - | - | {ov_str} |",
+        ])
+        for k in dada_metrics.OVERHEAD_KEYS:
+            d = c["overhead_details"][k]
+            r_str = f"{d['reduction_pct']:.1f}%" if d["reduction_pct"] is not None else "N/A"
+            lines.append(f"| オーバーヘッド ({k}) | {d['baseline']} | {d['target']} | {r_str} |")
+        if rev_cmp["failures"]:
+            lines.extend(["", "### 改訂コスト比較未達理由"])
+            lines.extend(f"- {msg}" for msg in rev_cmp["failures"])
+
+    deg_cmp = result.get("degrade_comparison")
+    if deg_cmp:
+        lines.extend([
+            "",
+            "## 3. 3 種意図的デグレード検出力比較（v7.0 vs v7.1.0）",
+            f"- 判定: **{'PASS' if deg_cmp['passed'] else 'FAIL'}**（阻止数: v7.0=`{deg_cmp['v70_detected']}/3`, v7.1.0=`{deg_cmp['v71_detected']}/3`）",
+            "",
+            "| デグレード種別 | v7.0 終了コード | v7.1.0 終了コード |",
+            "| :--- | :---: | :---: |",
+        ])
+        for k in DEGRADE_SCENARIO_KEYS:
+            lines.append(f"| `{k}` | {deg_cmp['v70'][k]} | {deg_cmp['v71'][k]} |")
 
     lines.extend(["", result["summary_line"]])
     return "\n".join(lines)
@@ -344,44 +485,33 @@ def build_parser() -> argparse.ArgumentParser:
     関数名：build_parser
     戻り値：設定済み ArgumentParser インスタンス
     引数：なし
-    関数の概要：SW205 5.2節 表8のACI仕様に準拠したCLI引数パーサを構築する。
-    対応機能ID（トレーサビリティ）：UNIT-009 (REQ-007)
+    関数の概要：SW205 5.7節 表11のACI仕様に準拠したCLI引数パーサを構築する。
+    対応機能ID（トレーサビリティ）：UNIT-007 (REQ-008)
     """
     parser = argparse.ArgumentParser(
-        description="DADAプロセス v7.0 ベースライン比較ベンチマークツール (dada_benchmark.py)"
+        description="DADAプロセス ベースライン比較・改訂コスト比較ベンチマークツール (dada_benchmark.py)"
     )
-    parser.add_argument(
-        "--root",
-        default=".",
-        help="計測対象リポジトリルート（既定: .）",
-    )
-    parser.add_argument(
-        "--baseline",
-        default="v6.1.0",
-        help="ベースライン名 ('v6.1.0') または JSON ファイルパス（既定: v6.1.0）",
-    )
-    parser.add_argument(
-        "--format",
-        dest="out_format",
-        default="markdown",
-        choices=["markdown", "json"],
-        help="出力形式 ('markdown' または 'json' / 既定: markdown)",
-    )
-    parser.add_argument(
-        "--summary",
-        action="store_true",
-        help="DADA-BENCHMARK 1行要約のみを標準出力へ表示する",
-    )
+    parser.add_argument("--root", default=".", help="計測対象リポジトリルート（既定: .）")
+    parser.add_argument("--baseline", default="v6.1.0", help="ベースライン名 ('v6.1.0') または JSON ファイルパス（既定: v6.1.0）")
+    parser.add_argument("--compare-logs", nargs=2, metavar=("V70_JSONL", "V71_JSONL"), default=None,
+                        help="同一サンプル課題の v7.0 / v7.1.0 計測ログ (JSONL) を比較する")
+    parser.add_argument("--degrade-log", default=None, help="3 種デグレード比較結果 JSON ファイルパス")
+    parser.add_argument("--min-revision-reduction", type=float, default=40.0, help="改訂コスト削減率閾値（%%、既定: 40.0）")
+    parser.add_argument("--report-out", default=DEFAULT_REVISION_REPORT_REL,
+                        help="比較指定時の Markdown レポート出力先（既定: docs/process/revision_benchmark_report.md）")
+    parser.add_argument("--format", dest="out_format", default="markdown", choices=["markdown", "json"],
+                        help="出力形式 ('markdown' または 'json' / 既定: markdown)")
+    parser.add_argument("--summary", action="store_true", help="DADA-BENCHMARK 1行要約のみを標準出力へ表示する")
     return parser
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     """
     関数名：main
-    戻り値：終了コード (0=全目標達成, 1=1項目以上未達, 2=計測エラー)
+    戻り値：終了コード (0=全目標達成, 1=未達, 2=計測エラー)
     引数：argv (Optional[List[str]]) - コマンドライン引数（None時はsys.argv[1:]）
-    関数の概要：ベースライン読込・ワークスペース計測・対比表出力・終了コード判定を実行する。
-    対応機能ID（トレーサビリティ）：UNIT-009 (REQ-001, REQ-007)
+    関数の概要：ベースライン読込・ワークスペース計測・改訂ログ比較・デグレード比較・出力を実行する。
+    対応機能ID（トレーサビリティ）：UNIT-007 (REQ-008)
     """
     parser = build_parser()
     try:
@@ -393,6 +523,50 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         baseline = load_baseline(args.baseline)
         result = measure_workspace(root, baseline)
+
+        overall_passed = bool(result["passed"])
+        extra_summary: List[str] = []
+
+        if args.compare_logs:
+            p70, p71 = Path(args.compare_logs[0]), Path(args.compare_logs[1])
+            if not p70.is_absolute() and not p70.is_file() and (root / p70).is_file():
+                p70 = root / p70
+            if not p71.is_absolute() and not p71.is_file() and (root / p71).is_file():
+                p71 = root / p71
+            rev_cmp = evaluate_revision_logs(p70, p71, min_reduction=args.min_revision_reduction)
+            result["revision_comparison"] = rev_cmp
+            overall_passed = overall_passed and bool(rev_cmp["passed"])
+            c = rev_cmp["comparison"]
+            ov_s = f"{c['overhead_total_reduction_pct']:.1f}%" if c["overhead_total_reduction_pct"] is not None else "N/A"
+            extra_summary.append(f"rev_elapsed_red={c['elapsed_reduction_pct']:.1f}%")
+            extra_summary.append(f"rev_overhead_red={ov_s}")
+
+        if args.degrade_log:
+            deg_p = Path(args.degrade_log)
+            if not deg_p.is_absolute() and not deg_p.is_file() and (root / deg_p).is_file():
+                deg_p = root / deg_p
+            deg_cmp = evaluate_degrade_log(deg_p)
+            result["degrade_comparison"] = deg_cmp
+            overall_passed = overall_passed and bool(deg_cmp["passed"])
+            extra_summary.append(f"degrade={deg_cmp['v71_detected']}/{deg_cmp['total_scenarios']}")
+
+        result["passed"] = overall_passed
+        result["status"] = "PASS" if overall_passed else "FAIL"
+        if extra_summary:
+            # summary_line 先頭ステータスを最終 overall_passed と合わせる
+            result["summary_line"] = re.sub(
+                r"^DADA-BENCHMARK:\s+(?:PASS|FAIL)",
+                f"DADA-BENCHMARK: {result['status']}",
+                result["summary_line"],
+            ) + " | " + " | ".join(extra_summary)
+
+        if args.compare_logs or args.degrade_log:
+            out_path = Path(args.report_out)
+            if not out_path.is_absolute():
+                out_path = root / out_path
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(render_markdown_report(result) + "\n", encoding="utf-8")
+
     except BenchmarkMeasurementError as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
         return 2

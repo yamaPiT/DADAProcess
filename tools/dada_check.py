@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 DADA Process 機械チェッカ (dada_check.py)
+対応ユニット: UNIT-005 (REQ-005)
 
 目的:
     AIエージェントが「推論」で行うと取りこぼしやすい機械的な検証を、
@@ -963,6 +964,7 @@ def check_status(root: Path) -> Section:
 JUDGE_RE = re.compile(r"判定\s*[:：]\s*\**\s*(Pass|Fail)\b", re.IGNORECASE)
 RESULT_PASS_RE = re.compile(r"\bPass\b", re.IGNORECASE)
 RESULT_FAIL_RE = re.compile(r"\bFail\b", re.IGNORECASE)
+CARRYOVER_RE = re.compile(r"^Carry-over（v\d+(?:\.\d+)+\s+Pass\s*/\s*影響なし）$")
 
 
 def _cell_pass_fail(cell: str) -> str | None:
@@ -976,11 +978,30 @@ def _cell_pass_fail(cell: str) -> str | None:
     return None
 
 
+def _classify_report_result(cell: str, tc_kind: str) -> tuple[str | None, str | None]:
+    """
+    関数名：_classify_report_result
+    戻り値：(result_state, error_message) - result_state は Pass / Carry-over / Fail / InvalidCarryOver / None
+    引数：cell (str) - 検査結果セル文字列, tc_kind (str) - 4章計画表の実行区分
+    関数の概要：5.2節検査結果セルの Pass / Fail / Carry-over（正規書式・区分制限）を判定する。
+    対応機能ID（トレーサビリティ）：UNIT-005 (REQ-005)
+    """
+    stripped = (cell or "").strip()
+    if "carry-over" in stripped.lower():
+        if "自動" in (tc_kind or ""):
+            return "InvalidCarryOver", "「自動」区分のテスト項目を Carry-over とすることは禁止されている"
+        if CARRYOVER_RE.match(stripped):
+            return "Carry-over", None
+        return "InvalidCarryOver", "5.2の Carry-over 書式が不正である（必須形式: Carry-over（vX.Y Pass / 影響なし））"
+    return _cell_pass_fail(stripped), None
+
+
 def check_report(root: Path, docs: dict) -> Section:
     """SWP6の5〜6章が、4章の全TCについて記入されているかを見る。
 
     評価区分の試行回数・1回試行の禁止は `agent_def_check.py eval` が正である。
-    本チェックはSWP6内の転記欠落（5.3にEV-IDが無いこと）だけを見る。
+    本チェックはSWP6内の転記欠落（5.3にEV-IDが無いこと）と 5.2 Carry-over 書式・自動禁止を見る。
+    対応機能ID（トレーサビリティ）：UNIT-005 (REQ-005)
     """
     sec = Section("5. 総合テスト報告書の完成（Phase 4専用）")
     swp6 = docs.get("SWP6")
@@ -996,21 +1017,31 @@ def check_report(root: Path, docs: dict) -> Section:
                 "計画側のテスト項目をSWP6に残す")
         return sec
 
+    col_kind = swp6.column(plan_header, "実行区分")
     plan_ids = []
+    plan_kind_map = {}
     for lineno, cells in plan_rows:
         ids = normalize_id_list(cells[0], "TC")
         if not ids or ids[0].endswith("-EX"):
             continue
         plan_ids.append((ids[0], lineno, cells))
+        plan_kind_map[ids[0]] = cells[col_kind] if 0 <= col_kind < len(cells) else ""
 
     res_col = swp6.column(res_header, "検査結果") if res_header else -1
     res_map = {}
     fail_found = False
+    invalid_carryover_found = False
     for lineno, cells in res_rows:
         ids = normalize_id_list(cells[0], "TC")
         if not ids:
             continue
-        pf = _cell_pass_fail(cells[res_col] if 0 <= res_col < len(cells) else "")
+        cell_val = cells[res_col] if 0 <= res_col < len(cells) else ""
+        pf, err_msg = _classify_report_result(cell_val, plan_kind_map.get(ids[0], ""))
+        if err_msg:
+            invalid_carryover_found = True
+            sec.add(HIGH, "{}:{} / {}".format(swp6.rel, lineno, ids[0]),
+                    err_msg,
+                    "自動テストは全件実行し、非影響・非スモーク手動TCのみ Carry-over（vX.Y Pass / 影響なし）を記載する")
         res_map[ids[0]] = (lineno, pf)
         if pf == "Fail":
             fail_found = True
@@ -1028,7 +1059,7 @@ def check_report(root: Path, docs: dict) -> Section:
         _rl, pf = res_map[tc_id]
         if pf is None:
             sec.add(HIGH, "{} / {}".format(swp6.rel, tc_id),
-                    "5.2の検査結果が Pass または Fail の一方になっていない",
+                    "5.2の検査結果が Pass または Fail（または正規 Carry-over）になっていない",
                     "プレースホルダ（Pass / Fail）のままにせず、実施結果を1つ書く")
 
     # 6.2 総合判定
@@ -1053,17 +1084,17 @@ def check_report(root: Path, docs: dict) -> Section:
             cell = cells[ev_judge_col] if 0 <= ev_judge_col < len(cells) else ""
             if "不合格" in cell:
                 eval_fail = True
-        if (fail_found or eval_fail) and judge == "Pass":
+        if (fail_found or eval_fail or invalid_carryover_found) and judge == "Pass":
             sec.add(HIGH, "{} / 6.2".format(swp6.rel),
-                    "5章にFailまたは評価不合格があるのに総合判定がPassである",
-                    "3.1の基準に合わせて判定をFailにするか、Fail原因を解消して再実施する")
-        if (not fail_found) and (not eval_fail) and plan_ids and judge == "Fail":
-            # すべての5.2がPassで評価も不合格なし
+                    "5章にFail・不正Carry-overまたは評価不合格があるのに総合判定がPassである",
+                    "3.1の基準に合わせて判定をFailにするか、原因を解消して再実施する")
+        if (not fail_found) and (not eval_fail) and (not invalid_carryover_found) and plan_ids and judge == "Fail":
+            # すべての5.2がPassまたは正規Carry-overで評価も不合格なし
             all_pass = plan_ids and all(
-                res_map.get(tc_id, (0, None))[1] == "Pass" for tc_id, _, _ in plan_ids)
+                res_map.get(tc_id, (0, None))[1] in ("Pass", "Carry-over") for tc_id, _, _ in plan_ids)
             if all_pass:
                 sec.add(HIGH, "{} / 6.2".format(swp6.rel),
-                        "5章がすべてPassなのに総合判定がFailである",
+                        "5章がすべてPass（または正規Carry-over）なのに総合判定がFailである",
                         "3.1の基準と矛盾しない判定にする")
 
     # 評価IDの転記（試行回数の正は agent_def_check.py eval）
@@ -1089,8 +1120,9 @@ def check_report(root: Path, docs: dict) -> Section:
                         "eval_report.md の集計をSWP6の5.3へ転記する")
 
     if plan_ids:
-        filled = sum(1 for tc_id, _, _ in plan_ids if res_map.get(tc_id, (0, None))[1] in ("Pass", "Fail"))
-        sec.note("報告書 TC結果: {}/{} 件が Pass または Fail".format(filled, len(plan_ids)))
+        filled = sum(1 for tc_id, _, _ in plan_ids
+                     if res_map.get(tc_id, (0, None))[1] in ("Pass", "Carry-over", "Fail"))
+        sec.note("報告書 TC結果: {}/{} 件が Pass / Carry-over または Fail".format(filled, len(plan_ids)))
     return sec
 
 def load_docs(root: Path) -> dict:

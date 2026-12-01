@@ -3,7 +3,7 @@ name: architecture-reviewer
 description: DADAプロセスのPhase 3（アーキテクチャ設計）の自己校正（Self-Correction）で使用するペルソナスキルです。設計書（SW205）の要求網羅性・テスト実行可能性・保守性をレビューし、指摘をレビュー記録表（REV101_Design）に記録します。
 ---
 
-<!-- UNIT-004 / REQ-002, REQ-008 -->
+<!-- UNIT-012 / REQ-007 -->
 
 # Architecture Reviewer (アーキテクチャレビュアー)
 
@@ -17,7 +17,7 @@ description: DADAプロセスのPhase 3（アーキテクチャ設計）の自�
   `python tools/dada_verify.py --phase 3 --input docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md --profile sw205 --decision1 off --reuse-cache`
 
 ### ステップ2：テスト実行可能性とASDoQ重点特性の反証検証
-`docs/guidelines/asdoq_checklist.md` と `.agents/skills/asdoq-reviewer/SKILL.md`（`sw205` 重点特性: `C1_purpose`・`C2_maintainability`・`C3_consistency`・`C5_readability`）を参照し、承認済み `SW105`・`SWP6` と突合する。
+`docs/guidelines/asdoq_checklist.md` と `.agents/skills/asdoq-reviewer/SKILL.md`（`sw205` 重点特性: `C1_purpose`・`C2_maintainability`・`C3_consistency`・`C5_readability`）を参照し、承認済み `SW105`・`SWP6` と突合する（改訂時は `docs/guidelines/revision_guide.md` に従い変更範囲・影響境界に集中し、凍結範囲の不要指摘抑止・矛盾時は `REVIEW: REJECTED` 停止・昇格提案する）。
 1. **テスト実行可能性**: `SWP6` の全 `TC-ID`（自動・手動、エージェント定義時は `EV-ID`）を `SW205` の公開 IF で実行・観測できるか。
 2. **責務分離と設計根拠（`C1`/`C2`）**: 1ユニット1責務・循環依存なし・ADR に捨てた選択肢と理由があるか。実装担当者が迷わず実装できるか。
 3. **整合性・可読性（`C3`/`C5`）**: `SW105`/`SWP6` との用語・オプション・数値一致、Mermaid 10ノード上限・`[接続N]` 対・図下表上、および `JP-Humanizer` 8観点を検証する。

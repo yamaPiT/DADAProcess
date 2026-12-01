@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 DADA Process エージェント定義チェッカ (agent_def_check.py)
-対応ユニット: UNIT-010 (REQ-001, REQ-005)
+対応ユニット: UNIT-006 (REQ-005)
 
 目的:
     開発対象が「エージェント定義」の場合に、自然言語レイヤー（SKILL.md / AGENTS.md /
@@ -84,9 +84,16 @@ OUTPUT_PATH_PREFIXES = (
     "docs/process/agent_def_check_report.md",
     "docs/process/.verify_cache.json",
     "docs/process/benchmark_report.md",
+    "docs/process/phase_metrics.jsonl",
+    "docs/process/.regression_baseline.json",
+    "docs/process/revision_benchmark_report.md",
+    "docs/process/autoloop_log.md",
+    "docs/process/last_phase_summary.md",
+    "docs/process/eval_report.md",
+    "docs/process/impl_progress.md",
 )
 
-# ワークスペース憲法（.agents/AGENTS.md）の上限サイズと必須4原則キーワード（UNIT-010 / REQ-001）
+# ワークスペース憲法（.agents/AGENTS.md）の上限サイズと必須4原則キーワード（UNIT-006 / REQ-005）
 MAX_AGENTS_MD_BYTES = 12288
 AGENTS_MD_REQUIRED_KEYWORDS = (
     "ドキュメント絶対主義",
@@ -94,6 +101,8 @@ AGENTS_MD_REQUIRED_KEYWORDS = (
     "アテンション",
     "役割の純化",
 )
+
+CARRYOVER_EV_RE = re.compile(r"^Carry-over（v\d+(?:\.\d+)+\s+Pass\s*/\s*影響なし）$")
 
 # 記入例・引用の行に現れるパスは、実在しないことが正常なので対象外とする
 EXAMPLE_LINE_HINTS = ("記入例", "例:", "例：", "（例", "(例")
@@ -476,6 +485,7 @@ def check_unit(root: Path) -> Section:
 # ---------------------------------------------------------------------------
 
 def check_eval(root: Path) -> Section:
+    """SWP6の評価IDと eval_report.md の記録・Carry-over 書式・1回試行禁止を検査する（UNIT-006 / REQ-005）。"""
     sec = Section("4. 評価セット（Eval Dataset）の記録")
     swp6 = find_artifact(root, "SWP6")
     if swp6 is None:
@@ -506,7 +516,31 @@ def check_eval(root: Path) -> Section:
         return sec
 
     report_text = read_text(report)
-    unrecorded = [e for e in ev_ids if e not in report_text]
+    recorded_ev_ids = set()
+    for lineno, ln in enumerate(report_text.split("\n"), start=1):
+        stripped = ln.strip()
+        if not stripped.startswith("|") or "| :---" in stripped:
+            continue
+        cells = [c.strip() for c in stripped.strip("|").split("|")]
+        if not cells:
+            continue
+        ev_match = EV_ID_RE.search(cells[0])
+        if not ev_match:
+            continue
+        ev_id = ev_match.group(0)
+        if ev_id.endswith("-EX"):
+            continue
+        has_carryover = any("carry-over" in c.lower() for c in cells)
+        if has_carryover:
+            valid_co = any(CARRYOVER_EV_RE.match(c) for c in cells if "carry-over" in c.lower())
+            if not valid_co:
+                sec.add(HIGH, "docs/process/eval_report.md:{} / {}".format(lineno, ev_id),
+                        "eval_report.md の Carry-over 書式が不正である（必須形式: Carry-over（vX.Y Pass / 影響なし））",
+                        "前版番号と根拠（Carry-over（v1.0 Pass / 影響なし））を明記する")
+                continue
+        recorded_ev_ids.add(ev_id)
+
+    unrecorded = [e for e in ev_ids if e not in recorded_ev_ids and e not in report_text]
     for e in unrecorded:
         sec.add(MID, "docs/process/eval_report.md / {}".format(e),
                 "この評価IDの実行結果が記録されていない",
@@ -514,8 +548,8 @@ def check_eval(root: Path) -> Section:
     if not unrecorded:
         sec.note("全評価IDが eval_report.md に記録済み。")
     if re.search(r"\|\s*1\s*回\s*\|", report_text):
-        sec.add(CHECK, "docs/process/eval_report.md",
-                "試行回数が1回の記録がある可能性がある",
+        sec.add(HIGH, "docs/process/eval_report.md",
+                "試行回数が1回の記録がある（単発試行禁止違反）",
                 "1回の成功は確率的振る舞いの証明にならない。SWP6で定義した回数を実施する")
     return sec
 

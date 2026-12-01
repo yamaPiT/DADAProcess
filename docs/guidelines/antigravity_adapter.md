@@ -1,4 +1,4 @@
-<!-- UNIT-007 / REQ-006 -->
+<!-- UNIT-011 / REQ-002, REQ-007, REQ-008 -->
 
 # Antigravity 最適化アダプター（ポータブルコア分離層）
 
@@ -26,14 +26,14 @@
 2. **`/swarm`（明示指示時のみ）**: Product Owner が「`/swarm` で並列に」等と**明示指示した場合のみ** `swarm` を適用する。**明示指示なしの無断 `/swarm` 起動は禁止する。**
 
 ## 4. 非 Antigravity 環境でのフォールバック手順
-`invoke_subagent`、`run_workflow`、`/swarm` が不在の環境（Antigravity IDE、Claude Code 互換環境、Cursor、Codex、GitHub Copilot 等）では**エラー停止せず以下へ切り替える**。
+`invoke_subagent`、`run_workflow`、`/swarm` が不在の環境（Antigravity IDE、Claude Code 互換環境、Grok Build（旧 Cursor）、Codex、GitHub Copilot 等）では**エラー停止せず以下へ切り替える**。
 
 | 不在のツール | フォールバック動作 |
 | :--- | :--- |
 | `run_workflow` / `/swarm` 不在 | 並列指示でもエラー終了せず、**順次実行**または**該当環境の標準サブエージェント方式**へ切り替える |
 | `invoke_subagent` も不在 | 承認ゲート型は `context-reset` **方式B（新規チャット依頼）**、自律型は **方式C（論理リセット＋順次実行）** へ切り替える |
 
-切替時は思考過程「①現在地」に非対応ツールの不在を宣言し、代替実行方針を報告して継続する。
+切替時は思考過程「①現在地」に非対応ツールの不在を宣言し、代替実行方針を報告して継続する（改訂開発 Hotfix / Minor / Major の場合も同様にエラー停止せず方式Bまたは方式Cで継続する）。
 
 ## 5. 禁止事項
 - 明示指示なき無断 `/swarm` 起動、特定モデル世代名・モデル名の固定記述。
