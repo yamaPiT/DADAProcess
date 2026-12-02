@@ -116,7 +116,8 @@ SKILL_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9-]*$")
 UNIT_HEADING_RE = re.compile(r"^#{2,6}\s*(UNIT-(?:\d{1,4}|EX))\b")
 UNIT_ID_RE = re.compile(r"\bUNIT-(?:\d{1,4}|EX)\b")
 EV_ID_RE = re.compile(r"\bEV-(?:\d{1,4}|EX)\b")
-FIELD_RE = re.compile(r"^\s*[-*+]\s*\*\*(.+?)\*\*\s*[:：]\s*(.*)$")
+FIELD_RE = re.compile(r"^[-*+]\s*\*\*(.+?)\*\*\s*[:：]\s*(.*)$")
+SUB_BULLET_RE = re.compile(r"^\s+[-*+]\s*(.*)$")
 
 # ポカヨケの手掛かり
 PROHIBITION_HINTS = ("禁止事項", "禁止する", "してはならない")
@@ -417,6 +418,62 @@ def find_artifact(root: Path, prefix: str):
     return candidates[0] if candidates else None
 
 
+def split_table_row(line: str) -> list[str]:
+    """
+    関数名：split_table_row
+    戻り値：分割後のセル文字列リスト（list[str]）
+    引数：line (str) - Markdown表の1行文字列
+    関数の概要：エスケープ \\| とインラインコード `...` 内の | を保護して Markdown 表行をセル分割する。
+    対応機能ID（トレーサビリティ）：UNIT-006 (REQ-003)
+    """
+    s = line.strip()
+    if not s:
+        return []
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|"):
+        bs = 0
+        idx = len(s) - 2
+        while idx >= 0 and s[idx] == "\\":
+            bs += 1
+            idx -= 1
+        if bs % 2 == 0:
+            s = s[:-1]
+    cells = []
+    buf = []
+    in_code = False
+    i = 0
+    n = len(s)
+    while i < n:
+        ch = s[i]
+        if ch == "\\":
+            if i + 1 < n and s[i + 1] == "|":
+                buf.append("|")
+                i += 2
+                continue
+            if not in_code and i + 1 < n and s[i + 1] == "\\":
+                buf.append("\\\\")
+                i += 2
+                continue
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "`":
+            in_code = not in_code
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "|" and not in_code:
+            cells.append("".join(buf).strip())
+            buf.clear()
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    cells.append("".join(buf).strip())
+    return cells
+
+
 def check_unit(root: Path) -> Section:
     sec = Section("3. 成果物パスと UNIT-ID の対応")
     sw205 = find_artifact(root, "SW205")
@@ -428,19 +485,32 @@ def check_unit(root: Path) -> Section:
     loc205 = rel(root, sw205)
     blocks = []
     current = None
+    last_field = None
     for i, line in enumerate(lines):
         m = UNIT_HEADING_RE.match(line)
         if m:
             current = {"id": m.group(1), "lineno": i + 1, "fields": {}}
             blocks.append(current)
+            last_field = None
             continue
         if line.startswith("#") and current is not None:
             current = None
+            last_field = None
             continue
         if current is not None:
             fm = FIELD_RE.match(line)
             if fm:
-                current["fields"][fm.group(1).strip()] = fm.group(2).strip()
+                last_field = fm.group(1).strip()
+                current["fields"][last_field] = fm.group(2).strip()
+            elif last_field is not None:
+                sm = SUB_BULLET_RE.match(line)
+                if sm:
+                    sub_val = sm.group(1).strip()
+                    if sub_val:
+                        prev = current["fields"][last_field]
+                        current["fields"][last_field] = (
+                            (prev + " " + sub_val).strip() if prev else sub_val
+                        )
 
     blocks = [b for b in blocks if not b["id"].endswith("-EX")]
     if not blocks:
@@ -508,20 +578,29 @@ def check_eval(root: Path) -> Section:
 
     sec.note("SWP6 の評価ID: {} 件".format(len(ev_ids)))
 
+    sw205 = find_artifact(root, "SW205")
+    sw205_unstarted = sw205 is None or bool(
+        re.search(r"-\s*\*\*承認状態\*\*\s*[:：]\s*未承認", "\n".join(read_text(sw205).split("\n")[:20]))
+    )
+
     report = root / "docs" / "process" / "eval_report.md"
     if not report.is_file():
-        sec.add(MID, "docs/process/eval_report.md",
-                "評価結果の記録ファイルが存在しない",
-                "Phase 4で評価を実行し、試行ごとの結果を記録する（Phase 4 開始前であれば正常）")
+        if sw205_unstarted:
+            sec.note("eval_report.md が未作成（SW205未作成またはPhase 4評価未着手のため NOTE 扱い）。")
+        else:
+            sec.add(MID, "docs/process/eval_report.md",
+                    "評価結果の記録ファイルが存在しない",
+                    "Phase 4で評価を実行し、試行ごとの結果を記録する（Phase 4 開始前であれば正常）")
         return sec
 
     report_text = read_text(report)
     recorded_ev_ids = set()
+    real_eval_rows = 0
     for lineno, ln in enumerate(report_text.split("\n"), start=1):
         stripped = ln.strip()
         if not stripped.startswith("|") or "| :---" in stripped:
             continue
-        cells = [c.strip() for c in stripped.strip("|").split("|")]
+        cells = split_table_row(stripped)
         if not cells:
             continue
         ev_match = EV_ID_RE.search(cells[0])
@@ -530,6 +609,9 @@ def check_eval(root: Path) -> Section:
         ev_id = ev_match.group(0)
         if ev_id.endswith("-EX"):
             continue
+        is_template_row = any(tok in ln for tok in ("（N回）", "（M回）", "合格 / 不合格"))
+        if not is_template_row:
+            real_eval_rows += 1
         has_carryover = any("carry-over" in c.lower() for c in cells)
         if has_carryover:
             valid_co = any(CARRYOVER_EV_RE.match(c) for c in cells if "carry-over" in c.lower())
@@ -538,15 +620,23 @@ def check_eval(root: Path) -> Section:
                         "eval_report.md の Carry-over 書式が不正である（必須形式: Carry-over（vX.Y Pass / 影響なし））",
                         "前版番号と根拠（Carry-over（v1.0 Pass / 影響なし））を明記する")
                 continue
-        recorded_ev_ids.add(ev_id)
+        if not is_template_row:
+            recorded_ev_ids.add(ev_id)
 
-    unrecorded = [e for e in ev_ids if e not in recorded_ev_ids and e not in report_text]
-    for e in unrecorded:
-        sec.add(MID, "docs/process/eval_report.md / {}".format(e),
-                "この評価IDの実行結果が記録されていない",
-                "評価を実行して合格率を記録する（Phase 4 開始前であれば正常）")
-    if not unrecorded:
-        sec.note("全評価IDが eval_report.md に記録済み。")
+    eval_started = (not sw205_unstarted) and (real_eval_rows > 0)
+    unrecorded = [e for e in ev_ids if e not in recorded_ev_ids and (eval_started or e not in report_text)]
+    if not eval_started and real_eval_rows == 0:
+        unrecorded_all = [e for e in ev_ids if e not in recorded_ev_ids]
+        if unrecorded_all:
+            sec.note("評価結果未記録 {} 件（Phase 4 評価未着手のため NOTE 扱い: {}）".format(
+                len(unrecorded_all), ", ".join(unrecorded_all)))
+    else:
+        for e in unrecorded:
+            sec.add(MID, "docs/process/eval_report.md / {}".format(e),
+                    "この評価IDの実行結果が記録されていない",
+                    "評価を実行して合格率を記録する（Phase 4 開始前であれば正常）")
+        if not unrecorded:
+            sec.note("全評価IDが eval_report.md に記録済み。")
     if re.search(r"\|\s*1\s*回\s*\|", report_text):
         sec.add(HIGH, "docs/process/eval_report.md",
                 "試行回数が1回の記録がある（単発試行禁止違反）",

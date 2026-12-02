@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 DADA Process 日本語推敲・AI-Slop検出・意味保持検証ツール (style_check.py)
+対応ユニット: UNIT-002 (REQ-001, REQ-003, REQ-006) / DADAプロセス v7.2.0
 
 目的:
     1. AIエージェント特有の「AIっぽい不自然な日本語（AI-Slop）」や「構造的な読みにくさ」を
@@ -123,10 +124,76 @@ VERBOSE_PATTERNS: List[Tuple[re.Pattern, str, str]] = [
      "「〜のため」「〜において」にするか削除する"),
 ]
 
-# 5. 一文の長さ・読点過多・太字過多の閾値 【ASDoQ: 4.理解容易性(一文一義) / 5.可読性】
+# 5. 一文の長さ・読点過多・太字過多・長大段落・1行詰め込みの閾値 【ASDoQ: 4.理解容易性 / 5.可読性】
 MAX_SENTENCE_CHARS = 110
 MAX_COMMAS_PER_SENTENCE = 4
 MAX_BOLD_PER_PARAGRAPH = 4
+LONG_PARA_WARN_SENTENCES = 5
+LONG_PARA_WARN_CHARS = 250
+LONG_PARA_MID_SENTENCES = 8
+LONG_PARA_MID_CHARS = 400
+DENSE_FIELD_WARN_CHARS = 220
+DENSE_FIELD_MID_CHARS = 320
+DENSE_FIELD_HEAD_RE = re.compile(
+    r"^[-*+]\s*\*\*(入力\s*/\s*処理\s*/\s*出力|異常系|検証条件|公開インターフェース|公開IF|適用するポカヨケ)\*\*\s*[:：]\s*(.*)$"
+)
+SUB_BULLET_LINE_RE = re.compile(r"^\s+[-*+]\s+")
+
+
+def split_table_row(line: str) -> List[str]:
+    """
+    関数名：split_table_row
+    戻り値：分割後のセル文字列リスト（List[str]）
+    引数：line (str) - Markdown表の1行文字列
+    関数の概要：エスケープ \\| とインラインコード `...` 内の | を保護して Markdown 表行をセル分割する。
+    対応機能ID（トレーサビリティ）：UNIT-002 (REQ-003)
+    """
+    s = line.strip()
+    if not s:
+        return []
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|"):
+        bs = 0
+        idx = len(s) - 2
+        while idx >= 0 and s[idx] == "\\":
+            bs += 1
+            idx -= 1
+        if bs % 2 == 0:
+            s = s[:-1]
+    cells: List[str] = []
+    buf: List[str] = []
+    in_code = False
+    i = 0
+    n = len(s)
+    while i < n:
+        ch = s[i]
+        if ch == "\\":
+            if i + 1 < n and s[i + 1] == "|":
+                buf.append("|")
+                i += 2
+                continue
+            if not in_code and i + 1 < n and s[i + 1] == "\\":
+                buf.append("\\\\")
+                i += 2
+                continue
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "`":
+            in_code = not in_code
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "|" and not in_code:
+            cells.append("".join(buf).strip())
+            buf.clear()
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    cells.append("".join(buf).strip())
+    return cells
 
 
 # ---------------------------------------------------------------------------
@@ -305,6 +372,131 @@ def lint_markdown_style(path: Path) -> Tuple[List[Dict[str, Any]], str]:
                     "hint": "本当に強調すべき箇所だけに絞る（強調のインフレを防ぐ）",
                 })
 
+    # 6. 長大段落（5文/250字超・8文/400字超）および1行詰め込みフィールド（220字/320字超）の検出
+    raw_lines = text.split("\n")
+    in_code = False
+    in_fm = False
+    in_comment = False
+    para_lines: List[str] = []
+    para_start: Optional[int] = None
+
+    def _flush_style_para() -> None:
+        nonlocal para_lines, para_start
+        if not para_lines or para_start is None:
+            para_lines = []
+            para_start = None
+            return
+        joined = "".join(p.strip() for p in para_lines)
+        plain = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", joined)
+        plain = re.sub(r"\*\*([^*]+)\*\*", r"\1", plain)
+        plain = re.sub(r"`([^`]+)`", r"\1", plain)
+        sentences = [s.strip() for s in re.split(r"[。！？]", plain) if s.strip()]
+        sent_cnt = len(sentences)
+        char_cnt = len(plain)
+        sev = None
+        if sent_cnt > LONG_PARA_MID_SENTENCES or char_cnt > LONG_PARA_MID_CHARS:
+            sev = MID
+        elif sent_cnt > LONG_PARA_WARN_SENTENCES or char_cnt > LONG_PARA_WARN_CHARS:
+            sev = CHECK
+        if sev:
+            findings.append({
+                "severity": sev,
+                "line": para_start,
+                "category": "長大段落【ASDoQ: 可読性(読みやすさ)】",
+                "matched": f"段落（{sent_cnt}文 / {char_cnt}文字）",
+                "message": f"1段落が長すぎます（{sent_cnt}文 / {char_cnt}文字）",
+                "hint": "1段落1トピック・3〜4文（目安200文字前後）で空行分割する",
+            })
+        para_lines = []
+        para_start = None
+
+    total_lines = len(raw_lines)
+    is_prose_flags = [False] * total_lines
+    for idx, ln in enumerate(raw_lines):
+        s = ln.strip()
+        if idx == 0 and s == "---":
+            in_fm = True
+            continue
+        if in_fm:
+            if s == "---":
+                in_fm = False
+            continue
+        if s.startswith("```"):
+            in_code = not in_code
+            continue
+        if in_code:
+            continue
+        if "<!--" in s:
+            if "-->" not in s:
+                in_comment = True
+            continue
+        if in_comment:
+            if "-->" in s:
+                in_comment = False
+            continue
+        is_prose_flags[idx] = True
+
+    for idx, ln in enumerate(raw_lines):
+        lineno = idx + 1
+        s = ln.strip()
+        if not is_prose_flags[idx]:
+            _flush_style_para()
+            continue
+        is_special = (
+            not s
+            or s.startswith("#")
+            or s.startswith("|")
+            or s.startswith(">")
+            or bool(re.match(r"^(?:---+|===+|\*\*\*+)$", s))
+            or bool(re.match(r"^\*\*(?:図|表)\d+", s))
+            or bool(re.match(r"^(?:[-*+]|\d+\.)\s+", s))
+        )
+        if is_special:
+            _flush_style_para()
+        else:
+            if para_start is None:
+                para_start = lineno
+            para_lines.append(ln)
+
+        fm = DENSE_FIELD_HEAD_RE.match(ln)
+        if fm:
+            has_sub = False
+            j = idx + 1
+            while j < total_lines:
+                nxt = raw_lines[j]
+                nxt_s = nxt.strip()
+                if not is_prose_flags[j] or nxt_s.startswith("#") or re.match(r"^[-*+]\s+", nxt):
+                    break
+                if SUB_BULLET_LINE_RE.match(nxt):
+                    has_sub = True
+                    break
+                if not nxt_s:
+                    j += 1
+                    continue
+                break
+            if not has_sub:
+                raw_val = fm.group(2).strip()
+                plain_val = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", raw_val)
+                plain_val = re.sub(r"\*\*([^*]+)\*\*", r"\1", plain_val)
+                plain_val = re.sub(r"`([^`]+)`", r"\1", plain_val)
+                vlen = len(plain_val)
+                d_sev = None
+                if vlen > DENSE_FIELD_MID_CHARS:
+                    d_sev = MID
+                elif vlen > DENSE_FIELD_WARN_CHARS:
+                    d_sev = CHECK
+                if d_sev:
+                    fname = fm.group(1).strip()
+                    findings.append({
+                        "severity": d_sev,
+                        "line": lineno,
+                        "category": "1行詰め込み記述【ASDoQ: 可読性(読みやすさ)】",
+                        "matched": f"1行詰め込み（{fname}: {vlen}文字）",
+                        "message": f"複数要素を含むフィールド `{fname}` が1行に詰め込まれています（{vlen}文字）",
+                        "hint": "インデント付きサブ箇条書き（`  - 項目: 内容`）で展開する",
+                    })
+    _flush_style_para()
+
     mid_cnt = sum(1 for f in findings if f["severity"] == MID)
     chk_cnt = sum(1 for f in findings if f["severity"] == CHECK)
     status = "WARN" if mid_cnt > 0 else "OK"
@@ -372,8 +564,8 @@ def extract_semantic_signature(text: str) -> Dict[str, Any]:
         m_h = re.match(r"^(#{1,6})\s+(.+)$", s)
         if m_h:
             headings.append([len(m_h.group(1)), m_h.group(2).strip()])
-        if s.startswith("|") and s.endswith("|"):
-            cells = [c.strip() for c in s.strip("|").split("|")]
+        if s.startswith("|") and (s.endswith("|") or "\\|" in s):
+            cells = split_table_row(s)
             if not all(re.match(r"^:?-{2,}:?$", c.replace(" ", "")) for c in cells if c):
                 cur_tbl_rows += 1
                 cur_tbl_cols = max(cur_tbl_cols, len(cells))
@@ -482,7 +674,7 @@ def verify_against_snapshot(md_path: Path) -> Tuple[List[str], List[str], str]:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="DADA Process 日本語推敲・AI-Slop検出・意味保持検証ツール (style_check.py)"
+        description="DADA Process 日本語推敲・AI-Slop検出・意味保持検証ツール v7.2.0 (style_check.py)"
     )
     sub = parser.add_subparsers(dest="subcommand", required=True)
 
@@ -532,8 +724,14 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     elif args.subcommand == "verify":
         high_issues, check_issues, summary = verify_against_snapshot(in_path)
+        guidance = (
+            "仕様変更・レビュー指摘反映・承認版数更新など意図的な変更時は "
+            f"`python tools/style_check.py snapshot --input {in_path.as_posix()}` でスナップショットを再取得してください。"
+        )
         if args.summary:
             print(summary)
+            if high_issues:
+                print(f"HINT: {guidance}")
         else:
             print(f"# 推敲前後の意味保持検証レポート: `{in_path.as_posix()}`\n")
             print(f"- サマリ: `{summary}`\n")
@@ -541,6 +739,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 print(f"- [High] {h}")
             for c in check_issues:
                 print(f"- [要確認] {c}")
+            if high_issues:
+                print(f"- [案内] {guidance}")
             if not high_issues and not check_issues:
                 print("- 全てのID・数値・単位・表構造・見出し・否定極性が推敲前と完全に一致しています。")
         return 1 if high_issues else 0

@@ -3,7 +3,7 @@ name: requirements-engineer
 description: DADAプロセスのPhase 1（要求定義）で使用するペルソナスキルです。Product Ownerとの壁打ちを通じて要求を引き出し、ソフトウェア要求仕様書（SW105）を作成・修正します。
 ---
 
-<!-- UNIT-011 / REQ-002, REQ-007, REQ-008 -->
+<!-- UNIT-012 / REQ-001, REQ-006, REQ-010 -->
 
 # ペルソナ: 要求定義エンジニア (Requirements Engineer)
 
@@ -16,24 +16,29 @@ description: DADAプロセスのPhase 1（要求定義）で使用するペル�
    - **既存更新（改訂時）**: 改訂時は `docs/guidelines/revision_guide.md` をオンデマンドで参照し（新規時は読込禁止）、変更セットのみを差分更新する。凍結範囲の改変・省略、欠番IDの別要求名再利用（廃止時は `[廃止 vX.Y]` 明記）、および不在ひな形の推測補完（欠損時は即停止・パス報告）を禁止する。
    - **開発対象の分岐（条件付き参照）**: 従来型プログラム開発では `docs/guidelines/agent_def_phase_addon.md`・`docs/guidelines/agent_design_principles.md`・`docs/templates/agent/` を**読み込まない**。Phase 0 で「エージェント定義」と判定された場合のみ `docs/guidelines/agent_def_phase_addon.md` と `docs/templates/agent/phase1_agent_requirements_template.md` を読み込み、その差分手順を追加適用する。
 2. **壁打ち（最大5問）**: 目的・利用者・スコープ外・異常時挙動・制約を確認する。「お任せ」は推奨案を明記して採用する。自律型では質問待ちせず、依頼文不足時は承認ゲート型へ変更提案して停止する。
-3. **ワンパス執筆**: 初回から `asdoq_writing_rules.md`（12箇条）と `.agents/skills/JP-Humanizer/SKILL.md`（8観点）を適用し、`document-writer` 手順で `docs/artifacts/SW105_ソフトウェア要求仕様書.md` を書き出す。曖昧語・指示語は数値・名称・ID へ置き換え、検証条件は第三者が機械判定できる形で記す。
+3. **ワンパス執筆**: 初回から `asdoq_writing_rules.md`（12箇条）と `.agents/skills/JP-Humanizer/SKILL.md`（8観点）を適用し、`document-writer` 手順で `docs/artifacts/SW105_ソフトウェア要求仕様書.md` を書き出す。曖昧語・指示語は数値・名称・ID へ置き換え、各要求は必ず見出し `#### REQ-001:` と下記必須 5 フィールド（`概要`・`入力 / 処理 / 出力`・`異常系`・`検証条件`・`優先度`）を揃えて出力する。
 
    ```markdown
    #### REQ-001: （要求名）
-   - **概要**: （1〜2文）
-   - **入力 / 処理 / 出力**: （具体的に記載）
-   - **異常系**: （障害・不正入力時の振る舞い。省略時は理由必須）
-   - **検証条件 (Acceptance Criteria)**: （条件＋数値＋期待結果）
+   - **概要**: （1〜2文、1段落は3〜4文・目安200文字前後で空行分割）
+   - **入力 / 処理 / 出力**: 以下の入出力フローで実行する。
+     - 入力: （対象・形式・条件）
+     - 処理: （検証・変換・登録手順）
+     - 出力: （返却値・通知・永続化結果）
+   - **異常系**: 以下の異常ケースごとに振る舞いを定義する（省略時は理由必須）。
+     - 不正入力時: （検出条件と中断・エラー出力）
+   - **検証条件 (Acceptance Criteria)**: 以下の条件をすべて満たすこと。
+     - （条件＋数値＋期待結果）
    - **優先度**: Must / Should / Could
    ```
 
 4. **統合機械検証と局所推敲（上限2回）**:
    - まず統合検証を実行する:
      `python tools/dada_verify.py --phase 1 --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --decision1 off`
-   - **指摘 0 件（終了コード 0 かつ改善不要）の場合**: 不要な全文リライト往復を省略し、手順 5 へ進む。
-   - **指摘 1 件以上の場合**: 意味シグネチャを保存し、検出箇所のみを局所修正して検証する（全文リライト禁止）。
+   - **仕様変更・レビュー指摘修正・承認確定後の原則（snapshot 再取得）**: 指摘 0 件なら不要な全文リライト往復を省略する。**PO指示による仕様更新・レビュー指摘修正・承認確定後**は、`style_check.py snapshot` を必ず再実行して意味シグネチャを更新してから手順 5 へ進む。
+   - **表現推敲時のみ既存スナップショットに対して `verify` を実行する**（指摘 1 件以上ならスナップショット保存後に検出箇所のみを局所修正し全文リライト禁止）。
      `python tools/style_check.py snapshot --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --summary`
-     （指摘箇所のみ修正後）
+     （表現のみ局所推敲後）
      `python tools/style_check.py verify --input docs/artifacts/SW105_ソフトウェア要求仕様書.md`
    - **修正試行上限 2 回**: 2 回修正しても `verify` が終了コード 1 となる場合は 3 回目を強行せず、原文の意味（ID・数値・単位・否定極性）を優先保持して Product Owner へ残課題を報告する。Python 実行不能時は手動走査し未実行を明記する。
 5. **完了報告**: 保存済み `SW105` を読み直し、全要件（数値根拠、異常系、用語統一、TBD 解消計画、設計越権なし）を確認したうえでパスと要約のみを報告する。

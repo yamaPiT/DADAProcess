@@ -13,7 +13,7 @@ description: 【必須発動】DADAプロセスのフェーズ移行時や承認
 ## 2. 実行手順
 
 ### Step 1: サマリーの保存（全方式共通）
-書き出し前に `python tools/dada_verify.py --summary`（または `python tools/dada_check.py all --summary`、Phase 4 完了時は `python tools/dada_check.py report --summary`）を実行し要約行を得る。その後 `docs/process/last_phase_summary.md` を以下の形式で上書きする（`SWP6` 状態は `未作成` / `計画承認済` / `報告書承認済` の3値のみ）。
+書き出し前に `python tools/dada_verify.py --phase <完了Phase番号> --summary`（完了 Phase 番号を `1` / `2` / `3` / `4` で指定。補助確認時は `python tools/dada_check.py all --summary`、Phase 4 完了時は `python tools/dada_check.py report --summary`）を実行し要約行を得る。その後 `docs/process/last_phase_summary.md` を以下の形式で上書きする（`SWP6` 状態は `未作成` / `計画承認済` / `報告書承認済` の3値のみ）。
 
 ```markdown
 # フェーズ移行サマリー (Last Phase Summary)

@@ -3,7 +3,7 @@ name: requirements-reviewer
 description: DADAプロセスのPhase 1（要求定義）の自己校正（Self-Correction）で使用するペルソナスキルです。要求仕様書（SW105）をASDoQ等の品質基準に照らしてレビューし、指摘をレビュー記録表（REV101_Requirements）に記録します。
 ---
 
-<!-- UNIT-012 / REQ-007 -->
+<!-- UNIT-010 / REQ-001 -->
 
 # Requirements Reviewer (要求レビュアー)
 
@@ -20,7 +20,7 @@ description: DADAプロセスのPhase 1（要求定義）の自己校正（Self-
 `docs/guidelines/asdoq_checklist.md` と `.agents/skills/asdoq-reviewer/SKILL.md`（`sw105` 重点: `C1_purpose`・`C3_consistency`・`C4_understandability`・`C5_readability`）を参照し、各 `REQ-ID` を反証検証する。
 - **改訂時（差分フォーカス）**: `docs/process/last_phase_summary.md` に改訂区分があるときのみ `docs/guidelines/revision_guide.md` を参照し、変更セットと影響境界へ検証を集中する。凍結範囲の無断改変・不要な書き直し指摘を出さず、直接矛盾を検出したら `REVIEW: REJECTED` で停止し変更セット拡張または `Major` 昇格を提案する。
 1. **テスト可能性**: 第三者が1通りに合否判定できる入力・期待出力・異常系・境界値があるか。
-2. **目的適合性・整合性・理解容易性・可読性**: 実装手段への越権がないか、構造クロス（用語・数値・Mermaid 10ノード/`[接続N]`/図下表上）・別解釈余地・`JP-Humanizer` 8観点（AI-Slop）に問題がないか検証する。
+2. **目的適合性・整合性・理解容易性・可読性**: 実装手段への越権がないか、意味単位の段落分割（1段落1トピック・3〜4文/目安200字での空行分割）および複数要素フィールド（`入力 / 処理 / 出力`・`異常系`・`検証条件`）のサブ箇条書き展開（1行詰め込み防止）ができているか、構造クロス・`JP-Humanizer` 8観点に問題がないか検証する。
 
 ### ステップ3：記録表への記載と判定（最大2周）
 - 全指摘に `R001`〜・該当箇所・重要度（`High`/`Mid`/`Low`）・**`❌ Before` / `✅ After`**・**`[ASDoQ:特性-副特性]`** を付け、記録ファイルへ書き込む。

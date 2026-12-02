@@ -2,14 +2,14 @@
 # -*- coding: utf-8 -*-
 """
 ファイル名：tools/asdoq_lint.py
-バージョン番号：1.2.0
+バージョン番号：1.3.0
 作成日：2026-11-13
 プログラマ名：DADA Programmer Agent
 ファイルの概要：
-    ASDoQハイブリッド文書レビューエージェント（asdoq-reviewer）のプログラムレイヤー実装。
+    ASDoQハイブリッド文書レビューエージェント（asdoq-reviewer）のプログラムレイヤー実装（v7.2.0対応）。
     拡張違反例辞書・企業カスタム辞書のロード・検証・マージ（UNIT-001）、
-    Layer 0 形態素解析・拡張違反例辞書照合・構造クロスリファレンス表4項目抽出・疑義スライス圧縮（UNIT-002）、
-    Layer 1 Google gemini-decision-1 API（noul/choice/score）構造化判定・閾値フィルタリング・CLI制御（UNIT-003）、
+    Layer 0 形態素解析・拡張違反例辞書照合（かぎ括弧会話マスク・長大段落/1行詰め込み検出含む）・構造クロスリファレンス表抽出、
+    Layer 1 Google gemini-decision-1 API 構造化判定・閾値フィルタリング・CLI制御、
     および6大品質特性別専門レビュアー定義の構造検証関数（UNIT-004検証支援）を提供する。
 対応機能ID（トレーサビリティ）：
     UNIT-001, UNIT-002, UNIT-003, UNIT-004 (REQ-001, REQ-002, REQ-003, REQ-004)
@@ -156,6 +156,18 @@ CHOICE_CRITERIA_DEFINITIONS: Dict[str, str] = {
 
 # 重要度定義
 VALID_SEVERITIES = ("High", "Mid", "要確認")
+
+# 段落分割・詰め込み防止の定量閾値（SW205 ADR-001 / UNIT-001）
+LONG_PARA_WARN_SENTENCES = 5
+LONG_PARA_WARN_CHARS = 250
+LONG_PARA_MID_SENTENCES = 8
+LONG_PARA_MID_CHARS = 400
+DENSE_FIELD_WARN_CHARS = 220
+DENSE_FIELD_MID_CHARS = 320
+DENSE_FIELD_HEAD_RE = re.compile(
+    r"^[-*+]\s*\*\*(入力\s*/\s*処理\s*/\s*出力|異常系|検証条件|公開インターフェース|公開IF|適用するポカヨケ)\*\*\s*[:：]\s*(.*)$"
+)
+SUB_BULLET_LINE_RE = re.compile(r"^\s+[-*+]\s+")
 
 # テンプレート・見出し等の固定標準語（Layer 0 誤検知防止マスク対象：UNIT-002 / SW205 ADR-003）
 TEMPLATE_CANONICAL_TERMS: Tuple[str, ...] = (
@@ -1082,6 +1094,151 @@ def _build_cross_reference(
     }
 
 
+def _mask_quoted_speech_preserve_lines(text: str) -> str:
+    """
+    関数名：_mask_quoted_speech_preserve_lines
+    戻り値：かぎ括弧内発話をスペース置換した文書テキスト（str）
+    引数：text (str) - 改行正規化済み文書テキスト
+    関数の概要：かぎ括弧『...』・「...」内の引用発話を改行位置を保ったままスペースへ置換し、RULE-506偽陽性を抑止する。
+    対応機能ID（トレーサビリティ）：UNIT-001 (REQ-005)
+    """
+    def _blank(m: re.Match) -> str:
+        inner = "".join("\n" if ch == "\n" else " " for ch in m.group(2))
+        return m.group(1) + inner + m.group(3)
+
+    masked = re.sub(r"(「)([^「」]*)(」)", _blank, text)
+    masked = re.sub(r"(『)([^『』]*)(』)", _blank, masked)
+    return masked
+
+
+def _check_paragraph_and_dense_fields(
+    lines: List[str],
+    line_types: List[str],
+    target_char: Optional[str],
+) -> List[Dict[str, Any]]:
+    """
+    関数名：_check_paragraph_and_dense_fields
+    戻り値：検出された長大段落・1行詰め込み指摘辞書のリスト（List[Dict[str, Any]]）
+    引数：lines (List[str]) - 文書行リスト, line_types (List[str]) - 行種別リスト, target_char (Optional[str]) - 対象特性ID
+    関数の概要：長大段落（5文/250字超・8文/400字超）および1行詰め込みフィールド（220字/320字超）を検出する。
+    対応機能ID（トレーサビリティ）：UNIT-001 (REQ-001)
+    """
+    if target_char and target_char != "C5_readability":
+        return []
+
+    findings: List[Dict[str, Any]] = []
+    para_lines: List[str] = []
+    para_start: Optional[int] = None
+
+    def _flush_para() -> None:
+        nonlocal para_lines, para_start
+        if not para_lines or para_start is None:
+            para_lines = []
+            para_start = None
+            return
+        joined = "".join(ln.strip() for ln in para_lines)
+        plain = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", joined)
+        plain = re.sub(r"\*\*([^*]+)\*\*", r"\1", plain)
+        plain = re.sub(r"`([^`]+)`", r"\1", plain)
+        sentences = [s.strip() for s in re.split(r"[。！？]", plain) if s.strip()]
+        sent_cnt = len(sentences)
+        char_cnt = len(plain)
+
+        sev = None
+        if sent_cnt > LONG_PARA_MID_SENTENCES or char_cnt > LONG_PARA_MID_CHARS:
+            sev = "Mid"
+        elif sent_cnt > LONG_PARA_WARN_SENTENCES or char_cnt > LONG_PARA_WARN_CHARS:
+            sev = "要確認"
+
+        if sev:
+            findings.append({
+                "rule_id": "STRUCT-LONG-PARA",
+                "line": para_start,
+                "category": "5",
+                "asdoq_characteristic": "C5_readability",
+                "sub_characteristic": "5.1 読みやすさ",
+                "asdoq_label": "[ASDoQ:可読性-読みやすさ]",
+                "severity": sev,
+                "matched": f"段落（{sent_cnt}文 / {char_cnt}文字）",
+                "hint": (
+                    "1段落1トピック・3〜4文（目安200文字前後）で空行分割してください。"
+                    "（❌ Before: 1段落に複数論点を詰め込む / ✅ After: トピックごとに空行で段落分割する）"
+                ),
+            })
+        para_lines = []
+        para_start = None
+
+    total = len(lines)
+    for idx, (ln, ltype) in enumerate(zip(lines, line_types)):
+        lineno = idx + 1
+        s = ln.strip()
+        is_special = (
+            ltype != "prose"
+            or not s
+            or s.startswith("#")
+            or s.startswith("|")
+            or s.startswith(">")
+            or s.startswith("<!--")
+            or bool(re.match(r"^(?:---+|===+|\*\*\*+)$", s))
+            or bool(re.match(r"^\*\*(?:図|表)\d+", s))
+            or bool(re.match(r"^(?:[-*+]|\d+\.)\s+", s))
+        )
+        if is_special:
+            _flush_para()
+        else:
+            if para_start is None:
+                para_start = lineno
+            para_lines.append(ln)
+
+        # 1行詰め込みフィールド検査（サブ箇条書き展開済みなら免除）
+        if ltype == "prose":
+            fm = DENSE_FIELD_HEAD_RE.match(ln)
+            if fm:
+                has_sub_bullets = False
+                j = idx + 1
+                while j < total:
+                    nxt = lines[j]
+                    nxt_s = nxt.strip()
+                    if line_types[j] != "prose" or nxt_s.startswith("#") or re.match(r"^[-*+]\s+", nxt):
+                        break
+                    if SUB_BULLET_LINE_RE.match(nxt):
+                        has_sub_bullets = True
+                        break
+                    if not nxt_s:
+                        j += 1
+                        continue
+                    break
+                if not has_sub_bullets:
+                    raw_val = fm.group(2).strip()
+                    plain_val = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", raw_val)
+                    plain_val = re.sub(r"\*\*([^*]+)\*\*", r"\1", plain_val)
+                    plain_val = re.sub(r"`([^`]+)`", r"\1", plain_val)
+                    vlen = len(plain_val)
+                    d_sev = None
+                    if vlen > DENSE_FIELD_MID_CHARS:
+                        d_sev = "Mid"
+                    elif vlen > DENSE_FIELD_WARN_CHARS:
+                        d_sev = "要確認"
+                    if d_sev:
+                        findings.append({
+                            "rule_id": "STRUCT-DENSE-FIELD",
+                            "line": lineno,
+                            "category": "5",
+                            "asdoq_characteristic": "C5_readability",
+                            "sub_characteristic": "5.1 読みやすさ",
+                            "asdoq_label": "[ASDoQ:可読性-読みやすさ]",
+                            "severity": d_sev,
+                            "matched": f"1行詰め込み（{fm.group(1).strip()}: {vlen}文字）",
+                            "hint": (
+                                f"複数要素を持つ `{fm.group(1).strip()}` 欄はインデント付きサブ箇条書きで展開してください。"
+                                "（❌ Before: 1行に全条件を連結する / ✅ After: `  - 項目: 内容` で箇条書き展開する）"
+                            ),
+                        })
+
+    _flush_para()
+    return findings
+
+
 def analyze_document_layer0(
     text: str,
     ruleset: Dict[str, Any],
@@ -1147,8 +1304,9 @@ def analyze_document_layer0(
     ok_terms: List[str] = ruleset.get("custom_ok_terms", [])
     raw_findings: List[Dict[str, Any]] = []
 
-    # 3a. 複数行パターン（コードブロックをマスクして誤反応を防止）
+    # 3a. 複数行パターン（コードブロックをマスクして誤反応を防止。RULE-506はかぎ括弧発話もマスク）
     masked_multiline_doc = _mask_code_blocks_preserve_lines(lines, line_types)
+    masked_speech_doc = _mask_quoted_speech_preserve_lines(masked_multiline_doc)
     multiline_rules = [r for r in active_rules if r.get("_is_multiline")]
     singleline_rules = [r for r in active_rules if not r.get("_is_multiline")]
 
@@ -1158,8 +1316,9 @@ def analyze_document_layer0(
         label = rule.get("asdoq_label") or _build_asdoq_label(
             rule["asdoq_characteristic"], str(rule.get("sub_characteristic", ""))
         )
-        for m in rule["_compiled"].finditer(masked_multiline_doc):
-            lineno = masked_multiline_doc[:m.start()].count("\n") + 1
+        scan_doc = masked_speech_doc if rule["id"] == "RULE-506" else masked_multiline_doc
+        for m in rule["_compiled"].finditer(scan_doc):
+            lineno = scan_doc[:m.start()].count("\n") + 1
             raw_findings.append({
                 "rule_id": rule["id"],
                 "line": lineno,
@@ -1249,6 +1408,9 @@ def analyze_document_layer0(
                     "（❌ Before: 片方の図のみ [接続1] がある / ✅ After: 分割前後の図に [接続1] をペア配置する）"
                 ),
             })
+
+    # 4c. 長大段落・1行詰め込み記述の検出（UNIT-001 / v7.2.0）
+    raw_findings.extend(_check_paragraph_and_dense_fields(lines, line_types, target_char))
 
     # 1カテゴリあたり max_items 件の上限適用と省略件数の集計
     findings_by_cat: Dict[str, List[Dict[str, Any]]] = {}

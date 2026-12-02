@@ -31,9 +31,9 @@
 
 ---
 
-## dada_verify.py（統合機械検証 CLI）
+## dada_verify.py（統合機械検証 CLI / v7.2.0）
 
-1 回のコマンド実行で `dada_check`・`agent_def_check`・`asdoq_lint`・`style_check` を連結実行します。`docs/process/.verify_cache.json` の SHA-256 キャッシュで未変更文書の再走査を省略でき、ベースライン実在時は `dada_impact`・`dada_regression` も自動連動します。結果は標準出力と `docs/process/check_report.md` へ出力します。
+1 回のコマンド実行で `dada_check`・`agent_def_check`・`asdoq_lint`・`style_check` を連結実行し、長大段落（`STRUCT-LONG-PARA`）・1行詰め込み（`STRUCT-DENSE-FIELD`）の直交重複排除にも対応します。`context-reset` 時など特定 Phase 完了時は `--phase <1|2|3|4>` を指定して未着手フェーズの誤警報を防げます。`docs/process/.verify_cache.json` の SHA-256 キャッシュで未変更文書の再走査を省略でき、ベースライン実在時は `dada_impact`・`dada_regression` も自動連動します。結果は標準出力と `docs/process/check_report.md` へ出力します。
 
 ```bash
 # 基本実行（既定 --decision1 off、プロファイル: sw105 / swp6 / sw205 / general）
@@ -145,7 +145,7 @@ python tools/asdoq_lint.py --input docs/artifacts/SW105_ソフトウェア要求
 ## style_check.py / office_io.py / export_skillset.py
 
 ```bash
-# 日本語推敲と意味保持検証（3ステップ）
+# 日本語推敲と意味保持検証（3ステップ。仕様変更・承認確定後は snapshot を再取得し、純粋推敲時のみ verify を実行）
 python tools/style_check.py snapshot --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --summary
 python tools/style_check.py lint --input docs/artifacts/SW105_ソフトウェア要求仕様書.md
 python tools/style_check.py verify --input docs/artifacts/SW105_ソフトウェア要求仕様書.md

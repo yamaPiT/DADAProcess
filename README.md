@@ -29,7 +29,7 @@
 
 | 章 | 分かること |
 | :--- | :--- |
-| [📝 開発文書の品質と効率を高める7つの工夫](#開発文書の品質と効率を高める7つの工夫) | Office変換、会社標準カスタマイズ、AI-Slop除去、ASDoQ品質モデル、省トークン検証、`/swarm`、**v7.1.0 マイナ改訂コスト最適化・計測基盤・多層デグレード防止** |
+| [📝 開発文書の品質と効率を高める7つの工夫](#開発文書の品質と効率を高める7つの工夫) | Office変換、会社標準カスタマイズ、AI-Slop除去、ASDoQ品質モデル、省トークン検証、`/swarm`、**v7.2.0 マイナ改訂最適化＋段落分割・パーサ精度強化** |
 | [📄 文書品質・Officeスキルを単独で使う方法（＋4つのスキルセットの切り出し）](#office文書や日本語推敲スキルだけを使う方法と3つのスキルセット) | 開発工程を回さずに「Office編集」「日本語推敲」「ASDoQレビュー」だけを使う方法と切り出しコマンド |
 
 ### 【パート3：仕組み・応用・他ツール移植編】構造理解と他環境対応
@@ -51,7 +51,7 @@
 
 - **作れるもの（2種類）**: 「従来型プログラム（Python / TS / C 等）」と「エージェント定義（スキル・ルール・支援ツール）」
 - **進め方（2種類）**: 区切りごとに人が文書を承認する **承認ゲート型（既定）** と、AI が自己校正＋機械検証を通しながらプログラムの完成（テスト完了）まで完走する **自律型**
-- **改訂に強い資産設計（v7.1.0）**: 要求追加時は変更規模を4分岐で自動判定し、凍結範囲を機械的に保護しつつ既存資産を再利用します（マイナ改訂の所要時間を大幅に削減）。
+- **改訂に強く読みやすい開発文書（v7.2.0）**: 要求追加時は変更規模を4分岐で自動判定し凍結範囲を機械保護するとともに、長大段落の自動分割・サブ箇条書き展開と検証ノイズ削減を標準組み込みしています。
 - **文書品質と単体再利用**: ASDoQ文書品質モデルと、AI特有の文体を人間にとって読みやすく整える `JP-Humanizer` を組み込みました。文書スキル群だけを切り出して単独利用もできます（MIT License 公開）。
 
 > [!NOTE]
@@ -588,7 +588,7 @@ DADA では、AI が Phase 1〜4 を進める **内側の開発** と、Phase 5 
 | **④** | **ASDoQ 6大品質特性の三層ロード＋反証駆動レビュー・図表規則** | [`.agents/skills/asdoq-reviewer/`](.agents/skills/asdoq-reviewer/SKILL.md) ＋ [`docs/guidelines/`](docs/guidelines/asdoq_checklist.md) |
 | **⑤** | **3層ハイブリッド検証（統合CLI＋形態素解析＋`gemini-decision-1`）** | [`tools/dada_verify.py`](tools/dada_verify.py) ＋ [`tools/asdoq_lint.py`](tools/asdoq_lint.py) ＋ [`tools/dada_check.py`](tools/dada_check.py) ＋ [`tools/dada_benchmark.py`](tools/dada_benchmark.py) |
 | **⑥** | **ポータブルコア層と Antigravity 最適化アダプター層の分離** | [`docs/guidelines/antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md) |
-| **⑦** | **v7.1.0 マイナ改訂コスト最適化・計測基盤・多層デグレード防止** | [`docs/guidelines/revision_guide.md`](docs/guidelines/revision_guide.md) ＋ [`tools/dada_metrics.py`](tools/dada_metrics.py) ＋ [`tools/dada_impact.py`](tools/dada_impact.py) ＋ [`tools/dada_regression.py`](tools/dada_regression.py) |
+| **⑦** | **v7.2.0 マイナ改訂最適化・計測基盤・段落分割/検証精度強化** | [`docs/guidelines/revision_guide.md`](docs/guidelines/revision_guide.md) ＋ [`tools/dada_metrics.py`](tools/dada_metrics.py) ＋ [`tools/dada_impact.py`](tools/dada_impact.py) ＋ [`tools/dada_regression.py`](tools/dada_regression.py) |
 
 ### 工夫①：デフォルトは Markdown（`.md`）、指示で Office 文書・PDF へ変換
 
@@ -600,13 +600,13 @@ DADA では、AI が Phase 1〜4 を進める **内側の開発** と、Phase 5 
 2. **Office デザインの標準化（[`docs/templates/office/`](docs/templates/office/README.md)）**: 既定の `Normal.dotm` / `Blank.potx` / `template_sheet.xlsx` の差し替え（`python tools/office_io.py init-templates`）、`--template` 指定、既存 Excel/Word の書式・数式を壊さない `patch` 更新を選べます。
 3. **社内表記ルールの登録（[`tools/asdoq_dictionary.json`](tools/asdoq_dictionary.json)）**: Python を書き換えずに末尾 4 配列（`custom_ng_rules` / `custom_ok_terms` / `disabled_rule_ids` / `corporate_conformance_rules`）または `--custom-dict` で独自ルールを追加できます。
 
-### 工夫③：文体から「AIっぽさ（AI-Slop）」を除去する意味保持推敲
+### 工夫③：文体から「AIっぽさ（AI-Slop）」と長大段落を除去する意味保持推敲
 
-`JP-Humanizer`（大賀愛一郎氏の[『yomiyasu』](https://github.com/nanaism/yomiyasu)と逆瀬川氏の[Qiita 7万記事分析](https://nyosegawa.com/posts/qiita-writing-before-after-ai/)を参考に統合）と [`tools/style_check.py`](tools/style_check.py) を使います。推敲は **1) `snapshot` で意味記録 → 2) `lint` と推敲 → 3) `verify` で数値・ID・条件・否定極性の保持検証** の3段階で行います。
+`JP-Humanizer`（大賀愛一郎氏の[『yomiyasu』](https://github.com/nanaism/yomiyasu)と逆瀬川氏の[Qiita 7万記事分析](https://nyosegawa.com/posts/qiita-writing-before-after-ai/)を参考に統合）と [`tools/style_check.py`](tools/style_check.py) を使います。推敲は **1) `snapshot` で意味記録 → 2) `lint`（長大段落・1行詰め込み検出含む）と局所推敲 → 3) `verify` で数値・ID・条件・否定極性の保持検証** の3段階で行い、PO指示による仕様更新・レビュー指摘修正・承認確定後は `snapshot` を再取得し、表現推敲時のみ既存スナップショットに対して `verify` を実行します。
 
-### 工夫④：ASDoQ文書品質モデル（三層ロード）と図表ルール
+### 工夫④：ASDoQ文書品質モデル（三層ロード）と段落分割・図表ルール
 
-システム開発文書品質研究会（ASDoQ）の **6大品質特性（`C1`〜`C6`）** を用い、執筆時は [`asdoq_writing_rules.md`](docs/guidelines/asdoq_writing_rules.md)、通常レビュー時は軽量 [`asdoq_checklist.md`](docs/guidelines/asdoq_checklist.md)＋重点 2〜4 特性、厳密校正指示時のみフル版 [`asdoq_model_markdown.md`](docs/guidelines/asdoq_model_markdown.md) を読み込みます。Mermaid 図は **10 ノード以下（超過時は `[接続N]` 分割）**、**図は直下・表は直上キャプション** で統一しています。
+システム開発文書品質研究会（ASDoQ）の **6大品質特性（`C1`〜`C6`）** を用い、執筆時は [`asdoq_writing_rules.md`](docs/guidelines/asdoq_writing_rules.md)（1段落1トピック・3〜4文/目安200字空行分割・サブ箇条書き展開・助詞保持）、通常レビュー時は軽量 [`asdoq_checklist.md`](docs/guidelines/asdoq_checklist.md)＋重点 2〜4 特性、厳密校正指示時のみフル版 [`asdoq_model_markdown.md`](docs/guidelines/asdoq_model_markdown.md) を読み込みます。`asdoq_lint.py` は頻出偽陽性5パターン（`①現在地` 等・下一段動詞・熟語接尾「時」・かぎ括弧引用・表セル境界 `|`）を抑止し、Mermaid 図は **10 ノード以下（超過時は `[接続N]` 分割）**、**図は直下・表は直上キャプション** で統一しています。
 
 ### 工夫⑤：3層ハイブリッド検証による省トークン化（工夫④と連動）
 
@@ -628,9 +628,9 @@ flowchart TD
 
 `.agents/skills/` はツール非依存に保ち、Antigravity 固有の並列化や `/swarm` 方針は [`docs/guidelines/antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md) に分離しています。通常は単一セッションまたは `invoke_subagent` で省クォータ動作し、ユーザーが明示的に `/swarm` を指示したときのみ全6特性並列監査や複数 `UNIT` 並列実装を起動します。
 
-### 工夫⑦：マイナ改訂コスト最適化・計測基盤・多層デグレード防止（v7.1.0）
+### 工夫⑦：マイナ改訂コスト最適化・計測基盤・段落分割と検証精度強化（v7.2.0）
 
-初版完成後に人が実動作を確認して行う変更の多くは、既存資産を再利用できる **マイナ改訂** です。v7.1.0 では、開発コストの削減・実測計測・文書/コード双方のデグレード防止を統合しました。
+初版完成後に人が実動作を確認して行う変更の多くは、既存資産を再利用できる **マイナ改訂** です。v7.1.0 の改訂計測・多層デグレード防止を基盤に、**v7.2.0** では段落分割（1段落1トピック・3〜4文目安・サブ箇条書き展開）、パーサ堅牢化（サブ箇条書き結合・表内 `\|` 対応）、偽陽性削減、Phase 3 環境事前棚卸しおよび `context-reset` フェーズ限定検証を追加しました。
 
 1. **改訂スケール4分岐・マイナ改訂宣言・Minor限定統合ゲート（[`docs/guidelines/revision_guide.md`](docs/guidelines/revision_guide.md)）**:
    - Phase 0 で `Hotfix` / `Minor(設計無変更)` / `Minor(軽微設計差分)` / `Major` を判定します。
@@ -645,6 +645,11 @@ flowchart TD
 4. **コード・文書・テストの多層デグレード防止（[`tools/dada_impact.py`](tools/dada_impact.py)・[`tools/dada_regression.py`](tools/dada_regression.py)）**:
    - `dada_impact.py` が影響の推移閉包を解析し、凍結範囲ファイルの無断変更を終了コード `1`（High）で阻止します。
    - `dada_regression.py` が凍結 ID ブロック改変・省略記法混入（`...省略...` 等）・欠番再利用を阻止し、全自動テスト 100% 回帰と厳格な `Carry-over` 条件（`Carry-over（vX.Y Pass / 影響なし）`、自動区分とスモーク必須への適用は禁止）を検査します。意図的デグレード 3 種比較では **`v7.0` 0/3 に対し `v7.1.0` 3/3 阻止** を確認済みです。
+5. **v7.2.0 文書可読性・パーサ堅牢化・実戦ワークフロー改善（全4カテゴリ・9項目）**:
+   - **段落分割と詰め込み自動防止**: 1段落1トピック・3〜4文（目安200字）空行分割と全6テンプレートのサブ箇条書き展開化、さらに `asdoq_lint.py` / `style_check.py` による定量検出と `dada_verify.py` での重複統合を実装しました。
+   - **構造パーサ不具合の解消**: `dada_check.py` / `agent_def_check.py` の `FIELD_RE` サブ箇条書き結合（太字・非太字双方）、表セル内エスケープ縦棒・インライン縦棒保護、およびエージェント定義版 `SW205` 見出し整合（`## 5. 機能ユニット詳細（ACI仕様）` / `（REQ ↔ UNIT）`）を修正しました。
+   - **検証ノイズ削減と `snapshot` / `verify` 明確化**: `asdoq_lint.py` 頻出偽陽性5パターン（`RULE-809` / `609` / `504` / `506` / `206`）の抑止および助詞保持ガイド追加に加え、仕様変更後の `snapshot` 再取得と純粋推敲時 `verify` 運用を明文化しました。
+   - **実戦ワークフロー強化**: Phase 3 前の実行環境ライブラリ事前棚卸し必須化、`context-reset` の `--phase <N>` 指定と未着手フェーズ `NOTE` 判定、および `SWP6` 4.3節↔`SW205` 8.2節の模擬ファイルパス同期表を標準化しました。
 
 ---
 
@@ -702,7 +707,7 @@ AI と長い対話を続けると、コンテキストの制約で過去の決�
 > **DADAプロセスを使う 4 つのメリット**
 > - **実装前の手戻り防止**: 設計より先に総合テスト仕様を書き、テスト不能な曖昧要求を Phase 1 で解消できます。
 > - **精度とコストの両立**: 工程ごとのコンテキストリセットと決定論的スクリプト検証（LLM トークン 0）により、見落としと消費トークンを抑えます。
-> - **改訂するほど効果が出る資産再利用（v7.1.0）**: マイナ改訂では凍結範囲を機械保護しつつ既存資産を再利用できます（サンプル実測で経過時間 **49.8% 削減**・意図的デグレード **3/3 阻止**）。
+> - **改訂するほど効果が出る資産再利用（v7.2.0）**: マイナ改訂では凍結範囲を機械保護しつつ既存資産を再利用できます（`v7.0` vs `v7.1.0` サンプル実測で経過時間 **49.8% 削減**・意図的デグレード **3/3 阻止**）。
 > - **共有・納品しやすい文書品質**: ASDoQ 品質モデル・`JP-Humanizer`・Office/PDF 変換を備え、MIT License で自社標準に合わせて調整できます。
 
 ### DADAプロセスを支える7つの仕組み
@@ -714,7 +719,7 @@ AI と長い対話を続けると、コンテキストの制約で過去の決�
 | **工程ごとにコンテキストをリセットする** | フェーズ移行時は `docs/process/last_phase_summary.md` と承認済み文書だけを引き継ぎ、雑談や試行錯誤を切り離します。 | 対話が長くなっても AI の判断がブレにくくなります。履歴肥大化による忘却も防げます。 |
 | **機械チェックをスクリプトに任せる** | ID 対応漏れ、曖昧語、文章ルール、構成整合の照合を `tools/dada_verify.py` 等の Python スクリプトで検査します。 | LLM の読み落としを防げます。消費トークンと待ち時間も同時に削減できます。 |
 | **役割分離と自己レビュー** | 各工程の後に AI が独立したレビュー役へ切り替わり、`REV101` や `BUG101` へ記録して修正します。 | 作成役の自己承認を防げます。人が文書を確認する前に基礎品質を底上げできます。 |
-| **資産を活かした安全な反復改訂（v7.1.0）** | Phase 5 の動作確認で出た追加要望を `Hotfix` / `Minor` / `Major` へ仕分けます。凍結範囲と全自動テスト回帰も機械検査します。 | デグレードを恐れずに継続改善できます。マイナ改訂を短い開発サイクルで回せます。 |
+| **資産を活かした安全な反復改訂（v7.2.0）** | Phase 5 の動作確認で出た追加要望を `Hotfix` / `Minor` / `Major` へ仕分けます。凍結範囲と全自動テスト回帰も機械検査します。 | デグレードを恐れずに継続改善できます。マイナ改訂を短い開発サイクルで回せます。 |
 | **不変条件と手順の分離** | 必ず守る原則（不変条件）と作業手順を切り分けて定義しています。 | AI モデルの進歩に合わせて、品質担保を保ったまま処理効率を引き上げられます。 |
 
 ### 向いている場面・向かない場面
@@ -746,7 +751,7 @@ AI と長い対話を続けると、コンテキストの制約で過去の決�
 | [`docs/process/`](docs/process/README.md) | **状態・計測・評価記録** | `last_phase_summary.md`、`impl_progress.md`、検証レポート、`phase_metrics.jsonl`、`revision_benchmark_report.md`、`eval_report.md`、[`phase5_evaluation_guide.md`](docs/process/phase5_evaluation_guide.md) |
 | [`docs/artifacts/`](docs/artifacts/) | **開発成果物・帳票** | `SW105` / `SWP6` / `SW205` / `REV101_*` / `BUG101` |
 | [`tools/`](tools/README.md) | **決定論的ツール群** | `dada_verify.py`、`dada_metrics.py`、`dada_impact.py`、`dada_regression.py`、`dada_benchmark.py`、`dada_check.py`、`agent_def_check.py`、`asdoq_lint.py`、`style_check.py`、`office_io.py`、`export_skillset.py` |
-| [`tests/`](tests/) | **公式自動テスト** | `tools/` 配下の全 8 モジュールを検証する 40 件の自動回帰テスト（`unittest`） |
+| [`tests/`](tests/) | **公式自動テスト** | `tools/` 配下の全モジュールを検証する 52 件の自動回帰テスト（`unittest`） |
 | [`scratch/`](scratch/README.md) | **テンプレート保守用** | 本テンプレート自身のリンク・アンカー検査やメンテ用スクリプト（開発案件では不使用） |
 | [`.env.example`](.env.example) | **環境変数ひな形** | `.env.local` コピー元（`.gitignore` により機密は保護） |
 
@@ -773,7 +778,7 @@ AI と長い対話を続けると、コンテキストの制約で過去の決�
 | `asdoq-reviewer/` / `JP-Humanizer/` / `office-document/` | ASDoQ 反証駆動レビュー・意味保持日本語推敲・Office/PDF 入出力（単体利用可） |
 | `context-reset/` / `dada-check/` / `unit-test-generator/` / `document-writer/` / `context7-mcp/` | コンテキスト洗浄・機械検証委譲・単体テスト生成・文書書き出し・外部仕様参照 |
 
-### トークン最適化と安定動作の設計原則（v7.0 → v7.1.0）
+### トークン最適化と安定動作の設計原則（v7.0 → v7.2.0）
 
 - **憲法圧縮＋オンデマンド分離**: `.agents/AGENTS.md` を 12,288B 以下（実測 `11,127 bytes`）に保ち、詳細手順（`agent_def_phase_addon.md`・`revision_guide.md`）は必要時のみ読み込みます。
 - **統合検証とキャッシュ・差分実行**: `dada_verify.py` が複数ツールを 1 プロセスで実行し、`--reuse-cache` と `--changed-ids --focus-changed` で無駄な再走査と読込バイト数を抑えます。
@@ -885,12 +890,12 @@ DADAプロセス（ワークスペースルール・スキル定義・改訂ガ�
 
 - **ASDoQ システム開発文書品質モデル（ASDoQドキュメントライセンス: ADL 1.1）**:
   - 対象: `docs/guidelines/asdoq_*.md`, `tools/asdoq_dictionary.json`, `.agents/skills/asdoq-reviewer/`
-  - 原著作物: 『システム開発文書品質モデル Ver. 2.0a』（© システム開発文書品質研究会（ASDoQ）） / [ADL 1.1](https://asdoq.jp/licence/ADL-1.1.pdf) / [著作物取扱規則](https://asdoq.jp/rule.html)。DADA 向けの抜粋・翻案・一部改訂による派生著作物です（辞書ルールは一般表記原則も参照して独自作成）。
+  - 原著作物: 『システム開発文書品質モデル Ver. 2.0a』（© システム開発文書品質研究会（ASDoQ）） / [ADL 1.1](https://asdoq.jp/licence/ADL-1.1.pdf) / [著作物取扱規則](https://asdoq.jp/rule.html)。DADA 向けの抜粋・翻案・一部改訂による派生著作物です（v7.2.0 の段落分割・助詞保持ガイド、偽陽性5パターン抑止辞書および `asdoq_lint.py` 構造検査は一般表記原則等を参照した独自作成・拡張を含みます）。
 - **日本語推敲スキル `JP-Humanizer`（原著作物『yomiyasu』・MIT License）**:
-  - 対象: `.agents/skills/JP-Humanizer/`, `tools/style_check.py`（[原著作物](https://github.com/nanaism/yomiyasu) / [解説記事](https://zenn.dev/algoartis/articles/0b1c731881b25c) / `Copyright (c) 2026 Aiichiro Oga (nanaism)` / 全文: [`.agents/skills/JP-Humanizer/LICENSE.md`](.agents/skills/JP-Humanizer/LICENSE.md)）
+  - 対象: `.agents/skills/JP-Humanizer/`, `tools/style_check.py`（[原著作物](https://github.com/nanaism/yomiyasu) / [解説記事](https://zenn.dev/algoartis/articles/0b1c731881b25c) / `Copyright (c) 2026 Aiichiro Oga (nanaism)` / 全文: [`.agents/skills/JP-Humanizer/LICENSE.md`](.agents/skills/JP-Humanizer/LICENSE.md) / v7.2.0 で長大段落・詰め込み検出・表縦棒保護・`snapshot` 再取得案内を独自拡張）
 - **参考文献・参照規格**:
   - 逆瀬川（`@gyakuse`）『[生成AI以前と以後でエンジニアの文章はどう変わったのか](https://nyosegawa.com/posts/qiita-writing-before-after-ai/)』
   - 情報処理推進機構（IPA）『[ESPR Ver.2.0：組込みソフトウェア向け開発プロセスガイド](https://www.ipa.go.jp/archive/publish/secbooks20071119.html)』
   - Anthropic『[Building Effective Agents](https://www.anthropic.com/research/building-effective-agents)』（`docs/guidelines/agent_design_principles.md`）
   - IEEE Std 29148-2018（`docs/templates/IEEE29148_2018_SRS.md` は独自記述ひな形）
-- **同梱なしの外部パッケージ／API**: `tools/*.py`（`dada_metrics.py`, `dada_impact.py`, `dada_regression.py`, `dada_verify.py`, `dada_benchmark.py` 等）は Python 標準ライブラリのみで基本動作します。任意導入する `janome` や Office ライブラリ、API（`gemini-decision-1`, `context7`）には各提供元の規約が適用されます。
+- **同梱なしの外部パッケージ／API**: `tools/*.py`（`dada_metrics.py`, `dada_impact.py`, `dada_regression.py`, `dada_verify.py`, `dada_benchmark.py` 等）および `tests/*.py`（標準 `unittest`）は、v7.2.0 改訂でも新規の外部パッケージ同梱・外部通信を追加せず Python 3.8+ 標準ライブラリのみで基本動作します。任意導入する `janome` や Office ライブラリ、API（`gemini-decision-1`, `context7`）には各提供元の規約が適用されます。
