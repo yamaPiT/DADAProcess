@@ -20,7 +20,7 @@ description: DADAプロセスのPhase 3（アーキテクチャ設計）の自�
 `docs/guidelines/asdoq_checklist.md` と `.agents/skills/asdoq-reviewer/SKILL.md`（`sw205` 重点特性: `C1_purpose`・`C2_maintainability`・`C3_consistency`・`C5_readability`）を参照し、承認済み `SW105`・`SWP6` と突合する（改訂時は `docs/guidelines/revision_guide.md` に従い変更範囲・影響境界に集中し、凍結範囲の不要指摘抑止・矛盾時は `REVIEW: REJECTED` 停止・昇格提案する）。
 1. **テスト実行可能性**: `SWP6` の全 `TC-ID`（自動・手動、エージェント定義時は `EV-ID`）を `SW205` の公開 IF で実行・観測できるか。
 2. **責務分離と設計根拠（`C1`/`C2`）**: 1ユニット1責務・循環依存なし・ADR に捨てた選択肢と理由があるか。実装担当者が迷わず実装できるか。
-3. **整合性・可読性（`C3`/`C5`）**: `SW105`/`SWP6` との用語・オプション・数値一致、Mermaid 10ノード上限・`[接続N]` 対・図下表上、および `JP-Humanizer` 8観点を検証する。
+3. **整合性・可読性（`C3`/`C5`）**: `SW105`/`SWP6` との用語・オプション・数値・実行環境事前棚卸し結果（およびエージェント定義時は8.2節同期表）の一致、意味単位の段落分割（1段落1トピック・3〜4文/目安200字空行分割）と複数要素フィールドのサブ箇条書き展開（1行詰め込み防止）、Mermaid 10ノード上限・`[接続N]` 対・図下表上、および `JP-Humanizer` 8観点を検証する。
 
 ### ステップ3：記録と判定（最大2周）
 - 全指摘に `R001`〜・該当箇所（章節・`UNIT-ID`）・重要度（`High`/`Mid`/`Low`）・**`❌ Before` / `✅ After`**・**`[ASDoQ:特性-副特性]`** を付け、`docs/artifacts/REV101_Design.md` へ書き込む。

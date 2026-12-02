@@ -6,14 +6,14 @@
 作成日：2026-11-24
 プログラマ名：DADA Programmer Agent
 ファイルの概要：
-    DADAプロセス v7.1.0 の統合機械検証CLI（UNIT-004）。
+    DADAプロセス v7.2.0 の統合機械検証CLI（UNIT-003 / 旧v7.1 UNIT-004）。
     単一プロセス内で既存の4検証モジュール（dada_check, asdoq_lint, style_check, agent_def_check）に加え、
     --changed-ids / --focus-changed による変更範囲優先表示、およびベースライン実在時の
     変更影響解析（dada_impact）・文書デグレード/回帰検証（dada_regression）を統合実行する。
     さらに docs/process/.verify_cache.json による SHA-256 キャッシュ再利用と
     docs/process/check_report.md 出力を行う。
 対応機能ID（トレーサビリティ）：
-    UNIT-004 (REQ-003, REQ-004, REQ-005, REQ-007)
+    UNIT-003 (REQ-001, REQ-010) / 互換: UNIT-004, UNIT-008
 """
 
 from __future__ import annotations
@@ -159,7 +159,17 @@ def normalize_category(finding: Dict[str, Any]) -> str:
     if source == "asdoq_lint" and rule_id in ASDOQ_DEIXIS_RULE_IDS:
         return "deixis"
 
-    # 3. 長文指摘の正規化
+    # 3. 長文・長大段落・1行詰め込み指摘の正規化（UNIT-003 / REQ-001）
+    if source == "style_check" and "長大段落" in category:
+        return "long_paragraph"
+    if source == "asdoq_lint" and rule_id == "STRUCT-LONG-PARA":
+        return "long_paragraph"
+
+    if source == "style_check" and ("1行詰め込み" in category or "詰め込み" in category):
+        return "dense_field"
+    if source == "asdoq_lint" and rule_id == "STRUCT-DENSE-FIELD":
+        return "dense_field"
+
     if source == "style_check" and "長文" in category:
         return "long_sentence"
     if source == "asdoq_lint" and rule_id in ASDOQ_LONG_SENTENCE_RULE_IDS:
@@ -962,7 +972,7 @@ def build_parser() -> argparse.ArgumentParser:
     対応機能ID（トレーサビリティ）：UNIT-008 (REQ-004)
     """
     parser = argparse.ArgumentParser(
-        description="DADAプロセス v7.0 統合機械検証CLI (dada_verify.py)"
+        description="DADAプロセス v7.2.0 統合機械検証CLI (dada_verify.py)"
     )
     parser.add_argument(
         "--phase",

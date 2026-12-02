@@ -182,6 +182,94 @@ class TestAgentDefCheckUnit010(unittest.TestCase):
                 # Assert (検証): 期待どおり 0 または 1 が返ること
                 self.assertEqual(rc, expected_rc, msg=f"{name}: {out_buf.getvalue()}")
 
+    def test_tc004_tc006_sub_bullet_unit_and_escaped_pipe_eval_table(self) -> None:
+        """TC-004 / TC-006 (UNIT-006 / REQ-002, REQ-003): 成果物パス等のサブ箇条書き結合とeval_report内縦棒解析を検証する。"""
+        # Arrange (準備): 成果物パス・公開IFにサブ箇条書きを持つSW205と、`\|`入りeval_reportを作成する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            _make_base_agents_root(
+                root,
+                "# 憲法\n- ドキュメント絶対主義\n- 承認ゲート\n- アテンション\n- 役割の純化\n",
+            )
+            (root / "tools").mkdir(parents=True, exist_ok=True)
+            (root / "tools" / "sample_unit.py").write_text("# UNIT-001\n", encoding="utf-8")
+            art = root / "docs" / "artifacts"
+            art.mkdir(parents=True, exist_ok=True)
+            (art / "SW205_設計書.md").write_text(
+                "# SW205\n#### UNIT-001: サンプル\n"
+                "- **レイヤー**: プログラム\n"
+                "- **成果物パス**:\n"
+                "  - 主実装: `tools/sample_unit.py`\n"
+                "- **公開インターフェース**:\n"
+                "  - **入力**: サンプル文字列\n",
+                encoding="utf-8",
+            )
+            (art / "SWP6_テスト.md").write_text(
+                "# SWP6\n| 評価ID | 対応TC |\n| :--- | :--- |\n| EV-001 | TC-001 |\n",
+                encoding="utf-8",
+            )
+            proc = root / "docs" / "process"
+            proc.mkdir(parents=True, exist_ok=True)
+            (proc / "eval_report.md").write_text(
+                "# Eval\n| 評価ID | 対応TC | 試行回数 | 合格数 | 合格率 | 閾値 | 判定 |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| EV-001 | TC-001 | 5回 | 5回 | 100% | `80%|高` と \\| 基準 | 合格 |\n",
+                encoding="utf-8",
+            )
+
+            # Act (実行): agent_def_check.py unit および eval を実行する
+            out_unit = io.StringIO()
+            with redirect_stdout(out_unit):
+                rc_unit = agent_def_check.main(["unit", "--root", str(root), "--no-report"])
+            out_eval = io.StringIO()
+            with redirect_stdout(out_eval):
+                rc_eval = agent_def_check.main(["eval", "--root", str(root), "--no-report"])
+
+        # Assert (検証): 両サブコマンドとも High 0 / Mid 0 で終了コード0となること
+        self.assertEqual(rc_unit, 0, msg=out_unit.getvalue())
+        self.assertEqual(rc_eval, 0, msg=out_eval.getvalue())
+        self.assertIn("High 0 / Mid 0", out_unit.getvalue())
+        self.assertIn("High 0 / Mid 0", out_eval.getvalue())
+
+    def test_tc015_tc016_check_eval_unstarted_note_vs_started_mid(self) -> None:
+        """TC-015 / TC-016 (UNIT-006 / REQ-008): 評価未着手時NOTE扱い、着手後未記録Mid、1回試行Highを検証する。"""
+        # Arrange (準備): (1) Phase 2未着手(SW205なし・eval_reportなし), (2) 評価着手後EV-002未記録 の2環境を作成する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root_p2 = Path(tmpdir) / "p2"
+            (root_p2 / "docs" / "artifacts").mkdir(parents=True, exist_ok=True)
+            (root_p2 / "docs" / "artifacts" / "SWP6_テスト.md").write_text(
+                "# SWP6\n| 評価ID | 対応TC |\n| :--- | :--- |\n| EV-001 | TC-001 |\n",
+                encoding="utf-8",
+            )
+
+            root_p4 = Path(tmpdir) / "p4"
+            (root_p4 / "docs" / "artifacts").mkdir(parents=True, exist_ok=True)
+            (root_p4 / "docs" / "process").mkdir(parents=True, exist_ok=True)
+            (root_p4 / "docs" / "artifacts" / "SW205_設計書.md").write_text(
+                "# SW205\n- **承認状態**: 承認済\n", encoding="utf-8"
+            )
+            (root_p4 / "docs" / "artifacts" / "SWP6_テスト.md").write_text(
+                "# SWP6\n| 評価ID | 対応TC |\n| :--- | :--- |\n| EV-001 | TC-001 |\n| EV-002 | TC-002 |\n",
+                encoding="utf-8",
+            )
+            (root_p4 / "docs" / "process" / "eval_report.md").write_text(
+                "# Eval\n| 評価ID | 対応TC | 試行回数 | 合格数 | 合格率 | 閾値 | 判定 |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| EV-001 | TC-001 | 5回 | 5回 | 100% | 80%以上 | 合格 |\n",
+                encoding="utf-8",
+            )
+
+            # Act (実行): 評価未着手環境および評価着手済み環境に対して check_eval を実行する
+            sec_p2 = agent_def_check.check_eval(root_p2)
+            sec_p4 = agent_def_check.check_eval(root_p4)
+
+        # Assert (検証): 未着手時は High 0 / Mid 0 + NOTE、着手後未記録 EV-002 は Mid となること
+        self.assertEqual(sec_p2.counts().get(agent_def_check.HIGH, 0), 0)
+        self.assertEqual(sec_p2.counts().get(agent_def_check.MID, 0), 0)
+        self.assertTrue(any("NOTE 扱い" in n for n in sec_p2.notes))
+        self.assertEqual(sec_p4.counts().get(agent_def_check.MID, 0), 1)
+        self.assertTrue(any("EV-002" in f.location for f in sec_p4.findings))
+
 
 if __name__ == "__main__":
     unittest.main()

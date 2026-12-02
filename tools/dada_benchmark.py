@@ -2,16 +2,16 @@
 # -*- coding: utf-8 -*-
 """
 ファイル名：tools/dada_benchmark.py
-バージョン番号：1.0.0
+バージョン番号：1.1.0
 作成日：2026-11-24
 プログラマ名：DADA Programmer Agent
 ファイルの概要：
-    DADAプロセス v7.1.0 のベースライン比較ベンチマークツール（UNIT-007）。
+    DADAプロセス v7.2.0 のベースライン比較ベンチマークツール（UNIT-011 / 旧v7.1 UNIT-007）。
     既存の v7.0 全7指標（憲法 12,288B 以下、主要5フェーズ読込削減率 50.0% 以上、CLI検証 5 回以下）を維持した上で、
     --compare-logs と --degrade-log によりサンプル課題のマイナ改訂コスト削減率（>= 40.0%）および
     3 種デグレード検出力比較を判定し、docs/process/revision_benchmark_report.md へ出力する。
 対応機能ID（トレーサビリティ）：
-    UNIT-007 (REQ-008)
+    UNIT-011 (REQ-010) / 互換: UNIT-007
 """
 
 from __future__ import annotations

@@ -6,7 +6,7 @@
 作成日：2026-11-30
 プログラマ名：DADA Programmer Agent
 ファイルの概要：
-    DADAプロセス v7.1.0 の開発フェーズ所要時間・コスト指標計測および比較集計 CLI（UNIT-001）。
+    DADAプロセス v7.2.0 の開発フェーズ所要時間・コスト指標計測および比較集計 CLI（旧v7.1 UNIT-001）。
     start / end でローカル JSON Lines（phase_metrics.jsonl）へ記録し、
     report で開発区分間（初回 vs マイナ改訂等）の経過時間削減率および
     プロセスオーバーヘッド 3 要素（subagent_count, read_bytes, gate_waits）の削減率・整合性を判定する。

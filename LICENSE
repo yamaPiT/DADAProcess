@@ -47,8 +47,8 @@ DADAプロセス（DADAProcess）全体（ワークスペースルール・ス�
 [利用条件および改変（派生著作物）の明示]
 上記対象ファイルは、システム開発文書品質研究会（ASDoQ）が定める「システム開発文書品質研究会著作物取扱規則」および「ASDoQドキュメントライセンス（ADL 1.1）」に基づき許諾・提供されています。ADLの下で、著作権表示・ライセンス表示・改変履歴の明示を条件として、無償で自由な利用・複製・改変（翻案）・再配布が認められています（無保証での提供）。
 - `docs/guidelines/asdoq_model_markdown.md`（『システム開発文書品質モデル Ver. 2.0a-3』）は、公開されている原著作物『システム開発文書品質モデル Ver. 2.0a』を元に、一部改訂を加えたうえでAIエージェントによる読み込みに適したMarkdown形式へ変換・整形した派生著作物です。
-- `docs/guidelines/asdoq_checklist.md`（軽量チェックリスト）、`docs/guidelines/asdoq_writing_rules.md`（執筆ルール12箇条）、`tools/asdoq_dictionary.json`（拡張違反例辞書：8カテゴリ・86件）、および `.agents/skills/asdoq-reviewer/`（6大品質特性別の専門レビュアー定義 `C1`〜`C6` を含む）は、原著作物『システム開発文書品質モデル Ver. 2.0a』（および上記改訂版 Ver. 2.0a-3）の品質特性・副特性体系を基に、DADAProcessプロジェクトがAIエージェントの執筆・反証駆動レビュー工程向けに抜粋・再構成・翻案した派生著作物です（原著作物そのものではありません）。
-- また、`tools/asdoq_dictionary.json` の表記ルールには、報道・技術文書・公用文の一般表記原則（NHK、共同通信社、TC協会、JTF、JIS Z 8301、文化庁「公用文作成の考え方」）を参照し、DADAProcessプロジェクトが独自に作成した正規表現パターンおよびBefore/After改善例を含みます（JSONスキーマおよびスクリプト連携構造は MIT License の下で提供されます）。
+- `docs/guidelines/asdoq_checklist.md`（軽量チェックリスト）、`docs/guidelines/asdoq_writing_rules.md`（執筆ルール12箇条＋段落分割・サブ箇条書き展開・助詞保持ガイド）、`tools/asdoq_dictionary.json`（拡張違反例辞書：8カテゴリ・86件）、および `.agents/skills/asdoq-reviewer/`（6大品質特性別の専門レビュアー定義 `C1`〜`C6` を含む）は、原著作物『システム開発文書品質モデル Ver. 2.0a』（および上記改訂版 Ver. 2.0a-3）の品質特性・副特性体系を基に、DADAProcessプロジェクトがAIエージェントの執筆・反証駆動レビュー工程向けに抜粋・再構成・翻案した派生著作物です（原著作物そのものではありません）。
+- また、`tools/asdoq_dictionary.json`（v7.2.0 で頻出偽陽性5パターン抑止を反映）および `tools/asdoq_lint.py`（v7.2.0 で長大段落・1行詰め込み記述の構造検査・かぎ括弧引用マスクを追加）には、報道・技術文書・公用文の一般表記原則（NHK、共同通信社、TC協会、JTF、JIS Z 8301、文化庁「公用文作成の考え方」）を参照してDADAProcessプロジェクトが独自に作成した正規表現パターン・構造検査ロジック・Before/After改善例を含みます（JSONスキーマおよびスクリプト連携構造は MIT License の下で提供されます）。
 
 ------------------------------------------------------------------------------
 2. 日本語推敲スキル JP-Humanizer および style_check.py（原著作物: yomiyasu）
@@ -62,7 +62,7 @@ DADAプロセス（DADAProcess）全体（ワークスペースルール・ス�
 - 解説記事: https://zenn.dev/algoartis/articles/0b1c731881b25c
 - 著作権者: Copyright (c) 2026 Aiichiro Oga (nanaism / ALGO ARTIS Inc.)
 - ライセンス: MIT License（全文は `.agents/skills/JP-Humanizer/LICENSE.md` に収録）
-- 改変の明示: DADAプロセスおよびASDoQシステム開発文書品質モデル向けに独自拡張・再構築し、決定論的検証ツール（`tools/style_check.py`）を追加した派生スキルであり、原著作物との混同を防ぐため名称を `JP-Humanizer` としています。
+- 改変の明示: DADAプロセスおよびASDoQシステム開発文書品質モデル向けに独自拡張・再構築し、決定論的検証ツール（`tools/style_check.py`：v7.2.0 では長大段落・1行詰め込み記述の検出、表内縦棒保護、`verify` 不一致時の `snapshot` 再取得案内を追加）を加えた派生スキルであり、原著作物との混同を防ぐため名称を `JP-Humanizer` としています。
 
 ------------------------------------------------------------------------------
 3. 参考文献・開発プロセス・表記基準の出典（References）
@@ -80,6 +80,6 @@ DADAプロセス（DADAProcess）全体（ワークスペースルール・ス�
 ------------------------------------------------------------------------------
 4. 外部オプションパッケージおよび外部APIについて（同梱なし）
 ------------------------------------------------------------------------------
-- 本リポジトリのPythonスクリプト（`tools/*.py`：`dada_metrics.py`, `dada_impact.py`, `dada_regression.py`, `dada_verify.py`, `dada_benchmark.py`, `dada_check.py`, `agent_def_check.py`, `asdoq_lint.py`, `style_check.py`, `office_io.py`, `export_skillset.py` 等）はPython標準ライブラリのみで基本動作し（既定 `--decision1 off` 時・新規計測/影響解析/回帰検証CLIは外部通信なし）、サードパーティ製ライブラリのソースコードやバイナリは本リポジトリに同梱していません。
+- 本リポジトリのPythonスクリプト（`tools/*.py`：`dada_metrics.py`, `dada_impact.py`, `dada_regression.py`, `dada_verify.py`, `dada_benchmark.py`, `dada_check.py`, `agent_def_check.py`, `asdoq_lint.py`, `style_check.py`, `office_io.py`, `export_skillset.py` 等）および単体テスト（`tests/*.py`：標準 `unittest`）は、v7.2.0 改訂でも新規の外部依存や外部通信を追加せず Python 3.8 以降の標準ライブラリのみで基本動作し（既定 `--decision1 off` 時・計測/影響解析/回帰検証CLIは外部通信なし）、サードパーティ製ライブラリのソースコードやバイナリは同梱していません。
 - 利用者が任意で `pip install` して使用する外部パッケージ（`janome`, `python-docx`, `openpyxl`, `python-pptx`, `pypdf`, `pdfplumber`, `reportlab`, `pillow`, `lxml` 等）については、導入時に各パッケージ固有のオープンソースライセンス（Apache-2.0, MIT, BSD, LGPL 等）が適用されます。
 - 利用者が任意でAPIキーを設定して利用する外部サービス（Google Gemini Decisions API `gemini-decision-1`、Upstash `context7` MCP 等）については、各サービス提供者の利用規約および料金体系が適用されます。

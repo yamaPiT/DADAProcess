@@ -81,6 +81,11 @@ DOC_SPECS = {
     "SWP6": ("SWP6", ".agents/skills/test-engineer/references/SWP6_skeleton.md"),
     "SW205": ("SW205", ".agents/skills/architect/references/SW205_skeleton.md"),
 }
+AGENT_TEMPLATE_SPECS = {
+    "SW105": "docs/templates/agent/phase1_agent_requirements_template.md",
+    "SWP6": "docs/templates/agent/phase2_agent_eval_spec_template.md",
+    "SW205": "docs/templates/agent/phase3_agent_design_template.md",
+}
 
 # ソースコード走査の対象・除外
 SOURCE_EXTS = {
@@ -116,7 +121,9 @@ HEADING_ID_RE = {
     kind: re.compile(r"^#{2,6}\s*(" + kind + r"-(?:\d{1,4}|EX))\b")
     for kind in ("REQ", "TC", "UNIT")
 }
-FIELD_RE = re.compile(r"^\s*[-*+]\s*\*\*(.+?)\*\*\s*[:：]\s*(.*)$")
+# 親フィールド見出し（先頭インデントなし）とサブ箇条書き（インデントあり）を区別する
+FIELD_RE = re.compile(r"^[-*+]\s*\*\*(.+?)\*\*\s*[:：]\s*(.*)$")
+SUB_BULLET_RE = re.compile(r"^\s+[-*+]\s*(.*)$")
 SECTION_RE = re.compile(r"^(#{1,6})\s+(.*)$")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 
@@ -214,12 +221,61 @@ def classify_lines(lines: list[str]) -> list[str]:
 
 
 def split_row(line: str) -> list[str]:
+    """
+    関数名：split_row
+    戻り値：セル文字列のリスト（list[str]）
+    引数：line (str) - Markdown表の1行文字列
+    関数の概要：エスケープ \\| とインラインコード `...` 内の | を保護して Markdown 表行をセル分割する。
+    対応機能ID（トレーサビリティ）：UNIT-005 (REQ-003)
+    """
     s = line.strip()
+    if not s:
+        return []
     if s.startswith("|"):
         s = s[1:]
+    # 行末の「直前バックスラッシュが偶数個の |」のみ終端区切りとして除去する
     if s.endswith("|"):
-        s = s[:-1]
-    return [c.strip() for c in s.split("|")]
+        bs = 0
+        idx = len(s) - 2
+        while idx >= 0 and s[idx] == "\\":
+            bs += 1
+            idx -= 1
+        if bs % 2 == 0:
+            s = s[:-1]
+
+    cells = []
+    buf = []
+    in_code = False
+    i = 0
+    n = len(s)
+    while i < n:
+        ch = s[i]
+        if ch == "\\":
+            if i + 1 < n and s[i + 1] == "|":
+                buf.append("|")
+                i += 2
+                continue
+            if not in_code and i + 1 < n and s[i + 1] == "\\":
+                buf.append("\\\\")
+                i += 2
+                continue
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "`":
+            in_code = not in_code
+            buf.append(ch)
+            i += 1
+            continue
+        if ch == "|" and not in_code:
+            cells.append("".join(buf).strip())
+            buf.clear()
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    cells.append("".join(buf).strip())
+    return cells
 
 
 def is_separator_row(line: str) -> bool:
@@ -336,8 +392,15 @@ class Document:
                 if fm:
                     last_field = fm.group(1).strip()
                     block["fields"][last_field] = {"lineno": lineno, "value": fm.group(2).strip()}
-                elif last_field and ln.strip().startswith("-"):
-                    block["fields"][last_field]["value"] += " " + ln.strip().lstrip("-").strip()
+                elif last_field is not None:
+                    sm = SUB_BULLET_RE.match(ln)
+                    if sm:
+                        sub_val = sm.group(1).strip()
+                        if sub_val:
+                            prev = block["fields"][last_field]["value"]
+                            block["fields"][last_field]["value"] = (
+                                (prev + " " + sub_val).strip() if prev else sub_val
+                            )
         return blocks
 
     def field_value(self, block: dict, *names: str) -> str:
@@ -633,8 +696,11 @@ def normative_spans(doc: Document) -> list[tuple[int, str, str]]:
         if SECTION_RE.match(ln):
             last_field = None
             continue
-        if last_field and ln.strip().startswith("-"):
-            spans.append((i + 1, last_field, ln.strip().lstrip("-").strip()))
+        sm = SUB_BULLET_RE.match(ln)
+        if last_field and sm:
+            sub_val = sm.group(1).strip()
+            if sub_val:
+                spans.append((i + 1, last_field, sub_val))
 
     for _, header, rows in iter_tables(doc.lines, doc.kinds):
         targets = [(idx, h) for idx, h in enumerate(header)
@@ -648,6 +714,42 @@ def normative_spans(doc: Document) -> list[tuple[int, str, str]]:
     return spans
 
 
+FIXED_TEMPLATE_BRACKETS = (
+    "REQ ↔ UNIT", "ACI仕様", "ADR", "Eval Dataset", "計画", "テストID別",
+    "テストID", "必須", "任意", "実行結果", "変更なし",
+)
+
+
+def is_agent_definition_doc(doc: Document) -> bool:
+    """
+    関数名：is_agent_definition_doc
+    戻り値：エージェント定義版文書であれば True（bool）
+    引数：doc (Document) - 解析対象ドキュメントオブジェクト
+    関数の概要：開発対象がエージェント定義（またはエージェント定義版文書）かを先頭メタ情報から判定する。
+    対応機能ID（トレーサビリティ）：UNIT-005 (REQ-004)
+    """
+    head = "\n".join(doc.lines[:30])
+    return ("エージェント定義" in head) or ("エージェント定義版" in head)
+
+
+def _heading_tokens_from_file(path: Path) -> set:
+    """
+    関数名：_heading_tokens_from_file
+    戻り値：見出し内の括弧表記集合（set）
+    引数：path (Path) - テンプレートファイルパス
+    関数の概要：見出し行から `（...）` 形式の固定ラベル群を収集する（不在時は空集合を返す）。
+    対応機能ID（トレーサビリティ）：UNIT-005 (REQ-004)
+    """
+    if not path.is_file():
+        return set()
+    tokens = set()
+    for line in read_lines(path):
+        if SECTION_RE.match(line):
+            for m in re.finditer(r"（[^（）\n]{1,40}）", line):
+                tokens.add(m.group(0))
+    return tokens
+
+
 def skeleton_placeholders(root: Path, doc_id: str) -> set:
     spec = DOC_SPECS.get(doc_id)
     if not spec:
@@ -655,6 +757,11 @@ def skeleton_placeholders(root: Path, doc_id: str) -> set:
     skel = root / spec[1]
     if not skel.is_file():
         return set()
+    heading_tokens = _heading_tokens_from_file(skel)
+    agent_rel = AGENT_TEMPLATE_SPECS.get(doc_id)
+    if agent_rel:
+        heading_tokens |= _heading_tokens_from_file(root / agent_rel)
+
     lines = read_lines(skel)
     kinds = classify_lines(lines)
     found = set()
@@ -667,7 +774,9 @@ def skeleton_placeholders(root: Path, doc_id: str) -> set:
         line = re.sub(r"\*\*.*?\*\*", "", line)
         for m in re.finditer(r"（[^（）\n]{1,40}）", line):
             token = m.group(0)
-            if any(k in token for k in ("Phase", "推奨", "版数", "例:", "承認ごと")):
+            if token in heading_tokens:
+                continue
+            if any(k in token for k in ("Phase", "推奨", "版数", "例:", "承認ごと", *FIXED_TEMPLATE_BRACKETS)):
                 continue
             found.add(token)
     return found
@@ -746,7 +855,10 @@ def check_lint(root: Path, docs: dict) -> Section:
                 sec.add(HIGH, doc.rel, "スケルトンの記入例 `{}-EX` が残っている".format(kind), "削除する")
         if "ADR-EX" in doc.text:
             sec.add(HIGH, doc.rel, "スケルトンの記入例 `ADR-EX` が残っている", "削除する")
-        leftovers = sorted(p for p in skeleton_placeholders(root, doc_id) if p in doc.text)
+        non_heading_body = "\n".join(
+            ln for _, ln in doc.body_lines if not SECTION_RE.match(ln)
+        )
+        leftovers = sorted(p for p in skeleton_placeholders(root, doc_id) if p in non_heading_body)
         if leftovers:
             sec.add(CHECK, doc.rel,
                     "スケルトンのプレースホルダが残っている可能性: {}{}".format(
@@ -758,18 +870,38 @@ def check_lint(root: Path, docs: dict) -> Section:
         if fences % 2 != 0:
             sec.add(MID, doc.rel, "コードブロック（```）の数が奇数で閉じ忘れの可能性がある")
 
-        # (g) 章構成の欠落（テンプレート指定時は無視してよい）
+        # (g) 章構成の欠落（テンプレート指定時は無視してよい。エージェント定義版も整合）
         spec = DOC_SPECS.get(doc_id)
         if spec:
             skel_path = root / spec[1]
-            if skel_path.is_file():
-                skel_doc = Document(doc_id, skel_path, root)
-                # 後フェーズで追記する章（SWP6の5〜6章等）は、この時点の欠落を欠陥としない
-                expected = [h for h in skel_doc.headings(2) if "追記" not in h]
-                actual = doc.headings(2)
-                actual_norm = [re.sub(r"\s+", "", a) for a in actual]
-                missing = [h for h in expected
-                           if re.sub(r"\s+", "", h) not in actual_norm]
+            agent_rel = AGENT_TEMPLATE_SPECS.get(doc_id)
+            agent_path = (root / agent_rel) if agent_rel else None
+            is_agent_doc = is_agent_definition_doc(doc)
+            if skel_path.is_file() or (is_agent_doc and agent_path and agent_path.is_file()):
+                expected = []
+                accepted = set()
+                if skel_path.is_file():
+                    skel_doc = Document(doc_id, skel_path, root)
+                    expected = [h for h in skel_doc.headings(2) if "追記" not in h]
+                    accepted |= {re.sub(r"\s+", "", h) for h in expected}
+                if is_agent_doc and agent_path and agent_path.is_file():
+                    agent_doc = Document(doc_id, agent_path, root)
+                    agent_expected = [h for h in agent_doc.headings(2) if "追記" not in h]
+                    expected = agent_expected
+                    accepted |= {re.sub(r"\s+", "", h) for h in agent_expected}
+
+                actual_norm = {re.sub(r"\s+", "", a) for a in doc.headings(2)}
+                if is_agent_doc:
+                    actual_base = {re.sub(r"（[^）]*）$", "", a) for a in actual_norm}
+                else:
+                    actual_base = set()
+                missing = []
+                for h in expected:
+                    norm_h = re.sub(r"\s+", "", h)
+                    base_h = re.sub(r"（[^）]*）$", "", norm_h)
+                    if norm_h in actual_norm or (norm_h in accepted and is_agent_doc and base_h in actual_base):
+                        continue
+                    missing.append(h)
                 if missing:
                     sec.add(CHECK, doc.rel,
                             "標準目次の章が見つからない: {}".format(" / ".join(missing[:6])),
@@ -818,6 +950,32 @@ def declared_artifact_units(root: Path, sw205) -> list[dict]:
                 result.append({"id": block["id"], "path": token})
                 break
     return result
+
+
+def _is_phase4_code_started(root: Path, sw205_doc, swp6_doc, tc_hits: dict) -> bool:
+    """
+    関数名：_is_phase4_code_started
+    戻り値：Phase 4 実装・テストが着手済みであれば True（bool）
+    引数：root (Path) - リポジトリルート, sw205_doc (Optional[Document]) - SW205文書, swp6_doc (Optional[Document]) - SWP6文書, tc_hits (dict) - TC検出マップ
+    関数の概要：SW205存在・承認状態・実装進捗台帳・テストTC参照の有無から Phase 4 着手状態を判定する。
+    対応機能ID（トレーサビリティ）：UNIT-005 (REQ-008)
+    """
+    if sw205_doc is None:
+        return False
+    if tc_hits:
+        return True
+    if re.search(r"-\s*\*\*承認状態\*\*\s*[:：]\s*未承認", "\n".join(sw205_doc.lines[:20])):
+        return False
+    progress_file = root / "docs" / "process" / "impl_progress.md"
+    if progress_file.is_file():
+        prog_lines = [ln for ln in read_lines(progress_file) if not ln.strip().startswith(">")]
+        has_started = any(
+            re.search(r"\|\s*(完了|実装中|テスト作成中|Pass|Fail)\s*\|", ln)
+            for ln in prog_lines
+        )
+        if not has_started:
+            return False
+    return True
 
 
 def check_code(root: Path, docs: dict) -> Section:
@@ -899,10 +1057,16 @@ def check_code(root: Path, docs: dict) -> Section:
             if "自動" in kind:
                 auto_tcs.append(ids[0])
         missing_tc = [t for t in auto_tcs if t not in tc_hits]
-        for t in missing_tc:
-            sec.add(MID, "{} / {}".format(swp6.rel, t),
-                    "「自動」区分だがこのTC-IDを参照するテストコードがない",
-                    "テストコードを実装し、コメントに対応TC-IDを明記する")
+        phase4_started = _is_phase4_code_started(root, sw205_doc, swp6, tc_hits)
+        if not phase4_started:
+            if missing_tc:
+                sec.note("{} / 未実装自動TC {} 件（Phase 4 未着手のため NOTE 扱い: {}）".format(
+                    swp6.rel, len(missing_tc), summarize_ids(missing_tc)))
+        else:
+            for t in missing_tc:
+                sec.add(MID, "{} / {}".format(swp6.rel, t),
+                        "「自動」区分だがこのTC-IDを参照するテストコードがない",
+                        "テストコードを実装し、コメントに対応TC-IDを明記する")
         if auto_tcs:
             sec.note("自動TC↔テストコード 対応: {}/{} 件".format(
                 len(auto_tcs) - len(missing_tc), len(auto_tcs)))
