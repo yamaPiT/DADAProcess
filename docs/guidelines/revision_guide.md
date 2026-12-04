@@ -48,7 +48,7 @@
 - ベースライン保存: `python tools/dada_regression.py snapshot --version 1.0 --summary`
 - 文書デグレード検査: `python tools/dada_regression.py verify-docs --changed-ids REQ-002 --summary`
 - 回帰・Carry-over検査: `python tools/dada_regression.py verify-tests --impact-tcs TC-002 --summary`
-- 変更範囲優先統合検証: `python tools/dada_verify.py --phase 1 --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --changed-ids REQ-002 --focus-changed --decision1 off`
+- 変更範囲優先統合検証: `python tools/dada_verify.py --phase 1 --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --changed-ids REQ-002 --focus-changed --decision1 auto`（既定 `auto`、外部通信抑止時は `--decision1 off`）
 - フェーズ開始・終了計測:
   - `python tools/dada_metrics.py start --phase 1 --dev-type minor_no_design --exec-mode gate`
   - `python tools/dada_metrics.py end --phase 1 --status done --changed-ids-count 1 --cli-calls 1`

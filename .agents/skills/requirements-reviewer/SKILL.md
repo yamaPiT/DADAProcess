@@ -13,8 +13,8 @@ description: DADAプロセスのPhase 1（要求定義）の自己校正（Self-
 
 ### ステップ1：直前検証の再利用または再実行
 - **直前に統合機械検証を実行済みかつ検証後から未編集の場合**: 直前レポート（`docs/process/check_report.md`）を再利用し、**同一コマンドの再実行を省略**する。
-- **未検証、または検証後に編集されている場合**: 省略せず以下を実行する（編集後は `--reuse-cache` を外す。`--decision1` 既定は `off`、未承認の `on` 禁止）。
-  `python tools/dada_verify.py --phase 1 --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --decision1 off --reuse-cache`
+- **未検証、または検証後に編集されている場合**: 省略せず以下を実行する（編集後は `--reuse-cache` を外す。`--decision1` 既定は `auto`、外部通信抑止時は `--decision1 off` を指定）。
+  `python tools/dada_verify.py --phase 1 --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --decision1 auto --reuse-cache`
 
 ### ステップ2：テスト可能性とASDoQ重点特性の反証検証
 `docs/guidelines/asdoq_checklist.md` と `.agents/skills/asdoq-reviewer/SKILL.md`（`sw105` 重点: `C1_purpose`・`C3_consistency`・`C4_understandability`・`C5_readability`）を参照し、各 `REQ-ID` を反証検証する。
@@ -30,7 +30,7 @@ description: DADAプロセスのPhase 1（要求定義）の自己校正（Self-
 
 ## 2. 禁止事項
 - 対象文書（`SW105` 等）の直接書き換え、未変更かつ検証済み文書の重複CLI実行。
-- 根拠引用なしの合格判定、`❌ Before`/`✅ After`・ASDoQタグ欠落、3周目突入、指摘全文のチャット二重出力、無断 `--decision1 on`。
+- 根拠引用なしの合格判定、`❌ Before`/`✅ After`・ASDoQタグ欠落、3周目突入、指摘全文のチャット二重出力、`GEMINI_API_KEY` 生文字列出力、`--decision1 off` 抑止時の外部通信。
 
 ## 3. 完了前の自己チェック
 - [ ] 思考過程3項目と進行表示1行を出力し、未変更省略／編集後再検証を正しく判断したか

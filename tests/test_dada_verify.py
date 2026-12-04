@@ -157,44 +157,46 @@ class TestDadaVerifyUnit008(unittest.TestCase):
                 lines.append(f"- 項目{i + 1}: 入力値{i + 1}に対して応答コード{i % 5}を返す。")
             sw105_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-            # Act (実行): --decision1 省略で1,000行文書を実行し、所要時間・キャッシュHIT/MISSを計測する
-            with mock.patch.object(asdoq_lint.RestDecision1Client, "evaluate_decisions") as mock_api:
-                out_first = io.StringIO()
-                t0 = time.perf_counter()
-                with redirect_stdout(out_first):
-                    rc1 = dada_verify.main([
-                        "--root", str(root),
-                        "--phase", "1",
-                        "--input", str(sw105_path),
-                        "--profile", "sw105",
-                    ])
-                elapsed1 = time.perf_counter() - t0
+            # Act (実行): --decision1 省略（既定 auto、APIキー未設定環境）で1,000行文書を実行し、所要時間・キャッシュHIT/MISSを計測する
+            env_without_key = {k: v for k, v in os.environ.items() if k != "GEMINI_API_KEY"}
+            with mock.patch.dict(os.environ, env_without_key, clear=True):
+                with mock.patch.object(asdoq_lint.RestDecision1Client, "evaluate_decisions") as mock_api:
+                    out_first = io.StringIO()
+                    t0 = time.perf_counter()
+                    with redirect_stdout(out_first):
+                        rc1 = dada_verify.main([
+                            "--root", str(root),
+                            "--phase", "1",
+                            "--input", str(sw105_path),
+                            "--profile", "sw105",
+                        ])
+                    elapsed1 = time.perf_counter() - t0
 
-                # キャッシュ再利用（未編集 -> HIT、1文字追記 -> MISS）を検証する
-                out_hit = io.StringIO()
-                with redirect_stdout(out_hit):
-                    rc_hit = dada_verify.main([
-                        "--root", str(root),
-                        "--phase", "1",
-                        "--input", str(sw105_path),
-                        "--profile", "sw105",
-                        "--reuse-cache",
-                        "--summary",
-                    ])
+                    # キャッシュ再利用（未編集 -> HIT、1文字追記 -> MISS）を検証する
+                    out_hit = io.StringIO()
+                    with redirect_stdout(out_hit):
+                        rc_hit = dada_verify.main([
+                            "--root", str(root),
+                            "--phase", "1",
+                            "--input", str(sw105_path),
+                            "--profile", "sw105",
+                            "--reuse-cache",
+                            "--summary",
+                        ])
 
-                with sw105_path.open("a", encoding="utf-8") as fp:
-                    fp.write("- 追記行: 追加条件は 10 件以下とする。\n")
+                    with sw105_path.open("a", encoding="utf-8") as fp:
+                        fp.write("- 追記行: 追加条件は 10 件以下とする。\n")
 
-                out_miss = io.StringIO()
-                with redirect_stdout(out_miss):
-                    rc_miss = dada_verify.main([
-                        "--root", str(root),
-                        "--phase", "1",
-                        "--input", str(sw105_path),
-                        "--profile", "sw105",
-                        "--reuse-cache",
-                        "--summary",
-                    ])
+                    out_miss = io.StringIO()
+                    with redirect_stdout(out_miss):
+                        rc_miss = dada_verify.main([
+                            "--root", str(root),
+                            "--phase", "1",
+                            "--input", str(sw105_path),
+                            "--profile", "sw105",
+                            "--reuse-cache",
+                            "--summary",
+                        ])
 
             report_file = root / "docs" / "process" / "check_report.md"
             cache_file = root / "docs" / "process" / ".verify_cache.json"

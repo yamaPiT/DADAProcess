@@ -20,7 +20,7 @@ description: DADAプロセスのPhase 4（実装・総合テスト報告）で�
 4. **総合テスト実施と SWP6 5〜6章締結（ワンパス執筆）**:
    - `SWP6` の全項目（自動・手動、エージェント定義時は評価を含む）を AI が実施し、5 章（実行結果）と 6 章（総合判定）を `asdoq_writing_rules.md` と `JP-Humanizer` 観点で書き出す。バグ修正は `docs/artifacts/BUG101_バグ管理表.md` に原因・修正内容を追記し解決済にする。
    - **統合機械検証と局所推敲（上限2回）**:
-     `python tools/dada_verify.py --phase 4 --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md --profile swp6 --decision1 off`
+     `python tools/dada_verify.py --phase 4 --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md --profile swp6 --decision1 auto`（既定 `auto`、外部通信抑止時は `--decision1 off`）
      および `python tools/dada_check.py report` を実行する。
    - 指摘 0 件ならリライト往復を省略する。指摘 1 件以上なら `python tools/style_check.py snapshot --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md --summary` 後、指摘箇所のみ局所修正し、`python tools/style_check.py verify --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md` で意味保持を確認する（上限 2 回、超過時は原文の判定・数値・ID・否定極性を優先保持して報告）。
 5. **自己検閲への引き継ぎ**: `code-reviewer`（コード・一貫性）および `test-reviewer`（Phase 4 報告書節）へ引き継ぐ。

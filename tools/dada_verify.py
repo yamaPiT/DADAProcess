@@ -6,14 +6,14 @@
 作成日：2026-11-24
 プログラマ名：DADA Programmer Agent
 ファイルの概要：
-    DADAプロセス v7.2.0 の統合機械検証CLI（UNIT-003 / 旧v7.1 UNIT-004）。
+    DADAプロセス v7.2.1 の統合機械検証CLI（UNIT-002 / 旧v7.1 UNIT-004）。
     単一プロセス内で既存の4検証モジュール（dada_check, asdoq_lint, style_check, agent_def_check）に加え、
     --changed-ids / --focus-changed による変更範囲優先表示、およびベースライン実在時の
     変更影響解析（dada_impact）・文書デグレード/回帰検証（dada_regression）を統合実行する。
-    さらに docs/process/.verify_cache.json による SHA-256 キャッシュ再利用と
-    docs/process/check_report.md 出力を行う。
+    さらに --decision1 auto 既定解決・複数文書フォールバック引継ぎ・docs/process/.verify_cache.json の
+    SHA-256 キャッシュ再利用（api_key_configured反映）と docs/process/check_report.md 出力を行う。
 対応機能ID（トレーサビリティ）：
-    UNIT-003 (REQ-001, REQ-010) / 互換: UNIT-004, UNIT-008
+    UNIT-002 (REQ-001, REQ-002) / 互換: UNIT-003, UNIT-004, UNIT-008
 """
 
 from __future__ import annotations
@@ -59,8 +59,8 @@ VALID_PHASES: Tuple[str, ...] = ("1", "2", "3", "4", "all")
 # 有効な --profile 引数一覧（SW205 5.1節 表7準拠）
 VALID_PROFILES: Tuple[str, ...] = ("sw105", "swp6", "sw205", "general")
 
-# 有効な --decision1 引数一覧（既定 off）
-VALID_DECISION1_MODES: Tuple[str, ...] = ("off", "on")
+# 有効な --decision1 引数一覧（既定 auto / UNIT-002）
+VALID_DECISION1_MODES: Tuple[str, ...] = ("auto", "on", "off")
 
 # 統合レポートおよびキャッシュファイルの相対パス（ルート固定パス）
 CHECK_REPORT_REL = Path("docs/process/check_report.md")
@@ -375,13 +375,14 @@ def _build_cache_key(
     focus_changed: bool = False,
     baseline: Optional[str] = None,
     skip_regression: bool = False,
+    api_key_configured: bool = False,
 ) -> str:
     """
     関数名：_build_cache_key
     戻り値：正規化されたJSON文字列のキャッシュキー
-    引数：phase, input_path, root, profile, decision1, changed_ids, focus_changed, baseline, skip_regression
-    関数の概要：CLI引数一式から一意なキャッシュキー文字列を構築する。
-    対応機能ID（トレーサビリティ）：UNIT-004 (REQ-007)
+    引数：phase, input_path, root, profile, decision1, changed_ids, focus_changed, baseline, skip_regression, api_key_configured
+    関数の概要：CLI引数一式とAPIキー有無フラグから一意なキャッシュキー文字列を構築する（キー値は含めない）。
+    対応機能ID（トレーサビリティ）：UNIT-002 (REQ-001) / 互換: UNIT-004 (REQ-007)
     """
     input_key = _rel_path(root, input_path) if input_path is not None else ""
     return json.dumps(
@@ -390,6 +391,7 @@ def _build_cache_key(
             "input": input_key,
             "profile": profile,
             "decision1": decision1,
+            "api_key_configured": bool(api_key_configured),
             "changed_ids": list(changed_ids or []),
             "focus_changed": bool(focus_changed),
             "baseline": baseline or "",
@@ -398,6 +400,26 @@ def _build_cache_key(
         ensure_ascii=False,
         sort_keys=True,
     )
+
+
+def _resolve_effective_decision1(
+    decision1: str,
+    api_key_configured: bool,
+    observed_modes: List[str],
+) -> str:
+    """複数文書検証結果または0件対象時の実効 decision1 モード文字列を決定する（UNIT-002 / REQ-001, REQ-002）。"""
+    if observed_modes:
+        if "off (local_fallback_after_error)" in observed_modes:
+            return "off (local_fallback_after_error)"
+        for api_mode in ("on (api)", "on (mock)"):
+            if api_mode in observed_modes:
+                return api_mode
+        return observed_modes[0]
+    if decision1 == "off":
+        return "off (local_rule_fallback)"
+    if decision1 == "on":
+        return "on (api)"
+    return "on (api)" if api_key_configured else "off (local_rule_fallback)"
 
 
 # ---------------------------------------------------------------------------
@@ -489,7 +511,7 @@ def run_verification(
     input_path: Optional[Path] = None,
     raw_input: Optional[str] = None,
     profile: str = "general",
-    decision1: str = "off",
+    decision1: str = "auto",
     reuse_cache: bool = False,
     no_report: bool = False,
     changed_ids: Optional[List[str]] = None,
@@ -507,9 +529,14 @@ def run_verification(
     関数の概要：
         既存4検査エンジン・変更影響解析（UNIT-002）・文書/回帰ベースライン検証（UNIT-003）を
         単一プロセスで実行し、直交重複排除・変更範囲優先表示・キャッシュ管理・統合レポート出力を行う。
-    対応機能ID（トレーサビリティ）：UNIT-004 (REQ-003, REQ-004, REQ-005, REQ-007)
+    対応機能ID（トレーサビリティ）：UNIT-002 (REQ-001, REQ-002) / 互換: UNIT-004
     """
+    if decision1 not in VALID_DECISION1_MODES:
+        raise ValueError(f"不正な --decision1 モードです: {decision1}")
     start_ts = time.perf_counter()
+
+    resolved_api_key, _key_source = asdoq_lint.resolve_gemini_api_key(base_dir=root)
+    api_key_configured = bool(resolved_api_key)
 
     resolved_baseline: Optional[Path] = None
     if not skip_regression:
@@ -532,6 +559,7 @@ def run_verification(
         phase, input_path, root, profile, decision1,
         changed_ids=changed_ids, focus_changed=focus_changed,
         baseline=baseline, skip_regression=skip_regression,
+        api_key_configured=api_key_configured,
     )
     cache_file = root / VERIFY_CACHE_REL
     scope_label = f"phase={phase}" + (f",input={_rel_path(root, input_path)}" if input_path else "")
@@ -554,10 +582,14 @@ def run_verification(
             mid_c = int(entry.get("mid", 0))
             chk_c = int(entry.get("check", 0))
             verdict = "NG" if high_c > 0 else ("WARN" if mid_c > 0 else "OK")
+            cached_eff_d1 = str(
+                entry.get("effective_decision1")
+                or _resolve_effective_decision1(decision1, api_key_configured, [])
+            )
             summary_line = (
                 f"DADA-VERIFY: {verdict} | scope={scope_label} | "
                 f"High={high_c} / Mid={mid_c} / 要確認={chk_c} | "
-                f"cache=HIT | decision1={decision1} | elapsed={elapsed}s"
+                f"cache=HIT | decision1={cached_eff_d1} | elapsed={elapsed}s"
             )
             report_md = str(entry.get("report_markdown", ""))
             if not report_md:
@@ -704,15 +736,15 @@ def run_verification(
 
     # 4. asdoq_lint と style_check を対象文書に対して単一パスで実行する
     asdoq_targets = _resolve_asdoq_targets(root, phase, input_path, profile, docs)
+    observed_d1_modes: List[str] = []
     if asdoq_targets:
         local_dict = root / "tools" / "asdoq_dictionary.json"
         dict_path = local_dict if local_dict.is_file() else (TOOLS_DIR / "asdoq_dictionary.json")
         ruleset = asdoq_lint.load_dictionary(dict_path)
         l1_client = None
-        if decision1 == "on":
-            api_key, _key_source = asdoq_lint.resolve_gemini_api_key(base_dir=root)
-            if api_key:
-                l1_client = asdoq_lint.RestDecision1Client(api_key=api_key)
+        if decision1 in ("auto", "on") and resolved_api_key:
+            l1_client = asdoq_lint.RestDecision1Client(api_key=resolved_api_key)
+        l1_fell_back = False
 
         for target_file, target_prof in asdoq_targets:
             rel_target = _rel_path(root, target_file)
@@ -726,13 +758,29 @@ def run_verification(
                 characteristic="all",
                 max_items=25,
             )
-            layer1 = asdoq_lint.evaluate_layer1_decision1(
-                candidate_slices=layer0["candidate_slices"],
-                decision1_mode=decision1,
-                threshold=0.30,
-                client=l1_client,
-                document_excerpt=raw_doc[:120000],
-            )
+            if l1_fell_back:
+                # 先行文書で課金切れ・通信障害が発生済みのため後続文書へもローカル判定を引き継ぐ
+                layer1 = asdoq_lint.evaluate_layer1_decision1(
+                    candidate_slices=layer0["candidate_slices"],
+                    decision1_mode="off",
+                    threshold=0.30,
+                    client=None,
+                    document_excerpt=raw_doc[:120000],
+                    base_dir=root,
+                )
+                layer1["decision1_mode"] = "off (local_fallback_after_error)"
+            else:
+                layer1 = asdoq_lint.evaluate_layer1_decision1(
+                    candidate_slices=layer0["candidate_slices"],
+                    decision1_mode=decision1,
+                    threshold=0.30,
+                    client=l1_client,
+                    document_excerpt=raw_doc[:120000],
+                    base_dir=root,
+                )
+                if layer1["decision1_mode"] == "off (local_fallback_after_error)":
+                    l1_fell_back = True
+            observed_d1_modes.append(str(layer1["decision1_mode"]))
             notes.append(
                 f"[asdoq_lint] {rel_target} (profile={target_prof}, "
                 f"decision1={layer1['decision1_mode']}, slices={len(layer0['candidate_slices'])})"
@@ -850,10 +898,11 @@ def run_verification(
     verdict = "NG" if counts[HIGH] > 0 else ("WARN" if counts[MID] > 0 else "OK")
     elapsed = round(time.perf_counter() - start_ts, 4)
 
+    effective_decision1 = _resolve_effective_decision1(decision1, api_key_configured, observed_d1_modes)
     summary_line = (
         f"DADA-VERIFY: {verdict} | scope={scope_label} | "
         f"High={counts[HIGH]} / Mid={counts[MID]} / 要確認={counts[CHECK]} | "
-        f"cache={cache_status} | decision1={decision1} | elapsed={elapsed}s"
+        f"cache={cache_status} | decision1={effective_decision1} | elapsed={elapsed}s"
     )
 
     report_md = render_verify_report(
@@ -865,7 +914,7 @@ def run_verification(
         removed_count=removed_count,
         phase=phase,
         profile=profile,
-        decision1=decision1,
+        decision1=effective_decision1,
         cache_status=cache_status,
         changed_ids=changed_ids if focus_changed else None,
     )
@@ -883,6 +932,7 @@ def run_verification(
             "check": counts[CHECK],
             "verdict": verdict,
             "scope": scope_label,
+            "effective_decision1": effective_decision1,
             "deduplicated_count": removed_count,
             "findings": deduped[:MAX_RENDER_ITEMS],
             "report_markdown": report_md,
@@ -972,7 +1022,7 @@ def build_parser() -> argparse.ArgumentParser:
     対応機能ID（トレーサビリティ）：UNIT-008 (REQ-004)
     """
     parser = argparse.ArgumentParser(
-        description="DADAプロセス v7.2.0 統合機械検証CLI (dada_verify.py)"
+        description="DADAプロセス v7.2.1 統合機械検証CLI (dada_verify.py)"
     )
     parser.add_argument(
         "--phase",
@@ -993,9 +1043,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--decision1",
-        default="off",
+        default="auto",
         choices=list(VALID_DECISION1_MODES),
-        help="Google gemini-decision-1 連携モード (off, on / 既定: off)",
+        help="Google gemini-decision-1 連携モード (auto, on, off / 既定: auto)",
     )
     parser.add_argument(
         "--reuse-cache",
@@ -1078,7 +1128,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         if not api_key:
             print(
                 "[ERROR] --decision1 on が指定されましたが、GEMINI_API_KEY（環境変数 / .env.local / .env）"
-                "が設定されていません。既定の --decision1 off を使用するか APIキーを設定してください。",
+                "が設定されていません。既定の --decision1 auto または --decision1 off を使用するか APIキーを設定してください。",
                 file=sys.stderr,
             )
             return 2
