@@ -20,7 +20,7 @@ description: DADAプロセスのPhase 2（総合テスト仕様策定）で使�
    - **実行区分**: 「自動」（スクリプト判定）と「手動」（AI がツール操作で観測・判定）に分け、実施者は常に AI とする（人間へ割り当てない）。設計依存項目（2章）は `TBD（Phase 3で確定）` と明記する。Minor 変更時は変更対象 REQ と影響 TC のみ改訂する。
    - 初回から `asdoq_writing_rules.md`（1段落1トピック・3〜4文/目安200字空行分割・サブ箇条書き展開）と `JP-Humanizer` 観点で `document-writer` 手順により `SWP6`（1〜4章）を書き出す。
 4. **統合機械検証と局所推敲（上限2回）**:
-   - `python tools/dada_verify.py --phase 2 --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md --profile swp6 --decision1 off`
+   - `python tools/dada_verify.py --phase 2 --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md --profile swp6 --decision1 auto`（既定 `auto`、外部通信抑止時は `--decision1 off`）
    - **指摘 0 件ならリライト往復を省略**する。**PO指示による仕様更新・レビュー指摘修正・承認確定後**は、`python tools/style_check.py snapshot --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md --summary` でスナップショットを再取得する。
    - **表現推敲時のみ**既存スナップショットに対して `python tools/style_check.py verify --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md` を実行し意味保持（終了コード 0）を確認する（必要なら先に `snapshot` を取る）。
    - **修正試行上限 2 回**: 2 回超過時は原文の `TC-ID`・`REQ-ID`・数値・期待値・否定極性を優先保持して報告する。

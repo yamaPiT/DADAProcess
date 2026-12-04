@@ -35,7 +35,7 @@ description: DADAプロセスのPhase 3（アーキテクチャ設計）で使�
    - Mermaid でコンポーネント図と主要シーケンス図を描く（1図 10 ノード以下、超過時は分割し `[接続1: ...]` 対ラベルで接続。図は直下・表は直上にキャプション）。
    - 技術選定に `ADR-001` 形式（背景・決定・理由・捨てた選択肢）、`SWP6` TBD 解消計画、例外一覧（7章）、`REQ`↔`UNIT` トレーサビリティ表を記し、`document-writer` 手順で `SW205` を書き出す。
 4. **統合機械検証と局所推敲（上限2回）**:
-   - `python tools/dada_verify.py --phase 3 --input docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md --profile sw205 --decision1 off`
+   - `python tools/dada_verify.py --phase 3 --input docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md --profile sw205 --decision1 auto`（既定 `auto`、外部通信抑止時は `--decision1 off`）
    - **指摘 0 件ならリライト往復を省略**する。**PO指示による仕様更新・レビュー指摘修正・承認確定後**は、`python tools/style_check.py snapshot --input docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md --summary` でスナップショットを再取得する。
    - **表現推敲時のみ**既存スナップショットに対して `python tools/style_check.py verify --input docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md` を実行し意味保持（終了コード 0）を確認する（初回は先に `snapshot` を取る）。
    - **修正試行上限 2 回**: 2 回超過時は原文の `UNIT-ID`・`REQ-ID`・IF・数値・否定極性を優先保持して報告する。

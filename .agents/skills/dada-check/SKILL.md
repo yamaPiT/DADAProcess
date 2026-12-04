@@ -12,12 +12,12 @@ description: 開発文書（SW105/SWP6/SW205）とソースコードの機械的
 ## 1. 実行手順
 
 ### Step 1: コマンド実行
-- **基本一括検証**: `python tools/dada_verify.py --phase <1|2|3|4|all> --input <対象パス> --profile <sw105|swp6|sw205|general> --decision1 off`
+- **基本一括検証**: `python tools/dada_verify.py --phase <1|2|3|4|all> --input <対象パス> --profile <sw105|swp6|sw205|general> --decision1 auto`
 - **キャッシュ再利用（未編集文書レビュー時）**: `python tools/dada_verify.py --phase <1|2|3|4|all> --reuse-cache --summary`
 - **Phase 4 報告書検証**: `python tools/dada_check.py report`
 - **エージェント定義検証（該当開発時のみ）**: `python tools/agent_def_check.py all --summary`
 
-※ `--decision1` 既定は `off`。事前承認なく `--decision1 on` を実行してはならない。
+※ `--decision1` 既定は `auto`（APIキー設定時は自動利用、未設定・課金切れ時はローカルへ自動切替。機密文書等で外部通信を抑止するときは `--decision1 off` を指定）。`GEMINI_API_KEY` の生文字列出力は厳禁。
 
 ### Step 2: 終了コードによる分岐（必須）
 要約文面ではなく終了コード（PowerShell `$LASTEXITCODE` / bash `$?`）で判定する。
@@ -34,7 +34,7 @@ description: 開発文書（SW105/SWP6/SW205）とソースコードの機械的
 - 報告には `docs/process/check_report.md` のパスと要約1行のみを含め、全文を再掲しない。
 
 ## 2. 禁止事項
-- 未実行・失敗状態での虚偽「OK」報告、High 指摘の隠蔽、レポート全文のチャット二重出力、無断 `--decision1 on` 実行。
+- 未実行・失敗状態での虚偽「OK」報告、High 指摘の隠蔽、レポート全文のチャット二重出力、`GEMINI_API_KEY` 生文字列出力、`--decision1 off` 抑止時の外部通信。
 
 ## 3. 完了前の自己チェック
 - [ ] 指定フラグと終了コード（0/1/2）を確認し、パスと要約1行のみ報告したか

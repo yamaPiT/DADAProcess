@@ -13,8 +13,8 @@ description: DADAプロセスのPhase 4（実装・総合テスト報告）の�
 
 1. **機械チェックの再利用または実行**:
    - 直前に Phase 4 の機械検証を実行済みでコード・文書が未編集なら `docs/process/check_report.md`（および `docs/process/agent_def_check_report.md`）を再利用する。未検証・編集後なら以下を実行する:
-     `python tools/dada_verify.py --phase 4 --decision1 off --reuse-cache`
-     （編集時は `--reuse-cache` を外す。Python 実行不能時は手動走査し未実行を明記）。
+     `python tools/dada_verify.py --phase 4 --decision1 auto --reuse-cache`
+     （編集時は `--reuse-cache` を外す。既定 `auto`、外部通信抑止時は `--decision1 off`。Python 実行不能時は手動走査し未実行を明記）。
 2. **設計照合と規約・品質監査（`UNIT-ID` 単位）**:
    - `docs/guidelines/coding_guidelines.md` と承認済み `SW205`、`docs/process/impl_progress.md` を参照し、変更・対象ユニットのみを開く（改訂時は `docs/guidelines/revision_guide.md` に従い凍結違反・矛盾時は `REVIEW: REJECTED` で停止する）。
    - **設計照合**: 公開 IF（関数/CLI名・引数・戻り値・終了コード）が `SW205` と一致しているか（不一致は `High`）。

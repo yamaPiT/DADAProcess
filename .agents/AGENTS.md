@@ -1,4 +1,4 @@
-<!-- UNIT-008 / REQ-006, REQ-008 -->
+<!-- UNIT-003 (v7.2.0 UNIT-008) / REQ-003, REQ-006, REQ-008 -->
 # DADA Process Workspace Rules (ワークスペース憲法)
 
 本ファイルは AI エージェントの最上位ルール（不変条件の正本）である。詳細手順やガイドラインはオンデマンド参照先へ分離し、常時注入サイズを 12,288 bytes 以下に保つ。
@@ -72,7 +72,7 @@ DADA (Document-and-Agent-Driven Agile) プロセスは、Phase 1 要求定義 �
 ## 7. 機械検証・外部ガードとガイドライン参照表
 
 - **機械検証の委譲**: 照合・曖昧語・空欄・AI-Slop・図表規則は `python tools/dada_verify.py`（および `dada_check.py` / `agent_def_check.py`）へ委譲する。実行不能時のみ手動走査し未実行を明記する。
-- **外部API・秘密情報・並列ガード**: `--decision1` 既定は `off`。未承認 `--decision1 on` や未指示 `/swarm` は拒否し、`GEMINI_API_KEY` を一切出力しない。参照欠損時は即停止し欠損パスを報告する。
+- **外部API・秘密情報・並列ガード**: `--decision1` 既定は `auto`（APIキー設定時は自動利用、未設定・課金切れ時はローカルへ自動切替。抑制時は `--decision1 off`）。未指示 `/swarm` は拒否し、`GEMINI_API_KEY` を一切出力しない。参照欠損時は即停止し欠損パスを報告する。
 
 | 参照対象 | 用途（オンデマンドで読み込み、常時ロードしない） |
 | :--- | :--- |

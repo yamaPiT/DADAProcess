@@ -13,8 +13,8 @@ description: DADAプロセスのPhase 3（アーキテクチャ設計）の自�
 
 ### ステップ1：直前検証の再利用または再実行
 - **直前に検証済みかつ未編集の場合**: `docs/process/check_report.md` を再利用し、重複再実行を省略する。
-- **未検証または編集後の場合**: `--reuse-cache`（編集時は外す）で統合機械検証を実行する（`--decision1` 既定 `off`）。
-  `python tools/dada_verify.py --phase 3 --input docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md --profile sw205 --decision1 off --reuse-cache`
+- **未検証または編集後の場合**: `--reuse-cache`（編集時は外す）で統合機械検証を実行する（`--decision1` 既定 `auto`、外部通信抑止時は `--decision1 off`）。
+  `python tools/dada_verify.py --phase 3 --input docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md --profile sw205 --decision1 auto --reuse-cache`
 
 ### ステップ2：テスト実行可能性とASDoQ重点特性の反証検証
 `docs/guidelines/asdoq_checklist.md` と `.agents/skills/asdoq-reviewer/SKILL.md`（`sw205` 重点特性: `C1_purpose`・`C2_maintainability`・`C3_consistency`・`C5_readability`）を参照し、承認済み `SW105`・`SWP6` と突合する（改訂時は `docs/guidelines/revision_guide.md` に従い変更範囲・影響境界に集中し、凍結範囲の不要指摘抑止・矛盾時は `REVIEW: REJECTED` 停止・昇格提案する）。
@@ -30,7 +30,7 @@ description: DADAプロセスのPhase 3（アーキテクチャ設計）の自�
 ## 2. 禁止事項
 - `SW205` の直接書き換え（修正は `architect` へ差し戻す）。
 - 未変更かつ検証済み文書の重複実行、根拠引用なしの合格判定、`❌ Before`/`✅ After`・ASDoQタグ欠落。
-- 3周目突入、指摘全文のチャット再掲、承認なしの `--decision1 on`。
+- 3周目突入、指摘全文のチャット再掲、`GEMINI_API_KEY` 生文字列出力、`--decision1 off` 抑止時の外部通信。
 
 ## 3. 完了前の自己チェック
 - [ ] 思考過程3項目と末尾進行表示1行を出力したか

@@ -2,7 +2,7 @@
 
 `tools/` には、DADAプロセスの開発文書・ソースコード・エージェント定義・改訂影響・Office文書を**決定論的に検証・計測・変換**するスクリプトを配置しています。
 
-**すべて Python 3.8 以降の標準ライブラリのみで基本動作します**（既定設定 `--decision1 off` 時）。`janome`・Office入出力用ライブラリ・`GEMINI_API_KEY`（`--decision1 on`）は任意拡張です。
+**すべて Python 3.8 以降の標準ライブラリのみで基本動作します**（API キー未設定時および `--decision1 off` 抑止時は外部通信なし）。`janome`・Office入出力用ライブラリ・`GEMINI_API_KEY`（既定 `--decision1 auto` で自動有効化、課金切れ時はローカルへ自動切替）は任意拡張です。
 
 | 終了コード | 意味 |
 | :---: | :--- |
@@ -31,19 +31,19 @@
 
 ---
 
-## dada_verify.py（統合機械検証 CLI / v7.2.0）
+## dada_verify.py（統合機械検証 CLI / v7.2.1）
 
-1 回のコマンド実行で `dada_check`・`agent_def_check`・`asdoq_lint`・`style_check` を連結実行し、長大段落（`STRUCT-LONG-PARA`）・1行詰め込み（`STRUCT-DENSE-FIELD`）の直交重複排除にも対応します。`context-reset` 時など特定 Phase 完了時は `--phase <1|2|3|4>` を指定して未着手フェーズの誤警報を防げます。`docs/process/.verify_cache.json` の SHA-256 キャッシュで未変更文書の再走査を省略でき、ベースライン実在時は `dada_impact`・`dada_regression` も自動連動します。結果は標準出力と `docs/process/check_report.md` へ出力します。
+1 回のコマンド実行で `dada_check`・`agent_def_check`・`asdoq_lint`・`style_check` を連結実行し、長大段落（`STRUCT-LONG-PARA`）・1行詰め込み（`STRUCT-DENSE-FIELD`）の直交重複排除にも対応します。`--decision1` の既定値は **`auto`**（`GEMINI_API_KEY` が設定されていれば `gemini-decision-1` を自動利用し、未設定時や課金切れ・利用不可時は警告を出してローカル判定へ自動切替、明示抑止したいときは `--decision1 off`）です。`context-reset` 時など特定 Phase 完了時は `--phase <1|2|3|4>` を指定して未着手フェーズの誤警報を防げます。`docs/process/.verify_cache.json` の SHA-256 キャッシュで未変更文書の再走査を省略でき、ベースライン実在時は `dada_impact`・`dada_regression` も自動連動します。結果は標準出力と `docs/process/check_report.md` へ出力します。
 
 ```bash
-# 基本実行（既定 --decision1 off、プロファイル: sw105 / swp6 / sw205 / general）
-python tools/dada_verify.py --phase 1 --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --decision1 off
+# 基本実行（既定 --decision1 auto、プロファイル: sw105 / swp6 / sw205 / general）
+python tools/dada_verify.py --phase 1 --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --decision1 auto
 
-# 2周目レビュー等：キャッシュ再利用・1行要約
-python tools/dada_verify.py --phase 2 --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md --profile swp6 --reuse-cache --summary
+# 2周目レビュー等：キャッシュ再利用・1行要約・明示的にAPIを使わない場合
+python tools/dada_verify.py --phase 2 --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md --profile swp6 --reuse-cache --summary --decision1 off
 
 # マイナ改訂時：変更IDの指摘を先頭へ優先表示
-python tools/dada_verify.py --phase 1 --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --changed-ids REQ-002 --focus-changed --decision1 off
+python tools/dada_verify.py --phase 1 --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --changed-ids REQ-002 --focus-changed --decision1 auto
 ```
 
 ---
@@ -132,12 +132,12 @@ python tools/dada_benchmark.py --compare-logs docs/process/sample_v70_metrics.js
 
 ## asdoq_lint.py（ASDoQハイブリッド検査・`gemini-decision-1` 連携）
 
-ASDoQ 6大品質特性と拡張違反例辞書 86 件（`tools/asdoq_dictionary.json`）に基づき、形態素解析（`janome` 任意）・図表規則・構造クロスリファレンス抽出を行い、全文の 50% 以下の疑義スライスへ圧縮します。`--decision1 on`（`.env.local` 等に `GEMINI_API_KEY` 設定要）時は `gemini-decision-1` で誤検知を除去します（出力トークン 0）。
+ASDoQ 6大品質特性と拡張違反例辞書 86 件（`tools/asdoq_dictionary.json`）に基づき、形態素解析（`janome` 任意）・図表規則・構造クロスリファレンス抽出を行い、全文の 50% 以下の疑義スライスへ圧縮します。既定の `--decision1 auto`（`.env.local` 等に `GEMINI_API_KEY` 設定時）では `gemini-decision-1` で誤検知を自動除去します（出力トークン 0、未設定・課金切れ時はローカル判定へ自動切替、明示抑止は `--decision1 off`）。
 
 ```bash
 python tools/asdoq_lint.py --validate-dict
 python tools/asdoq_lint.py --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105
-python tools/asdoq_lint.py --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --decision1 on
+python tools/asdoq_lint.py --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --decision1 off
 ```
 
 ---

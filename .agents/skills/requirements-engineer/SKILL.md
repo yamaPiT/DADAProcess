@@ -33,8 +33,8 @@ description: DADAプロセスのPhase 1（要求定義）で使用するペル�
    ```
 
 4. **統合機械検証と局所推敲（上限2回）**:
-   - まず統合検証を実行する:
-     `python tools/dada_verify.py --phase 1 --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --decision1 off`
+   - まず統合検証を実行する（`--decision1` 既定は `auto`、外部通信抑止時は `--decision1 off` を指定）:
+     `python tools/dada_verify.py --phase 1 --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --decision1 auto`
    - **仕様変更・レビュー指摘修正・承認確定後の原則（snapshot 再取得）**: 指摘 0 件なら不要な全文リライト往復を省略する。**PO指示による仕様更新・レビュー指摘修正・承認確定後**は、`style_check.py snapshot` を必ず再実行して意味シグネチャを更新してから手順 5 へ進む。
    - **表現推敲時のみ既存スナップショットに対して `verify` を実行する**（指摘 1 件以上ならスナップショット保存後に検出箇所のみを局所修正し全文リライト禁止）。
      `python tools/style_check.py snapshot --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --summary`

@@ -22,14 +22,14 @@
 | [👋 はじめに](#はじめに) | 作るもの2種（プログラム／エージェント定義）と進め方2型（承認ゲート型／自律型） |
 | [⚡ 最短の始め方](#最短の始め方) | 3ステップで始める手順と、要求の壁打ちから始める指示文 |
 | [🚀 使い方（Step 1〜5）](#使い方) | リポジトリ準備、Git 版管理、Antigravity App での開き方、作業ブランチ、起動 |
-| [🔧 Antigravity Appの設定](#antigravityの設定) | Git（必須）、自動実行ポリシー、Python、Global Rules、`context7`、`gemini-decision-1` |
+| [🔧 Antigravity Appの設定](#antigravityの設定) | Git（必須）、自動実行ポリシー、Python、Global Rules、`context7`、`gemini-decision-1`（既定 `auto`） |
 | [🎯 4つの使い方](#4つの使い方何を作るか--どう進めるか) | 「何を作るか × どう進めるか」の4通りの選び方、自律ゲート、フロー図 |
 
 ### 【パート2：文書品質・効率・マイナ改訂・単体利用編】DADAの仕組みと単独スキル
 
 | 章 | 分かること |
 | :--- | :--- |
-| [📝 開発文書の品質と効率を高める7つの工夫](#開発文書の品質と効率を高める7つの工夫) | Office変換、会社標準カスタマイズ、AI-Slop除去、ASDoQ品質モデル、省トークン検証、`/swarm`、**v7.2.0 マイナ改訂最適化＋段落分割・パーサ精度強化** |
+| [📝 開発文書の品質と効率を高める7つの工夫](#開発文書の品質と効率を高める7つの工夫) | Office変換、会社標準カスタマイズ、AI-Slop除去、ASDoQ品質モデル、3層ハイブリッド検証、`/swarm`、**v7.2.1 `--decision1 auto` 既定化・Worktree活用・形態素解析解説強化** |
 | [📄 文書品質・Officeスキルを単独で使う方法（＋4つのスキルセットの切り出し）](#office文書や日本語推敲スキルだけを使う方法と3つのスキルセット) | 開発工程を回さずに「Office編集」「日本語推敲」「ASDoQレビュー」だけを使う方法と切り出しコマンド |
 
 ### 【パート3：仕組み・応用・他ツール移植編】構造理解と他環境対応
@@ -51,7 +51,7 @@
 
 - **作れるもの（2種類）**: 「従来型プログラム（Python / TS / C 等）」と「エージェント定義（スキル・ルール・支援ツール）」
 - **進め方（2種類）**: 区切りごとに人が文書を承認する **承認ゲート型（既定）** と、AI が自己校正＋機械検証を通しながらプログラムの完成（テスト完了）まで完走する **自律型**
-- **改訂に強く読みやすい開発文書（v7.2.0）**: 要求追加時は変更規模を4分岐で自動判定し凍結範囲を機械保護するとともに、長大段落の自動分割・サブ箇条書き展開と検証ノイズ削減を標準組み込みしています。
+- **改訂に強く読みやすい開発文書（v7.2.0 / v7.2.1）**: 要求追加時は変更規模を4分岐で自動判定し凍結範囲を機械保護するとともに、長大段落の自動分割・サブ箇条書き展開と、`--decision1 auto` 既定自動有効化（未設定・課金切れ時はローカルへ自動切替）および Worktree 運用案内を組み込んでいます。
 - **文書品質と単体再利用**: ASDoQ文書品質モデルと、AI特有の文体を人間にとって読みやすく整える `JP-Humanizer` を組み込みました。文書スキル群だけを切り出して単独利用もできます（MIT License 公開）。
 
 > [!NOTE]
@@ -135,11 +135,30 @@
 3. 開発開始前に **[🔧 Antigravity Appの設定](#antigravityの設定)**（特に **Git** と、自律型なら **自動実行ポリシー**）を確認します。
 
 <a id="作業ブランチ"></a>
-### Step 4: 開発の前に作業ブランチを切る
+### Step 4: 開発の前に作業ブランチを切る（Antigravity の「Work in a New Worktree」も利用可能）
 
 **開発を始める前に必ず作業ブランチを切り、完成・確認後にマージする運用を徹底してください。** 失敗してもブランチ作成前またはマージ前の版へ安全に戻せます。
 
-Git コマンドを打たず、Antigravity App のチャットへ日本語で頼めます。
+#### 方法A：Antigravity App のチャット上部プルダウン「Work in a New Worktree」を使う（最も手軽・推奨）
+**結論：チャット上部のブランチ選択プルダウンから「Work in a New Worktree」を選んで会話を始める操作は、Git で新しい作業ブランチを切って切り替える操作と「等価」です。**
+
+- **なぜ作業ブランチ作成と等価なのか（仕組み）**: 「Work in a New Worktree」を選ぶと、Antigravity が Git の `worktree` 機能で**新しい作業ブランチを自動作成**します。同時に、元のフォルダ（`main` 側）とは**分離された専用の作業フォルダ（Worktree）**をその会話へ割り当てます。つまり、手作業でブランチを切って切り替えるのと同じ安全性を、プルダウン選択だけで得られます。
+- **何が嬉しいのか**:
+  1. `main` ブランチを一切汚さずに新しいブランチ上で設計・実装・テストを進められます。
+  2. 別チャットや既存の作業ディレクトリとファイルが衝突しないため、並行作業や試行錯誤が安全です。
+  3. 開発完了後は通常のブランチと同様に `main` へマージでき、失敗した場合は Worktree ごと破棄するだけで綺麗に元へ戻せます。
+- **具体的な進め方**:
+  1. **開発前**: チャット上部のブランチ選択プルダウンから **「Work in a New Worktree」** を選び、その状態で開発を依頼します。
+  2. **成功後**: 動作確認と Phase 5 の人間評価が終わったら、チャットで「この Worktree の作業ブランチを `main`（元のブランチ）へマージしてください」と頼みます（または Git/IDE 上でマージします）。
+  3. **失敗・やり直し時**: チャットで「この開発は破棄して、元のブランチの状態に戻してください」と頼めば、元の `main` に影響を残さず破棄できます。
+
+> [!WARNING]
+> **Worktree 利用時の `.env.local` に関する注意**: `.env.local`（`GEMINI_API_KEY` を記載するファイル）は `.gitignore` で Git 管理対象外となっているため、新しい Worktree を作成した直後のフォルダには **`.env.local` が存在しません**（複製されない仕様です）。Worktree でも `gemini-decision-1` を自動利用したい場合は、次のいずれかを行ってください。
+> 1. **おすすめ**: OS の環境変数として `GEMINI_API_KEY` を設定しておく（どの Worktree・どのブランチから起動してもそのまま自動認識されます）。
+> 2. **個別設定**: 新しく作られた Worktree フォルダ直下へ `.env.local` を手動でコピーする。
+
+#### 方法B：既存のワークスペース上でチャット指示によりブランチを切る
+「Work in a New Worktree」を使わず通常のワークスペースを開いている場合でも、Git コマンドを手打ちせず Antigravity App のチャットへ日本語で頼めます。
 
 - **開発前**: `Git が未初期化なら初期化し、今回の開発用の作業ブランチを切って切り替えてください。`
 - **成功後**: `作業ブランチの変更を確認し、問題なければ元のブランチにマージしてください。`
@@ -180,10 +199,10 @@ Git・Global Rules・`context7`・Python は一度設定すれば他プロジェ
 | :--- | :---: | :--- |
 | [1. Git](#gitをantigravityから使えるようにする) | **必須** | 作業ブランチの作成・切り替え・マージに必須 |
 | [2. 自動実行ポリシー](#自動実行ポリシー) | **自律型で必須**<br>（承認ゲート型は既定で可） | 自律型で毎回出る実行確認ダイアログを解除する |
-| [3. Python 3.8以降と拡張パッケージ](#python-38以降と拡張パッケージの設定推奨) | **（推奨）** | 統合機械検証（`dada_verify.py`）・改訂計測・回帰検査・日本語形態素解析（`janome`）・Office変換を有効化 |
+| [3. Python 3.8以降と拡張パッケージ](#python-38以降と拡張パッケージの設定推奨) | **（推奨）** | 統合機械検証（`dada_verify.py`）・改訂計測・回帰検査・日本語形態素解析による複合名詞抽出（`janome`）・Office変換を有効化 |
 | [4. Global Rules（基本法）](#global-rules基本法の設定とカスタマイズ) | **（推奨）** | ユーザーと AI の呼称・日本語原則・安全基準を共通化 |
 | [5. `context7` (MCP)](#context7-mcpサーバー-の設定について) | **（推奨）** | 最新の外部ライブラリ公式仕様を設計・実装で参照 |
-| [6. Gemini Decisions API キー](#gemini-decisions-apigemini-decision-1のapiキー設定推奨) | **（推奨・未設定でも動作）** | `gemini-decision-1`（出力トークン 0）でレビュー時の誤検知ノイズを除去 |
+| [6. Gemini Decisions API キー](#gemini-decisions-apigemini-decision-1のapiキー設定推奨) | **（推奨・未設定でも動作）** | 既定 `--decision1 auto`。APIキー設定時は `gemini-decision-1`（出力トークン 0）を自動利用し、未設定・課金切れ時はローカル完結へ自動切替 |
 
 > **💻 初学者向け：コマンドの実行方法**
 > README 内の黒い枠（右上に `bash` と表示）に書かれたコマンドは、次のいずれかへコピー＆ペーストして `Enter` キーで実行します（`#` で始まる行は説明文のため実行されません）。
@@ -229,7 +248,7 @@ Antigravity App では、**チャット欄の右下** にあるメニューか�
    ```bash
    python --version
    ```
-2. **（推奨）日本語形態素解析 `janome`**: `asdoq_lint.py` の品詞・助詞検査の精度が上がります（未導入時は標準ライブラリへ自動フォールバック）。
+2. **（推奨）日本語形態素解析 `janome`**: `asdoq_lint.py` における日本語の**複合名詞・専門用語の抽出精度**が上がります（未導入時は標準ライブラリの文字種正規表現ベース抽出へ自動フォールバックします）。
    ```bash
    pip install janome
    ```
@@ -291,25 +310,36 @@ description: すべての会話セッションにおいて、[あなたの名前
 ```
 
 <a id="gemini-decisions-apigemini-decision-1のapiキー設定推奨"></a>
-### 6. 🔑 Gemini Decisions API（`gemini-decision-1`）の API キー設定（設定推奨／既定は未設定 OFF・OFF でも動作）
+### 6. 🔑 Gemini Decisions API（`gemini-decision-1`）の API キー設定（推奨／既定 `auto`・未設定でも動作）
 
-文書レビュー（`asdoq-reviewer` / `tools/asdoq_lint.py`）は、既定では **`--decision1 off`（外部通信なし・完全無料・ローカル完結）** で動作します。`--decision1 on` を明示指定したときだけ Google の **`gemini-decision-1`**（`Gemini Decisions API`）を呼び出します。
+**結論：`gemini-decision-1` を利用することで、文書レビューの性能（精度）と省トークン効率の両方が明確に向上します。**
+具体的には、Layer 0 の決定論的チェックが拾った「違反らしき候補」の前後文脈を `gemini-decision-1` が読み取り、設計上妥当な記述や言い回しに過ぎない「誤検知（ノイズ）」を事前に高精度で除外します。その結果、メイン LLM に無駄な誤検知を読み込ませずに済み、**レビューの的中率向上**と**メイン LLM の消費トークン削減**を同時に達成できます。
 
-| 比較観点 | `--decision1 off`（既定・ローカル完結） | `--decision1 on`（`gemini-decision-1` 連携） |
-| :--- | :--- | :--- |
-| **誤検知の事前除去** | 文字面・品詞パターンで選別するため文脈依存の誤検知も候補に残る | 前後文脈を読み、確率スコア（`0.00`〜`1.00`）で誤検知ノイズを自動除外 |
-| **メイン LLM トークン** | Layer 0 圧縮で 50% 以下へ削減 | 誤検知除去の合算で、全読込比 **最大約 50%〜70% 削減**（期待値） |
-| **費用と速度** | 完全無料・外部通信なし（1秒未満） | **出力トークン課金 `$0`**（Free Tier: 200 RPM / 日1万回。Paid Tier: 入力 `$0.10 / 1M`・学習利用なし） |
+この性能向上を標準で受けられるよう、v7.2.1 からは **`--decision1 auto` が既定（デフォルト）** になりました。
+
+- **`GEMINI_API_KEY` が設定されている場合**: 自動的に `gemini-decision-1`（`Gemini Decisions API`）を使用して高精度フィルタリングを行います。
+- **`GEMINI_API_KEY` が未設定の場合**: 外部通信を行わず、ローカルルール選別モード（完全無料）でそのまま動作します。
+- **課金切れ・利用上限・通信エラーが起きた場合**: 途中で作業を止めず、自動的にローカルルール選別モード（不使用モード）へフォールバックして最後までレビューを完了します（ログや検証レポートに切替理由が記録されます）。
+- **外部通信を明示的に禁止したい場合**: `--decision1 off` を指定すると、API キーの有無にかかわらず外部通信を行わずに動作します。
+
+| 比較観点 | `--decision1 off`（ローカル完結モード） | `--decision1 auto`（**v7.2.1 既定**／APIキー有なら自動有効） | `--decision1 on`（明示有効・キー必須） |
+| :--- | :--- | :--- | :--- |
+| **レビュー性能への影響** | 文字列・パターン中心で選別するため、文脈上問題ない記述も「誤検知候補」として残りやすい | 前後文脈を読み、確率スコア（`0.00`〜`1.00`）で誤検知ノイズを高精度に除外するため、**真の指摘に集中できレビュー精度が向上** | `auto` と同じく文脈判定で誤検知を除外（キー未設定時は終了コード `2` で停止） |
+| **メイン LLM トークン** | Layer 0 圧縮で 50% 以下へ削減 | 誤検知ノイズ除去との合算で、全読込比 **最大約 50%〜70% 削減**（期待値） | `auto` と同等 |
+| **動作条件とフォールバック** | 常にローカル完結・外部通信なし（1秒未満・完全無料） | `GEMINI_API_KEY` 設定時のみ外部連携。未設定・**課金切れ**・レート制限・通信失敗時は即座にローカルモードへ自動切替 | `GEMINI_API_KEY` 必須（未設定時は終了コード `2` で停止。キー設定済み時の課金切れ・失敗時はローカルへ自動切替） |
+| **費用** | 完全無料 | **出力トークン課金 `$0`**（Free Tier: 200 RPM / 日1万回。Paid Tier: 入力 `$0.10 / 1M`・学習利用なし） | `auto` と同等 |
 
 - **公式ドキュメント**: [Gemini Decision 1 モデル仕様](https://aistudio.google.com/docs/models/gemini-decision-1) / [Gemini Decisions API ガイド](https://aistudio.google.com/docs/decisions-api) / [料金](https://aistudio.google.com/docs/pricing#gemini-decision) / [レート制限](https://aistudio.google.com/docs/rate-limits#gemini-decision) / [公式ブログ](https://blog.google/innovation-and-ai/technology/developers-tools/gemini-decisions-api/) / [llms.txt](https://aistudio.google.com/llms.txt) / [llms-full.txt](https://aistudio.google.com/llms-full.txt)
 
-#### `.env.local` 設定手順
+#### API キーの設定手順（`.env.local` または OS 環境変数）
 1. [Google AI Studio の APIキー管理画面](https://aistudio.google.com/api-keys) でキーを発行します。
-2. プロジェクト直下に `.env.local`（ひな形: [`.env.example`](.env.example)、Git 除外済み）を UTF-8 で作成し、1行記述します。
-   ```env
-   GEMINI_API_KEY="ここに取得したAPIキーを貼り付け"
-   ```
-3. チャットで「`--decision1 on` で進めて」と指示するか、CLI で `--decision1 on` を付けて実行します。
+2. 次のいずれかへ設定します（Worktree をよく使う場合は **OS 環境変数がおすすめ**です）。
+   - **方法1（Worktree でもそのまま効く・推奨）**: OS の環境変数 `GEMINI_API_KEY` にキーを登録します（例：Windows の環境変数設定、または PowerShell で `$env:GEMINI_API_KEY="取得したAPIキー"`）。
+   - **方法2（プロジェクト単位）**: プロジェクト直下に `.env.local`（ひな形: [`.env.example`](.env.example)、Git 除外済み）を UTF-8 で作成し、1行記述します（新しい Git worktree には引き継がれないため、必要時はコピーしてください）。
+     ```env
+     GEMINI_API_KEY="ここに取得したAPIキーを貼り付け"
+     ```
+3. これで追加設定なし（既定 `--decision1 auto`）で自動的に `gemini-decision-1` が使われます。外部通信を行わずオフラインで試したいときだけ、チャットで「`--decision1 off` で進めて」と指示するか、CLI で `--decision1 off` を指定してください。
 
 ---
 
@@ -588,7 +618,7 @@ DADA では、AI が Phase 1〜4 を進める **内側の開発** と、Phase 5 
 | **④** | **ASDoQ 6大品質特性の三層ロード＋反証駆動レビュー・図表規則** | [`.agents/skills/asdoq-reviewer/`](.agents/skills/asdoq-reviewer/SKILL.md) ＋ [`docs/guidelines/`](docs/guidelines/asdoq_checklist.md) |
 | **⑤** | **3層ハイブリッド検証（統合CLI＋形態素解析＋`gemini-decision-1`）** | [`tools/dada_verify.py`](tools/dada_verify.py) ＋ [`tools/asdoq_lint.py`](tools/asdoq_lint.py) ＋ [`tools/dada_check.py`](tools/dada_check.py) ＋ [`tools/dada_benchmark.py`](tools/dada_benchmark.py) |
 | **⑥** | **ポータブルコア層と Antigravity 最適化アダプター層の分離** | [`docs/guidelines/antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md) |
-| **⑦** | **v7.2.0 マイナ改訂最適化・計測基盤・段落分割/検証精度強化** | [`docs/guidelines/revision_guide.md`](docs/guidelines/revision_guide.md) ＋ [`tools/dada_metrics.py`](tools/dada_metrics.py) ＋ [`tools/dada_impact.py`](tools/dada_impact.py) ＋ [`tools/dada_regression.py`](tools/dada_regression.py) |
+| **⑦** | **v7.2.0 / v7.2.1 マイナ改訂最適化・計測基盤・段落分割・`auto` 既定化** | [`docs/guidelines/revision_guide.md`](docs/guidelines/revision_guide.md) ＋ [`tools/dada_metrics.py`](tools/dada_metrics.py) ＋ [`tools/dada_impact.py`](tools/dada_impact.py) ＋ [`tools/dada_regression.py`](tools/dada_regression.py) |
 
 ### 工夫①：デフォルトは Markdown（`.md`）、指示で Office 文書・PDF へ変換
 
@@ -608,27 +638,30 @@ DADA では、AI が Phase 1〜4 を進める **内側の開発** と、Phase 5 
 
 システム開発文書品質研究会（ASDoQ）の **6大品質特性（`C1`〜`C6`）** を用い、執筆時は [`asdoq_writing_rules.md`](docs/guidelines/asdoq_writing_rules.md)（1段落1トピック・3〜4文/目安200字空行分割・サブ箇条書き展開・助詞保持）、通常レビュー時は軽量 [`asdoq_checklist.md`](docs/guidelines/asdoq_checklist.md)＋重点 2〜4 特性、厳密校正指示時のみフル版 [`asdoq_model_markdown.md`](docs/guidelines/asdoq_model_markdown.md) を読み込みます。`asdoq_lint.py` は頻出偽陽性5パターン（`①現在地` 等・下一段動詞・熟語接尾「時」・かぎ括弧引用・表セル境界 `|`）を抑止し、Mermaid 図は **10 ノード以下（超過時は `[接続N]` 分割）**、**図は直下・表は直上キャプション** で統一しています。
 
-### 工夫⑤：3層ハイブリッド検証による省トークン化（工夫④と連動）
+### 工夫⑤：3層ハイブリッド検証による高精度化・省トークン化（工夫④と連動）
 
-レビュー開始時に必ず決定論的ツール（`dada_verify.py` / `asdoq_lint.py`）が動き、問題候補を絞り込んでからメイン LLM へ渡します。
+レビュー開始時に必ず決定論的プログラム（`dada_verify.py` / `asdoq_lint.py` / `dada_check.py`）が前処理を行い、「本当に怪しい箇所だけ」を3段階で段階的に絞り込んでからメイン LLM へ渡します。
 
-```mermaid
-%%{init: {"flowchart": {"htmlLabels": false, "wrappingWidth": 999}}}%%
-flowchart TD
-    Doc["対象文書 (.md)"] --> L0["Layer 0: 決定論的プログラム解析\n(dada_verify.py / asdoq_lint.py / dada_check.py)\n辞書86件・形態素解析・図表・ID・構造抽出【LLMトークン 0】"]
-    L0 -->|"50%以下の『疑義スライス』\n＋構造クロスリファレンス表"| L1{"Layer 1: 誤検知フィルタリング\n【出力トークン 0】\n・--decision1 on: gemini-decision-1\n・既定 off: ローカルルール選別"}
-    L1 -->|"高確率の違反候補のみ"| L2["Layer 2: AI専門レビュアー (C1〜C6)\n重点2〜4特性のみ選択ロード\n【最小トークンで反証駆動レビュー】"]
-```
-図1：ASDoQ 3層ハイブリッドレビュー（工夫④＋工夫⑤の一体動作）による省トークン・高精度化の仕組み
+1. **Layer 0：決定論的プログラム解析 ＋ 形態素解析による「疑義スライス」抽出【LLMトークン 0】**
+   - まず Python スクリプトが、辞書86件による曖昧語・主語欠落検出、ID照合・図表チェックに加え、**`janome`（日本語形態素解析）を用いた複合名詞・専門用語の抽出**を実行します（`janome` 未導入時は文字種正規表現による抽出へ自動フォールバック）。
+   - この処理により「明らかな正常箇所」を除外し、文書全体の **50%以下の「疑義スライス（前後文脈つき抜粋）」と構造クロスリファレンス表** だけを切り出します。
+2. **Layer 1：`gemini-decision-1`（既定 `--decision1 auto`）による文脈ベースの誤検知除去【出力トークン `$0`】**
+   - Layer 0 が抽出した疑義スライスを、既定（`--decision1 auto`）で Google の `gemini-decision-1` へバッチ送信し、前後文脈から「ルールに引っかかっただけの妥当な表現（誤検知ノイズ）」を確率判定でふるい落とします。
+   - `GEMINI_API_KEY` が未設定の場合や、課金切れ・レート制限・通信障害が起きた場合は、自動的にローカルルール選別へ切り替わります（外部通信なしを強制したい場合は `--decision1 off` を指定します）。
+3. **Layer 2：メイン LLM 専門レビュアー（C1〜C6）による反証駆動レビュー【最小トークン】**
+   - Layer 1 を通過した「真の違反候補」と、文書種別ごとの重点 2〜4 特性だけを読み込んでレビューするため、**メイン LLM の思考負担と消費トークンを大幅に抑えつつ高い指摘精度を実現**します。
 
-- Layer 0 の SHA-256 キャッシュ（`--reuse-cache`）で未変更文書の再走査を省き、レビュー2周目は差分のみ再検証・ファイル保存＋要約報告（二重出力禁止）を徹底します。
-- `--decision1 on` の詳細（Google [Gemini Decision 1](https://aistudio.google.com/docs/models/gemini-decision-1) / [Decisions API](https://aistudio.google.com/docs/decisions-api)・費用・`.env.local` 設定）は [パート1 6節](#gemini-decisions-apigemini-decision-1のapiキー設定推奨) を参照してください。
+#### なぜ前段で形態素解析（`janome`）を動かすのか？
+いきなり LLM や `gemini-decision-1` に文書全文を投げてしまうと、専門用語や固有名詞の言い回し・表記ゆれを文脈ごとに一から判定しなければならず、入力トークンとノイズが膨らみます。そこで先に Layer 0 で形態素解析を実行して**「意味の単位となる複合名詞や技術用語（例：表記が揺れている名詞句）」を機械的に切り出しておく**ことで、問題候補の抽出精度を高めると同時に、後段の `gemini-decision-1` やメイン LLM が判断すべき情報量を極小化しています。
+
+- Layer 0 の SHA-256 キャッシュ（`--reuse-cache`）により未変更文書の再走査を省略でき、レビュー2周目は差分のみを再検証してファイル保存＋要約報告（二重出力禁止）を徹底します。
+- 性能比較や `.env.local`／OS 環境変数の設定、自動フォールバック仕様の詳細は [パート1 6節](#gemini-decisions-apigemini-decision-1のapiキー設定推奨) を参照してください。
 
 ### 工夫⑥：ポータブルコア層と Antigravity アダプター層の分離
 
 `.agents/skills/` はツール非依存に保ち、Antigravity 固有の並列化や `/swarm` 方針は [`docs/guidelines/antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md) に分離しています。通常は単一セッションまたは `invoke_subagent` で省クォータ動作し、ユーザーが明示的に `/swarm` を指示したときのみ全6特性並列監査や複数 `UNIT` 並列実装を起動します。
 
-### 工夫⑦：マイナ改訂コスト最適化・計測基盤・段落分割と検証精度強化（v7.2.0）
+### 工夫⑦：マイナ改訂コスト最適化・計測基盤・段落分割と検証精度強化（v7.2.0 / v7.2.1）
 
 初版完成後に人が実動作を確認して行う変更の多くは、既存資産を再利用できる **マイナ改訂** です。v7.1.0 の改訂計測・多層デグレード防止を基盤に、**v7.2.0** では段落分割（1段落1トピック・3〜4文目安・サブ箇条書き展開）、パーサ堅牢化（サブ箇条書き結合・表内 `\|` 対応）、偽陽性削減、Phase 3 環境事前棚卸しおよび `context-reset` フェーズ限定検証を追加しました。
 
@@ -650,6 +683,9 @@ flowchart TD
    - **構造パーサ不具合の解消**: `dada_check.py` / `agent_def_check.py` の `FIELD_RE` サブ箇条書き結合（太字・非太字双方）、表セル内エスケープ縦棒・インライン縦棒保護、およびエージェント定義版 `SW205` 見出し整合（`## 5. 機能ユニット詳細（ACI仕様）` / `（REQ ↔ UNIT）`）を修正しました。
    - **検証ノイズ削減と `snapshot` / `verify` 明確化**: `asdoq_lint.py` 頻出偽陽性5パターン（`RULE-809` / `609` / `504` / `506` / `206`）の抑止および助詞保持ガイド追加に加え、仕様変更後の `snapshot` 再取得と純粋推敲時 `verify` 運用を明文化しました。
    - **実戦ワークフロー強化**: Phase 3 前の実行環境ライブラリ事前棚卸し必須化、`context-reset` の `--phase <N>` 指定と未着手フェーズ `NOTE` 判定、および `SWP6` 4.3節↔`SW205` 8.2節の模擬ファイルパス同期表を標準化しました。
+6. **v7.2.1 運用性向上（`--decision1 auto` 既定化・README 明確化・Worktree 案内）**:
+   - `asdoq_lint.py` / `dada_verify.py` の `--decision1` 既定を `auto` へ変更し、`GEMINI_API_KEY` 設定時は `gemini-decision-1` で誤検知を自動除外、未設定・課金切れ（HTTP `402`/`403`/クオータ系 `400`）・リトライ上限時は自動でローカル判定へ切り替えるようにしました（`.agents/AGENTS.md` および各スキルも同期）。
+   - `README.md` に `gemini-decision-1` による性能向上結論・形態素解析 3 層処理の文章説明・Antigravity App「Work in a New Worktree」によるブランチ等価運用と `.env.local` 注意点を明記しました。
 
 ---
 
@@ -684,7 +720,7 @@ DADAプロセスの開発工程は使わず、JP-Humanizer スキル単体で作
 DADAプロセスの開発工程は使わず、asdoq-reviewer スキル単体で作業してください。
 「[対象.md]」を ASDoQ の品質基準と tools/asdoq_lint.py でレビューし、❌ Before / ✅ After 付きで改善案を出してから意味を変えずに修正してください。
 ```
-- CLI 単体実行: `python tools/asdoq_lint.py --input spec_draft.md --profile general`（`gemini-decision-1` 有効化時は末尾へ `--decision1 on`、詳細設定は [パート1 6節](#gemini-decisions-apigemini-decision-1のapiキー設定推奨)／カスタム辞書設定は [工夫②(3)](#開発文書の品質と効率を高める7つの工夫) を参照）。
+- CLI 単体実行: `python tools/asdoq_lint.py --input spec_draft.md --profile general`（既定で `--decision1 auto` が有効です。外部通信なしを指定する場合は末尾へ `--decision1 off`、詳細設定は [パート1 6節](#gemini-decisions-apigemini-decision-1のapiキー設定推奨)／カスタム辞書設定は [工夫②(3)](#開発文書の品質と効率を高める7つの工夫) を参照）。
 
 ### 📦 別リポジトリへの切り出しコマンド
 ```bash
@@ -743,7 +779,7 @@ AI と長い対話を続けると、コンテキストの制約で過去の決�
 
 | パス | 役割 | 主な中身・役割 |
 | :--- | :--- | :--- |
-| [`.agents/AGENTS.md`](.agents/AGENTS.md) | **ワークスペース憲法** | 常時読込ルール（実測 `11,127 bytes` <= `12,288B`）。4原則・不変条件・Phase 0 判定・停止条件・オンデマンド参照表 |
+| [`.agents/AGENTS.md`](.agents/AGENTS.md) | **ワークスペース憲法** | 常時読込ルール（実測 `11,257 bytes` <= `12,288B`）。4原則・不変条件・Phase 0 判定・停止条件・オンデマンド参照表 |
 | [`.agents/skills/`](.agents/skills/) | **Agent Skills** | オーケストレーター、各工程作成・レビュー役、基盤スキル一式（下表） |
 | [`docs/guidelines/`](docs/guidelines/README.md) | **作業ガイドライン** | 標準目次、ASDoQ 基準、コーディング規約、`revision_guide.md`、エージェント定義原則、`antigravity_adapter.md` |
 | [`docs/templates/`](docs/templates/README.md) | **ひな形一式** | `IEEE29148_2018_SRS.md`、[`agent/`](docs/templates/agent/README.md)、[`office/`](docs/templates/office/README.md) |
@@ -751,7 +787,7 @@ AI と長い対話を続けると、コンテキストの制約で過去の決�
 | [`docs/process/`](docs/process/README.md) | **状態・計測・評価記録** | `last_phase_summary.md`、`impl_progress.md`、検証レポート、`phase_metrics.jsonl`、`revision_benchmark_report.md`、`eval_report.md`、[`phase5_evaluation_guide.md`](docs/process/phase5_evaluation_guide.md) |
 | [`docs/artifacts/`](docs/artifacts/) | **開発成果物・帳票** | `SW105` / `SWP6` / `SW205` / `REV101_*` / `BUG101` |
 | [`tools/`](tools/README.md) | **決定論的ツール群** | `dada_verify.py`、`dada_metrics.py`、`dada_impact.py`、`dada_regression.py`、`dada_benchmark.py`、`dada_check.py`、`agent_def_check.py`、`asdoq_lint.py`、`style_check.py`、`office_io.py`、`export_skillset.py` |
-| [`tests/`](tests/) | **公式自動テスト** | `tools/` 配下の全モジュールを検証する 52 件の自動回帰テスト（`unittest`） |
+| [`tests/`](tests/) | **公式自動テスト** | `tools/` 配下の全モジュールを検証する 60 件の自動回帰テスト（`unittest`） |
 | [`scratch/`](scratch/README.md) | **テンプレート保守用** | 本テンプレート自身のリンク・アンカー検査やメンテ用スクリプト（開発案件では不使用） |
 | [`.env.example`](.env.example) | **環境変数ひな形** | `.env.local` コピー元（`.gitignore` により機密は保護） |
 
@@ -778,9 +814,9 @@ AI と長い対話を続けると、コンテキストの制約で過去の決�
 | `asdoq-reviewer/` / `JP-Humanizer/` / `office-document/` | ASDoQ 反証駆動レビュー・意味保持日本語推敲・Office/PDF 入出力（単体利用可） |
 | `context-reset/` / `dada-check/` / `unit-test-generator/` / `document-writer/` / `context7-mcp/` | コンテキスト洗浄・機械検証委譲・単体テスト生成・文書書き出し・外部仕様参照 |
 
-### トークン最適化と安定動作の設計原則（v7.0 → v7.2.0）
+### トークン最適化と安定動作の設計原則（v7.0 → v7.2.1）
 
-- **憲法圧縮＋オンデマンド分離**: `.agents/AGENTS.md` を 12,288B 以下（実測 `11,127 bytes`）に保ち、詳細手順（`agent_def_phase_addon.md`・`revision_guide.md`）は必要時のみ読み込みます。
+- **憲法圧縮＋オンデマンド分離**: `.agents/AGENTS.md` を 12,288B 以下（実測 `11,257 bytes`）に保ち、詳細手順（`agent_def_phase_addon.md`・`revision_guide.md`）は必要時のみ読み込みます。
 - **統合検証とキャッシュ・差分実行**: `dada_verify.py` が複数ツールを 1 プロセスで実行し、`--reuse-cache` と `--changed-ids --focus-changed` で無駄な再走査と読込バイト数を抑えます。
 - **モデル性能に依存しない構造**: ID 照合・曖昧語走査・意味保持検査をスクリプトへ外出しし、スケルトン記入・`❌`/`✅` 例示・ループ上限（自己校正 2 周・同テスト失敗 5 回で停止）で低コストモデルでも品質の下限を保証します。
 - **不変条件と手順の分離**: 原則・ゲート・ID 体系・機械検証（不変条件）は常に絶対とし、作業ステップ（手順）は性能の高いモデルや `Autonomous` 指示時に統合・最適化できる構造です。
@@ -843,7 +879,7 @@ AI と長い対話を続けると、コンテキストの制約で過去の決�
 <a id="antigravity-app-の各種設定を他のツールで行う方法"></a>
 ### 🔧 Antigravity App の各種設定（1〜6）を他ツールで行う方法
 
-- **1. Git・3. Python・6. Gemini API キー（`.env.local`）**: OS 共通・Python スクリプト直接参照のため **どのツールでもそのまま共通利用** できます。
+- **1. Git・3. Python・6. Gemini API キー（OS 環境変数 / `.env.local`）**: OS 共通・Python スクリプト直接参照のため **どのツールでもそのまま共通利用** できます（Worktree を利用する場合は OS 環境変数 `GEMINI_API_KEY` の設定、または Worktree 直下への `.env.local` 配置を行ってください）。
 - **2. 自律型時の確認ダイアログ解除（作業ブランチ作成後に設定）**:
   - **Codex**: `--full-auto` または `~/.codex/config.toml` に `approval_policy = "never"`
   - **Claude Code**: `Shift` + `Tab`（Auto-Accept）または `.claude/settings.local.json` の `permissions.allow`（例: `"Bash(python tools/*)"`, `"Bash(python -m unittest *)"`, `"Bash(git *)"`）
@@ -890,7 +926,7 @@ DADAプロセス（ワークスペースルール・スキル定義・改訂ガ�
 
 - **ASDoQ システム開発文書品質モデル（ASDoQドキュメントライセンス: ADL 1.1）**:
   - 対象: `docs/guidelines/asdoq_*.md`, `tools/asdoq_dictionary.json`, `.agents/skills/asdoq-reviewer/`
-  - 原著作物: 『システム開発文書品質モデル Ver. 2.0a』（© システム開発文書品質研究会（ASDoQ）） / [ADL 1.1](https://asdoq.jp/licence/ADL-1.1.pdf) / [著作物取扱規則](https://asdoq.jp/rule.html)。DADA 向けの抜粋・翻案・一部改訂による派生著作物です（v7.2.0 の段落分割・助詞保持ガイド、偽陽性5パターン抑止辞書および `asdoq_lint.py` 構造検査は一般表記原則等を参照した独自作成・拡張を含みます）。
+  - 原著作物: 『システム開発文書品質モデル Ver. 2.0a』（© システム開発文書品質研究会（ASDoQ）） / [ADL 1.1](https://asdoq.jp/licence/ADL-1.1.pdf) / [著作物取扱規則](https://asdoq.jp/rule.html)。DADA 向けの抜粋・翻案・一部改訂による派生著作物です（v7.2.0 の段落分割・助詞保持ガイド、偽陽性5パターン抑止辞書および `asdoq_lint.py` 構造検査、v7.2.1 の `--decision1 auto` 既定化・自動ローカルフォールバックは一般表記原則等を参照した独自作成・拡張を含みます）。
 - **日本語推敲スキル `JP-Humanizer`（原著作物『yomiyasu』・MIT License）**:
   - 対象: `.agents/skills/JP-Humanizer/`, `tools/style_check.py`（[原著作物](https://github.com/nanaism/yomiyasu) / [解説記事](https://zenn.dev/algoartis/articles/0b1c731881b25c) / `Copyright (c) 2026 Aiichiro Oga (nanaism)` / 全文: [`.agents/skills/JP-Humanizer/LICENSE.md`](.agents/skills/JP-Humanizer/LICENSE.md) / v7.2.0 で長大段落・詰め込み検出・表縦棒保護・`snapshot` 再取得案内を独自拡張）
 - **参考文献・参照規格**:
@@ -898,4 +934,6 @@ DADAプロセス（ワークスペースルール・スキル定義・改訂ガ�
   - 情報処理推進機構（IPA）『[ESPR Ver.2.0：組込みソフトウェア向け開発プロセスガイド](https://www.ipa.go.jp/archive/publish/secbooks20071119.html)』
   - Anthropic『[Building Effective Agents](https://www.anthropic.com/research/building-effective-agents)』（`docs/guidelines/agent_design_principles.md`）
   - IEEE Std 29148-2018（`docs/templates/IEEE29148_2018_SRS.md` は独自記述ひな形）
-- **同梱なしの外部パッケージ／API**: `tools/*.py`（`dada_metrics.py`, `dada_impact.py`, `dada_regression.py`, `dada_verify.py`, `dada_benchmark.py` 等）および `tests/*.py`（標準 `unittest`）は、v7.2.0 改訂でも新規の外部パッケージ同梱・外部通信を追加せず Python 3.8+ 標準ライブラリのみで基本動作します。任意導入する `janome` や Office ライブラリ、API（`gemini-decision-1`, `context7`）には各提供元の規約が適用されます。
+- **同梱なしの外部パッケージ／API**: `tools/*.py`（`dada_metrics.py`, `dada_impact.py`, `dada_regression.py`, `dada_verify.py`, `dada_benchmark.py` 等）および `tests/*.py`（標準 `unittest`）は、v7.2.1 改訂でも新規の外部パッケージ同梱を追加せず Python 3.8+ 標準ライブラリのみで基本動作します（既定 `--decision1 auto` は `GEMINI_API_KEY` 設定時のみ `gemini-decision-1` を呼び出し、未設定・課金切れ・失敗時は標準ライブラリ構成のローカルモードへ自動切替します）。任意導入する `janome` や Office ライブラリ、API（`gemini-decision-1`, `context7`）には各提供元の規約が適用されます。
+
+<!-- UNIT-006 / REQ-004, REQ-005 -->

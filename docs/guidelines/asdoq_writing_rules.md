@@ -63,7 +63,7 @@
 
 ## 執筆後のワンパス検証と局所推敲（機械的実行）
 初回執筆時から上記12箇条と `JP-Humanizer` 8観点で書き出し、次の検証を実行する。
-1. **統合機械検証**: `python tools/dada_verify.py --phase <1|2|3|4> --input <対象.mdパス> --profile <sw105|swp6|sw205|general> --decision1 off`
+1. **統合機械検証**: `python tools/dada_verify.py --phase <1|2|3|4> --input <対象.mdパス> --profile <sw105|swp6|sw205|general> --decision1 auto`（既定 `auto`、外部通信抑止時は `--decision1 off`）
    指摘 **0件** ならリライト往復を省略する。
 2. **指摘1件以上時の局所推敲（上限2回）**: `style_check.py snapshot` → 検出箇所のみを12箇条と `JP-Humanizer` 8観点で修正 → `style_check.py verify`。ID・数値・単位・見出し・否定極性が変化した場合は即復元し、2回超過時は原文の意味を優先保持して報告する。
 

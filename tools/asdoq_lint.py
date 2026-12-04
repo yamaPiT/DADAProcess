@@ -6,13 +6,13 @@
 作成日：2026-11-13
 プログラマ名：DADA Programmer Agent
 ファイルの概要：
-    ASDoQハイブリッド文書レビューエージェント（asdoq-reviewer）のプログラムレイヤー実装（v7.2.0対応）。
+    ASDoQハイブリッド文書レビューエージェント（asdoq-reviewer）のプログラムレイヤー実装（v7.2.1対応）。
     拡張違反例辞書・企業カスタム辞書のロード・検証・マージ（UNIT-001）、
     Layer 0 形態素解析・拡張違反例辞書照合（かぎ括弧会話マスク・長大段落/1行詰め込み検出含む）・構造クロスリファレンス表抽出、
-    Layer 1 Google gemini-decision-1 API 構造化判定・閾値フィルタリング・CLI制御、
+    Layer 1 Google gemini-decision-1 API（既定 auto モード・課金切れ自動フォールバック）構造化判定・閾値フィルタリング・CLI制御、
     および6大品質特性別専門レビュアー定義の構造検証関数（UNIT-004検証支援）を提供する。
 対応機能ID（トレーサビリティ）：
-    UNIT-001, UNIT-002, UNIT-003, UNIT-004 (REQ-001, REQ-002, REQ-003, REQ-004)
+    UNIT-001 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003, UNIT-004 (REQ-003, REQ-004)
 """
 
 from __future__ import annotations
@@ -42,6 +42,16 @@ DECISIONS_MODEL_ID = "gemini-decision-1"
 
 # 1リクエストあたりの最大質問数上限（Google Decisions API仕様上限 1,000問）
 MAX_QUESTIONS_PER_REQUEST = 1000
+
+# 課金切れ・クオータ超過・権限不可を表すHTTP 400エラー識別キーワード（UNIT-001 / REQ-002）
+NON_RETRYABLE_FALLBACK_KEYWORDS = (
+    "billing",
+    "quota",
+    "resource_exhausted",
+    "permission_denied",
+    "api_key_invalid",
+    "billing_not_enabled",
+)
 
 # 禁止された旧CLIオプション名（ASCIIコード結合で旧文字列リテラルを排除しつつ非推奨検出のみに使用）
 DEPRECATED_CLI_FLAG = "--" + chr(106) + chr(101) + chr(118)
@@ -1714,9 +1724,21 @@ class _TransientDecision1Error(Exception):
     """リトライ可能なHTTP 429/5xx・タイムアウト・不正JSONエラーを表す内部例外。"""
 
 
+class _NonRetryableFallbackDecision1Error(Exception):
+    """課金切れ・クオータ超過・権限不可など再試行不要な即時ローカルフォールバック例外（UNIT-001 / REQ-002）。"""
+
+
+def _redact_api_key_text(text: str, api_key: str = "") -> str:
+    """エラーメッセージ等からAPIキー生文字列およびAIzaパターンをマスクする（UNIT-001 / REQ-002）。"""
+    masked = text
+    if api_key:
+        masked = masked.replace(api_key, "***REDACTED***")
+    return re.sub(r"AIza[A-Za-z0-9_-]{10,}", "***REDACTED***", masked)
+
+
 class RestDecision1Client:
     """
-    urllib.request を用いた Google Gemini Decisions API (v1beta/decisions) クライアント（UNIT-003）。
+    urllib.request を用いた Google Gemini Decisions API (v1beta/decisions) クライアント（UNIT-001 / 旧UNIT-003）。
     google-genai SDK の有無に依存せず標準ライブラリのみで HTTP POST 通信を行う。
     """
 
@@ -1745,10 +1767,15 @@ class RestDecision1Client:
                 err_snippet = exc.read().decode("utf-8", errors="replace")[:300]
             except Exception:
                 pass
-            # APIキーに似たパターンが万一エラー文に含まれてもマスクする
-            err_snippet = re.sub(r"AIza[A-Za-z0-9_-]{10,}", "***REDACTED***", err_snippet)
+            # APIキー生文字列およびAIzaパターンを確実にマスクする
+            err_snippet = _redact_api_key_text(err_snippet, self._api_key)
             if exc.code == 429 or exc.code >= 500:
                 raise _TransientDecision1Error(f"HTTP {exc.code}: {err_snippet}") from exc
+            lowered = err_snippet.lower()
+            if exc.code in (402, 403) or (
+                exc.code == 400 and any(kw in lowered for kw in NON_RETRYABLE_FALLBACK_KEYWORDS)
+            ):
+                raise _NonRetryableFallbackDecision1Error(f"HTTP {exc.code}: {err_snippet}") from exc
             raise RuntimeError(f"Gemini Decisions API エラー (HTTP {exc.code}): {err_snippet}") from exc
         except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
             raise _TransientDecision1Error(f"通信エラー: {type(exc).__name__}") from exc
@@ -1864,38 +1891,98 @@ def _extract_score_risk(score_ans: Dict[str, Any]) -> Tuple[float, str]:
     return round(risk_val, 4), sev
 
 
+def _run_local_layer1_evaluation(
+    candidate_slices: List[Dict[str, Any]],
+    threshold: float,
+    mode_label: str = "off (local_rule_fallback)",
+) -> Dict[str, Any]:
+    """ローカルルールベース選別を実行し、Layer 1 結果辞書を返す（UNIT-001 / REQ-001, REQ-002）。"""
+    evaluated_off: List[Dict[str, Any]] = []
+    retained_off: List[Dict[str, Any]] = []
+    discarded_off: List[Dict[str, Any]] = []
+    _, key_index = _build_slice_questions(candidate_slices)
+
+    for entry in key_index:
+        sl = entry["slice"]
+        ans_map = _heuristic_local_decision(sl)
+        noul_val = float(ans_map[entry["q_noul"]].get("noul", 0.5))
+        choice_key = str(ans_map[entry["q_choice"]].get("choice", "other"))
+        asdoq_lbl = CHOICE_ASDOQ_LABEL_MAP.get(choice_key, "[ASDoQ:その他-要確認]")
+        risk_val, sev = _extract_score_risk(ans_map[entry["q_score"]])
+
+        status = "retained" if (noul_val >= threshold or risk_val >= threshold or sev in ("High", "Mid")) else "discarded"
+        enriched = dict(sl)
+        enriched.update({
+            "noul": noul_val,
+            "choice": choice_key,
+            "asdoq_label": asdoq_lbl,
+            "score": ans_map[entry["q_score"]].get("score", 0.0),
+            "score_risk": risk_val,
+            "severity_estimate": sev,
+            "max_probability": round(max(noul_val, risk_val), 4),
+            "status": status,
+        })
+        evaluated_off.append(enriched)
+        (retained_off if status == "retained" else discarded_off).append(enriched)
+
+    return {
+        "decision1_mode": mode_label,
+        "threshold": threshold,
+        "api_calls": 0,
+        "total_input_tokens": 0,
+        "total_output_tokens": 0,
+        "evaluated_slices": evaluated_off,
+        "retained_slices": retained_off,
+        "discarded_slices": discarded_off,
+        "retry_count": 0,
+    }
+
+
 def evaluate_layer1_decision1(
     candidate_slices: List[Dict[str, Any]],
-    decision1_mode: str = "off",
+    decision1_mode: str = "auto",
     threshold: float = 0.30,
     client: Optional[Any] = None,
     max_retries: int = 2,
     document_excerpt: str = "",
+    base_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """
     関数名：evaluate_layer1_decision1
     戻り値：Layer 1 gemini-decision-1 判定結果（decision1_mode, threshold, api_calls, total_output_tokens, evaluated_slices, retained_slices, discarded_slices, retry_count）
     引数：
         candidate_slices (List[Dict[str, Any]]) - Layer 0が抽出した疑義スライスリスト
-        decision1_mode (str) - 実行モード ('off' | 'on' | 'mock')、既定 'off'
+        decision1_mode (str) - 実行モード ('auto' | 'off' | 'on' | 'mock')、既定 'auto'
         threshold (float) - 見逃し防止優先の棄却閾値（既定 0.30、定義域 0.0〜1.0）
         client (Optional[Any]) - テスト注入用クライアント（任意）
-        max_retries (int) - 通信失敗時の最大リトライ回数（既定 2）
+        max_retries (int) - 一時通信失敗時の最大リトライ回数（既定 2）
         document_excerpt (str) - 文書全体抜粋（Decisions API の input に設定）
+        base_dir (Optional[Path]) - APIキー探索基準ディレクトリ（任意）
     関数の概要：
         疑義スライスに対して Google gemini-decision-1（v1beta/decisions）の noul / choice / score
-        バッチ判定（1,000問分割・0問スキップ・最大2回リトライ・ローカルフォールバック）または
-        オフラインルールベース判定を実行し、閾値以上のスライスを保持・昇格させる。
-    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-003)
+        バッチ判定（既定 auto 自動解決・1,000問分割・0問スキップ・課金切れ即時切替・最大2回リトライ・ローカルフォールバック）
+        またはオフラインルールベース判定を実行し、閾値以上のスライスを保持・昇格させる。
+    対応機能ID（トレーサビリティ）：UNIT-001 (REQ-001, REQ-002)
     """
-    if decision1_mode not in ("off", "on", "mock"):
+    if decision1_mode not in ("auto", "off", "on", "mock"):
         raise ValueError(f"不正な --decision1 モードです: {decision1_mode}")
     if threshold < 0.0 or threshold > 1.0:
         raise ValueError(f"--threshold は 0.0 から 1.0 の範囲で指定してください（指定値: {threshold}）。")
 
-    # 質問数0件時はAPI通信を行わずスキップする（REQ-003 / TC-011）
+    resolved_key: Optional[str] = None
+    if decision1_mode in ("auto", "on") and client is None:
+        resolved_key, _key_src = resolve_gemini_api_key(base_dir=base_dir)
+        if not resolved_key:
+            if decision1_mode == "auto":
+                return _run_local_layer1_evaluation(candidate_slices, threshold, "off (local_rule_fallback)")
+            raise RuntimeError(
+                "--decision1 on が指定されましたが、GEMINI_API_KEY（環境変数 / .env.local / .env）が設定されていません。"
+                "APIキーを設定するか、既定の --decision1 auto または --decision1 off を使用してください。"
+            )
+
+    # 質問数0件時はAPI通信を行わずスキップする（REQ-001 / REQ-003）
     if len(candidate_slices) == 0:
-        skipped_mode = "on_skipped (no_questions)" if decision1_mode in ("on", "mock") else "off (local_rule_fallback)"
+        skipped_mode = "on_skipped (no_questions)" if decision1_mode in ("auto", "on", "mock") else "off (local_rule_fallback)"
         return {
             "decision1_mode": skipped_mode,
             "threshold": threshold,
@@ -1908,61 +1995,20 @@ def evaluate_layer1_decision1(
             "retry_count": 0,
         }
 
-    # --decision1 off 時（既定）は外部通信を行わずローカルルールベース判定を返す
+    # --decision1 off 時は外部通信を行わずローカルルールベース判定を返す
     if decision1_mode == "off":
-        evaluated_off: List[Dict[str, Any]] = []
-        retained_off: List[Dict[str, Any]] = []
-        discarded_off: List[Dict[str, Any]] = []
-        _, key_index = _build_slice_questions(candidate_slices)
+        return _run_local_layer1_evaluation(candidate_slices, threshold, "off (local_rule_fallback)")
 
-        for entry in key_index:
-            sl = entry["slice"]
-            ans_map = _heuristic_local_decision(sl)
-            noul_val = float(ans_map[entry["q_noul"]].get("noul", 0.5))
-            choice_key = str(ans_map[entry["q_choice"]].get("choice", "other"))
-            asdoq_lbl = CHOICE_ASDOQ_LABEL_MAP.get(choice_key, "[ASDoQ:その他-要確認]")
-            risk_val, sev = _extract_score_risk(ans_map[entry["q_score"]])
-
-            status = "retained" if (noul_val >= threshold or risk_val >= threshold or sev in ("High", "Mid")) else "discarded"
-            enriched = dict(sl)
-            enriched.update({
-                "noul": noul_val,
-                "choice": choice_key,
-                "asdoq_label": asdoq_lbl,
-                "score": ans_map[entry["q_score"]].get("score", 0.0),
-                "score_risk": risk_val,
-                "severity_estimate": sev,
-                "max_probability": round(max(noul_val, risk_val), 4),
-                "status": status,
-            })
-            evaluated_off.append(enriched)
-            (retained_off if status == "retained" else discarded_off).append(enriched)
-
-        return {
-            "decision1_mode": "off (local_rule_fallback)",
-            "threshold": threshold,
-            "api_calls": 0,
-            "total_input_tokens": 0,
-            "total_output_tokens": 0,
-            "evaluated_slices": evaluated_off,
-            "retained_slices": retained_off,
-            "discarded_slices": discarded_off,
-            "retry_count": 0,
-        }
-
-    # クライアント解決（モック注入、またはAPIキー解決してREST/SDKクライアント生成）
+    # クライアント解決（モック注入、または解決済みAPIキーでRESTクライアント生成）
     active_client = client
+    api_key_for_redact = resolved_key or ""
     if active_client is None:
         if decision1_mode == "mock":
             active_client = MockDecision1Client(fail_times=0)
         else:
-            api_key, _key_source = resolve_gemini_api_key()
-            if not api_key:
-                raise RuntimeError(
-                    "--decision1 on が指定されましたが、GEMINI_API_KEY（環境変数 / .env.local / .env）が設定されていません。"
-                    "APIキーを設定するか、既定の --decision1 off を使用してください。"
-                )
-            active_client = RestDecision1Client(api_key=api_key)
+            active_client = RestDecision1Client(api_key=resolved_key or "")
+    elif hasattr(active_client, "_api_key"):
+        api_key_for_redact = str(getattr(active_client, "_api_key", "") or "")
 
     effective_mode = "on (mock)" if isinstance(active_client, MockDecision1Client) or decision1_mode == "mock" else "on (api)"
 
@@ -1981,6 +2027,12 @@ def evaluate_layer1_decision1(
 
     for start in range(0, len(key_index), slices_per_chunk):
         chunk_entries = key_index[start:start + slices_per_chunk]
+        if fell_back_to_local:
+            # 途中バッチ失敗以降は後続バッチへのAPI呼び出しを行わず即ローカル判定する
+            for item in chunk_entries:
+                merged_answers.update(_heuristic_local_decision(item["slice"]))
+            continue
+
         chunk_questions: Dict[str, Dict[str, Any]] = {}
         for item in chunk_entries:
             chunk_questions[item["q_noul"]] = all_questions[item["q_noul"]]
@@ -2000,11 +2052,21 @@ def evaluate_layer1_decision1(
                 api_calls += 1
                 chunk_resp = active_client.evaluate_decisions(payload)
                 break
+            except _NonRetryableFallbackDecision1Error as exc:
+                safe_msg = _redact_api_key_text(str(exc), api_key_for_redact)
+                print(
+                    f"[WARN] gemini-decision-1 が課金切れ・利用不可応答を返したため、"
+                    f"ローカル判定へ自動切替します: {safe_msg}",
+                    file=sys.stderr,
+                )
+                fell_back_to_local = True
+                break
             except (_TransientDecision1Error, ConnectionError, TimeoutError, json.JSONDecodeError) as exc:
                 if attempt >= max_retries:
+                    safe_msg = _redact_api_key_text(type(exc).__name__, api_key_for_redact)
                     print(
                         f"[WARN] gemini-decision-1 通信が最大リトライ回数（{max_retries}回）に達したため、"
-                        f"ローカル判定へフォールバックします: {type(exc).__name__}",
+                        f"ローカル判定へフォールバックします: {safe_msg}",
                         file=sys.stderr,
                     )
                     fell_back_to_local = True
@@ -2180,6 +2242,9 @@ def render_markdown_report(
     elif d_mode.startswith("on_skipped"):
         mode_note = "疑義スライス0件のためAPI呼び出しをスキップ"
         sec4_title = "## 4. Layer 1 gemini-decision-1（質問0件スキップ）"
+    elif d_mode == "off (local_fallback_after_error)":
+        mode_note = "課金切れまたは通信障害によりローカル判定へ自動切替"
+        sec4_title = "## 4. Layer 1 ローカル判定・保持スライス一覧（自動フォールバック）"
     else:
         mode_note = "ローカルルールベース選別・外部API通信なし"
         sec4_title = "## 4. Layer 1 ローカルルールベース選別・保持スライス一覧（API未使用）"
@@ -2334,9 +2399,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--decision1",
         dest="decision1_mode",
-        default="off",
-        choices=["off", "on"],
-        help="Layer 1 Google gemini-decision-1 実行モード（既定: off）",
+        default="auto",
+        choices=["auto", "on", "off"],
+        help="Layer 1 Google gemini-decision-1 実行モード（既定: auto）",
     )
     parser.add_argument(
         "--threshold",
@@ -2373,7 +2438,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         if tok == DEPRECATED_CLI_FLAG or tok.startswith(f"{DEPRECATED_CLI_FLAG}="):
             print(
                 f"[ERROR] オプション '{DEPRECATED_CLI_FLAG}' は廃止されました。"
-                "Google gemini-decision-1 用の `--decision1 <off|on>`（既定: off）へ移行してください。",
+                "Google gemini-decision-1 用の `--decision1 <auto|on|off>`（既定: auto）へ移行してください。",
                 file=sys.stderr,
             )
             return 2
@@ -2451,6 +2516,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             decision1_mode=args.decision1_mode,
             threshold=args.threshold,
             document_excerpt=raw_doc[:120000],
+            base_dir=repo_root,
         )
     except (InputDocumentError, ValueError, RuntimeError) as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
