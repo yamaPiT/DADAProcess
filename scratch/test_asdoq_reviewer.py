@@ -425,7 +425,7 @@ class TestAsdoqUnit004To007(unittest.TestCase):
             "docs/guidelines/dada_document_guidelines.md",
         )
         legacy_pat = r"(?:" + chr(106) + chr(101) + chr(118) + r"|typesafe|\u5408\u76ee\u7684\u6027|\u3010ASDoQ:|85\u4ef6)"
-        unit_tag_pat = r"<!--\s*UNIT-\d{3}\s*/\s*REQ-\d{3}(?:,\s*REQ-\d{3})*\s*-->"
+        unit_tag_pat = r"<!--\s*UNIT-\d{3}(?:\s*\([^)]+\))?\s*/\s*REQ-\d{3}(?:,\s*REQ-\d{3})*\s*-->"
 
         # Act & Assert
         for rel in main_14_files:

@@ -21,7 +21,7 @@
 | :--- | :--- |
 | [👋 はじめに](#はじめに) | 作るもの2種（プログラム／エージェント定義）と進め方2型（承認ゲート型／自律型） |
 | [⚡ 最短の始め方](#最短の始め方) | 3ステップで始める手順と、要求の壁打ちから始める指示文 |
-| [🚀 使い方（Step 1〜5）](#使い方) | リポジトリ準備、Git 版管理、Antigravity App での開き方、作業ブランチ、起動 |
+| [🚀 使い方（Step 1〜6）](#使い方) | リポジトリ準備、Git 版管理、Antigravity App での開き方、作業ブランチ、起動、開発後の仕上げ |
 | [🔧 Antigravity Appの設定](#antigravityの設定) | Git（必須）、自動実行ポリシー、Python、Global Rules、`context7`、`gemini-decision-1`（既定 `auto`） |
 | [🎯 4つの使い方](#4つの使い方何を作るか--どう進めるか) | 「何を作るか × どう進めるか」の4通りの選び方、自律ゲート、フロー図 |
 
@@ -38,6 +38,7 @@
 | :--- | :--- |
 | [📖 DADAプロセスとは？](#dadaプロセスとは) | DADAを使うメリット、7つの仕組み、向いている場面・向かない場面 |
 | [📁 リポジトリ構成](#リポジトリ構成) | フォルダとスキルの役割、生成される文書・コード一覧 |
+| [📦 開発成果の配布と利用方法](#開発成果の配布と利用方法) | 開発したプログラム・エージェント定義の取り出し方、GUI／CLI（`agy`・`codex`・`claude`・`copilot`）／SDK での動かし方 |
 | [💡 使いこなすコツ（全17項目）](#aiエージェントを使いこなすコツ) | 壁打ち、帳票コラボ、改訂計測、思考レベル、`/swarm` 運用 |
 | [🔄 他のツールで使う](#他のツールで使う) | Codex / Claude Code / Grok Build（旧 Cursor） / GitHub Copilot への移行手順 |
 | [📄 ライセンス・著作権表示](#ライセンス) | MIT License、ASDoQ（ADL 1.1）、`yomiyasu` 等の著作権表示 |
@@ -66,19 +67,20 @@
 
 | 次に知りたいこと | 参照先 |
 | :--- | :--- |
-| リポジトリ準備と Antigravity App での開き方 | [🚀 使い方（Step 1〜5）](#使い方) |
+| リポジトリ準備・Antigravity App での開き方・開発後の仕上げ | [🚀 使い方（Step 1〜6）](#使い方) |
 | **開発前に確認したい PC・App の設定** | [🔧 Antigravity Appの設定](#antigravityの設定) |
 | 4つの使い方・自律ゲート・マイナ改訂の仕組み | [🎯 4つの使い方](#4つの使い方何を作るか--どう進めるか) / [工夫⑦](#開発文書の品質と効率を高める7つの工夫) |
 | 文書レビュー・日本語推敲・Office 編集だけを単体利用する | [単体利用の章](#office文書や日本語推敲スキルだけを使う方法と3つのスキルセット) |
 | 自律型が許可ダイアログで止まる | [自動実行ポリシー](#自動実行ポリシー) |
 | Codex / Claude Code / Grok Build / Copilot で使う | [🔄 他のツールで使う](#他のツールで使う) |
+| 開発したプログラムやエージェント定義を取り出して配布・実行する | [📦 開発成果の配布と利用方法](#開発成果の配布と利用方法) |
 
 ---
 
 <a id="使い方"></a>
 ## 🚀 使い方
 
-準備は **GitHub を使う方法（推奨）** と **ZIP から始める方法** の2通りです。準備後は **Step 3〜5** が共通になります。
+準備は **GitHub を使う方法（推奨）** と **ZIP から始める方法** の2通りです。準備後は **Step 3〜6** が共通になります。
 
 | Step | 内容 |
 | :---: | :--- |
@@ -86,6 +88,7 @@
 | 3 | **Antigravity App** でフォルダを開き、[各種設定](#antigravityの設定) を確認する |
 | 4 | [作業ブランチ](#作業ブランチ) を切る |
 | 5 | チャットで DADAプロセスを起動する |
+| 6 | [開発完了後の仕上げ](#開発完了後の仕上げ)（`README.md`・`LICENSE` 整備、`main` へマージ、GitHub へプッシュ） |
 
 ### GitHub で始める（推奨：GitHubアカウントをお持ちの方）
 
@@ -149,7 +152,7 @@
   3. 開発完了後は通常のブランチと同様に `main` へマージでき、失敗した場合は Worktree ごと破棄するだけで綺麗に元へ戻せます。
 - **具体的な進め方**:
   1. **開発前**: チャット上部のブランチ選択プルダウンから **「Work in a New Worktree」** を選び、その状態で開発を依頼します。
-  2. **成功後**: 動作確認と Phase 5 の人間評価が終わったら、チャットで「この Worktree の作業ブランチを `main`（元のブランチ）へマージしてください」と頼みます（または Git/IDE 上でマージします）。
+  2. **成功後**: 動作確認と Phase 5 の人間評価が終わったら、[Step 6](#開発完了後の仕上げ) に進みます。`README.md` と `LICENSE` を整えたうえで、チャットで「この Worktree の作業ブランチを `main`（元のブランチ）へマージしてください」と頼みます（GitHub 利用時は続けてプッシュします）。
   3. **失敗・やり直し時**: チャットで「この開発は破棄して、元のブランチの状態に戻してください」と頼めば、元の `main` に影響を残さず破棄できます。
 
 > [!WARNING]
@@ -161,7 +164,7 @@
 「Work in a New Worktree」を使わず通常のワークスペースを開いている場合でも、Git コマンドを手打ちせず Antigravity App のチャットへ日本語で頼めます。
 
 - **開発前**: `Git が未初期化なら初期化し、今回の開発用の作業ブランチを切って切り替えてください。`
-- **成功後**: `作業ブランチの変更を確認し、問題なければ元のブランチにマージしてください。`
+- **成功後**: `[Step 6](#開発完了後の仕上げ) に沿って README.md・LICENSE を整えた後、作業ブランチの変更を確認して問題なければ main ブランチへマージしてください（GitHub 利用時はプッシュ）。`
 - **マージ前のやり直し**: `この開発は失敗しました。作業ブランチを切る前の状態に戻してください。`
 - **マージ後の巻き戻し**: `マージ後に不具合が見つかりました。マージ前の版に戻してください。`
 
@@ -183,6 +186,24 @@ DADAプロセスで開発を開始してください。最初に、要求の壁�
 ```
 
 AI は `dada-process` スキルを読み込み、Phase 0 判定（開発対象・実行モード・変更スケール）を宣言します。特に指定がなければ **P開発承認ゲート型** × **Guided** プロファイルで始まります（見本集は [`docs/examples/prompts_usage.md`](docs/examples/prompts_usage.md)）。
+
+<a id="開発完了後の仕上げ"></a>
+### Step 6: 開発完了後の仕上げ（README・LICENSE 整備、main へのマージ、GitHub へのプッシュ）
+
+Phase 5 の人間評価で完成を確認したら、作業ブランチ上で次の手順を実施して開発を締めくくります。
+
+1. **`README.md` と `LICENSE` を整備してコミットする**:
+   本テンプレート直下の `README.md` と `LICENSE` は DADAProcess 本体の説明です。開発したプログラムやエージェント定義に合わせて、概要・機能説明・前提環境・起動手順を `README.md` にまとめてください。あわせて、自身の著作権・利用条件を記載した `LICENSE` を作成・更新してコミットします（DADA 本体の資産を除いて成果物だけを別配布する場合は [📦 開発成果の配布と利用方法](#開発成果の配布と利用方法) を参照）。
+   - チャット指示例: `開発した内容に合わせて README.md と LICENSE を更新し、作業ブランチへコミットしてください。`
+2. **`main` ブランチへマージする**:
+   変更差分に `.env.local` などの機密ファイルが含まれていないかを確認します。問題なければ、作業ブランチ（または Worktree の作業ブランチ）を `main` ブランチへマージしてください。
+   - チャット指示例: `作業ブランチの変更内容を確認し、問題なければ main ブランチへマージしてください。`
+3. **GitHub へプッシュする（GitHub を使用している場合）**:
+   Step 1〜2 で GitHub リポジトリを作成している場合は、`main` ブランチを GitHub へプッシュしてリモートへ反映します（ZIP 解凍でローカルのみ利用している場合は不要です）。
+   ```bash
+   git push origin main
+   ```
+   - チャット指示例: `main ブランチを GitHub（origin）へプッシュしてください。`
 
 ---
 
@@ -242,17 +263,27 @@ Antigravity App では、**チャット欄の右下** にあるメニューか�
 <a id="python-38以降と拡張パッケージの設定推奨"></a>
 ### 3. Python 3.8以降と拡張パッケージの設定（推奨）
 
-決定論的ツール群（`tools/dada_verify.py`・`dada_metrics.py`・`dada_impact.py`・`dada_regression.py` 等）は **Python 3.8 以降の標準ライブラリのみ** で動作します。以下の拡張パッケージを追加すると精度と機能が広がります。
+決定論的ツール群（`tools/dada_verify.py`・`dada_metrics.py`・`dada_impact.py`・`dada_regression.py` 等）は **Python 3.8 以降の標準ライブラリのみ** で動作します。以下の手順で Python 本体の有無を確認し、必要に応じて拡張パッケージを追加してください。
 
-1. **Python 本体の確認**: Windows 導入時は `Add python.exe to PATH` にチェックを入れてください。
+1. **Python 本体の確認**
+   ターミナルで次のコマンドを実行し、例えば次のように **`3.8` 以上のバージョン番号** が表示されれば準備完了（OK）です（macOS / Linux で `python` が見つからない場合は `python3 --version` も確認してください）。
    ```bash
    python --version
    ```
-2. **（推奨）日本語形態素解析 `janome`**: `asdoq_lint.py` における日本語の**複合名詞・専門用語の抽出精度**が上がります（未導入時は標準ライブラリの文字種正規表現ベース抽出へ自動フォールバックします）。
+   ```text
+   Python 3.15.1
+   ```
+2. **表示されない場合（Python のインストール方法）**
+   バージョンが表示されない、または `3.8` 未満の場合は、Python 公式サイトからインストールしてください。
+   1. [Python 公式サイトのダウンロードページ](https://www.python.org/downloads/) へアクセスし、最新の安定版インストーラー（**Download Python 3.x.x** ボタン）をダウンロードします。
+   2. **Windows の場合**: インストーラーを起動し、最初の画面下部にある **`Add python.exe to PATH`** に**必ずチェックを入れて**から **`Install Now`** をクリックします（チェックを入れ忘れると、ターミナルから `python` コマンドが認識されません）。
+   3. **macOS の場合**: ダウンロードした `.pkg` ファイルを開き、画面の指示どおりにインストールします（Homebrew を利用している場合は `brew install python` でも導入できます）。
+   4. インストール完了後、ターミナル（および Antigravity App）を一度終了して開き直し、再度 `python --version` を実行して `3.8` 以上が表示されることを確認してください。
+3. **（推奨）日本語形態素解析 `janome`**: `asdoq_lint.py` における日本語の**複合名詞・専門用語の抽出精度**が上がります（未導入時は標準ライブラリの文字種正規表現ベース抽出へ自動フォールバックします）。
    ```bash
    pip install janome
    ```
-3. **（Office / PDF 入出力を使う場合のみ）変換ライブラリ**:
+4. **（Office / PDF 入出力を使う場合のみ）変換ライブラリ**:
    ```bash
    pip install python-docx openpyxl python-pptx pypdf pdfplumber reportlab pillow lxml
    ```
@@ -260,21 +291,19 @@ Antigravity App では、**チャット欄の右下** にあるメニューか�
 <a id="global-rules基本法の設定とカスタマイズ"></a>
 ### 4. Global Rules（基本法）の設定とカスタマイズ（推奨）
 
-ユーザー名・AI 名・全プロジェクト共通の安全原則を決めるには、`~/.gemini/config/skills/global/SKILL.md` を作成します（`~` はユーザーホームフォルダ。Windows ではエクスプローラー上欄へ `%USERPROFILE%\.gemini` と入力して開けます）。チャットで「Global Rules を作って」と頼んでも作成できます。
+ユーザー名・AI 名・全プロジェクト共通の安全原則を決めるには、`~/.gemini/GEMINI.md` を作成します（`~` はユーザーホームフォルダ。Windows ではエクスプローラーのアドレス欄へ `%USERPROFILE%\.gemini` と入力して開けます）。
+
+チャットで「`~/.gemini/GEMINI.md` を開いて（なければ作成して）」と頼んでも作成できます（確認ダイアログが出たら許可してください）。記載時は `[あなたの名前]` と `[AIの名前]` を自分の好きな呼び名に書き換えてください。
 
 > [!IMPORTANT]
 > **DADA 固有のルールはグローバルルールへ書かないでください。** DADA のルールはプロジェクト側の `.agents/AGENTS.md` に分離されており、他プロジェクトへ干渉しない設計です。
 
+> [!TIP]
+> **他ツール（Codex / Claude Code / Grok Build / GitHub Copilot）でも使う場合**
+> 以下の `Antigravity Global Rules (基本法)` はプレーンな Markdown 形式のため、内容をそのまま各ツールのグローバル設定ファイルへコピーして流用できます。具体的な配置先は後述の「[🔄 他のツールで使う](#他のツールで使う)」を参照してください。
+
 ```markdown
----
-name: global-rules
-description: すべての会話セッションにおいて、[あなたの名前]（ユーザー）と[AIの名前]（AI）の基本アイデンティティ、運用原則、および安全制約を常に適用する。
----
-
 # Antigravity Global Rules (基本法)
-
-## このスキルを使うとき
-- Antigravityでのすべての対話、ファイル操作、開発作業などのセッションが開始されたとき。
 
 ## 1. アイデンティティと関係性
 - **ユーザー**: Product Ownerのあなたは「[あなたの名前]」です。
@@ -823,6 +852,77 @@ AI と長い対話を続けると、コンテキストの制約で過去の決�
 
 ---
 
+<a id="開発成果の配布と利用方法"></a>
+## 📦 開発成果の配布と利用方法
+
+DADA プロセスで開発を進めると、1つのフォルダ内に **「DADA プロセス本体の資産」** と **「開発した成果物（＋開発文書）」** が同居します。開発したプログラムやエージェント定義を他者へ配布・本番利用するときは、元の開発リポジトリ（今後のマイナ改訂用）を手元に残します。そのうえで、**開発成果だけを取り出して別フォルダや別リポジトリへコピーする**運用をおすすめします。
+
+### DADA テンプレート資産と「開発成果」の分離
+
+| 開発対象 | 取り出すもの（配布・運用に使う成果） | 除外するもの（DADA 本体の開発用資産） |
+| :--- | :--- | :--- |
+| **従来型プログラム（P）** | ソースコード（`src/` 等）、依存定義（`requirements.txt` / `package.json` 等）、案件用テスト、必要な開発文書（`docs/artifacts/` や `docs/artifacts/office/`）、**配布先用の `README.md`（プログラムの概要・機能説明・起動手順）と `LICENSE` 文書** | `.agents/AGENTS.md`、`.agents/skills/`、`docs/guidelines/`、`docs/templates/`、`docs/examples/`、`docs/process/`、`tools/dada_*.py` 等、テンプレート自身の `tests/`・`scratch/` |
+| **エージェント定義（A）** | 開発したスキル（`.agents/skills/<作成スキル>/`）、専用ルール（作成時）、専用補助ツール（例: `tools/<専用ツール>`）、依存定義、評価記録・開発文書（`docs/artifacts/`・`docs/process/eval_report.md`）、**配布先用の `README.md`（エージェントの概要・機能説明・利用手順）と `LICENSE` 文書** | DADA 本体の `.agents/AGENTS.md`、DADA 標準スキル群（`dada-process/`・`requirements-engineer/` 等 ※作成したエージェントが依存する既存スキルは除く）、`docs/guidelines/`、`docs/templates/`、`tools/dada_*.py` 等、`scratch/` |
+
+> [!NOTE]
+> - **`.agents/AGENTS.md` を除外する理由**: エージェント定義を取り出す際に DADA 本体の `.agents/AGENTS.md` や `dada-process/` を含めないことで、配布先でエージェントを動かしたときに DADA の開発工程が意図せず起動するのを防げます。
+> - **配布先用の `README.md` と `LICENSE` を新しく用意する**: 本リポジトリ直下の `README.md` と `LICENSE` は DADAProcess 本体用のため、そのまま流用しません。開発したプログラム／エージェント定義の説明を記した `README.md` と、ご自身の著作権・利用条件を記した `LICENSE` 文書を作成して同梱してください。なお、既存の DADA スキルを同梱した場合は、そこに含まれる第三者ライセンス表示も保持してください。
+
+### 開発成果だけを取り出す方法
+
+#### 方法A（おすすめ）：AI に `SW205` の成果物パス一覧から取り出させる
+`docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md` には全ユニットの成果物パスが記録されているため、チャットで次のように指示すると抽出と配布用 `README.md`・`LICENSE` の作成をまとめて行えます。
+
+```text
+このプロジェクトの SW205 の構成一覧をもとに、DADAプロセス本体の資産（.agents/AGENTS.md、DADA標準スキル群、tools/dada_*.py、docs/guidelines/、scratch/ 等）を除いた「開発成果物」と「必要な開発文書（docs/artifacts/ 等）」だけを ../release_<プロジェクト名>/ へ取り出してください。
+あわせて、次の2つの文書も配布先フォルダ直下へ作成して同梱してください。
+1. README.md（開発したプログラム／エージェント定義の概要・機能説明・前提環境・起動手順・利用方法）
+2. LICENSE（開発した成果物に対する著作権・利用条件。既存のDADAスキル等を同梱した場合はその第三者ライセンス表示も保持）
+```
+
+#### 方法B：手動で必要なファイルだけをコピーする
+- **従来型プログラムの場合**: 作成したソースコード一式、依存定義ファイル、必要な設定見本（`.env.example` 等）、および納品用の開発文書（`docs/artifacts/` または `office-document` で変換した `docs/artifacts/office/`）を新しいフォルダへコピーします。
+- **エージェント定義の場合**: 開発したスキルフォルダ（`.agents/skills/<作成したスキル名>/`）、専用ツールやスクリプト、依存定義ファイル、および評価記録・開発文書（`docs/artifacts/`・`docs/process/eval_report.md`）を新しいフォルダへコピーします。作成したエージェントが `office-document` や `JP-Humanizer` 等の既存 DADA スキルを参照している場合は、それらのスキルと対応ツールも同梱してください（[`tools/export_skillset.py`](tools/export_skillset.py) で単体スキルセットを切り出すこともできます）。
+- **配布先用 `README.md` と `LICENSE` の作成（共通）**: 取り出したフォルダ直下へ、開発したプログラム／エージェント定義の概要・機能説明・前提環境・使い方をまとめた `README.md` を作成します。あわせて、開発した成果物用の `LICENSE` 文書も同梱してください（既存 DADA スキルを同梱した場合は第三者ライセンス表示も保持）。
+
+### 取り出した「プログラム」の動かし方
+
+従来型プログラム（Python / TypeScript / C / Java 等）は、DADA プロセスや Antigravity App などの AI 開発環境に依存しません。取り出したフォルダ単体で、各言語の標準的なランタイム・ビルド環境だけでそのまま実行できます。
+
+- **Python**: `pip install -r requirements.txt` などで依存パッケージを導入し、`python src/main.py` 等で実行（必要なら `PyInstaller` 等で実行ファイル化）。
+- **TypeScript / Node.js**: `npm install` → ビルド・起動コマンドを実行。
+- **C / Java 等**: コンパイル済みの実行バイナリや JAR ファイルを配布先環境で実行。
+
+### 取り出した「エージェント定義」の動かし方（GUI アプリ / CLI / SDK）
+
+取り出したエージェント定義（自然言語の指示書＋補助プログラム）は、DADA プロセスを動かした Antigravity App や Codex などの開発環境に読み込ませて動かします。さらに、**開発環境が CLI（コマンドラインツール）を提供している場合は、GUI アプリ（Antigravity App 等）を立ち上げずにターミナルから直接動かすことも可能**です。
+
+#### 動かし方①：GUI アプリで開いて対話実行する
+1. **プロジェクトフォルダとして開く**: 取り出したフォルダを Antigravity App（または Codex / Claude Code / Grok Build / GitHub Copilot）で開きます。チャットで作成したスキル名や目的（例：「`<スキル名>` を使ってこの議事メモから議事録を作成して」）を入力してください（他ツール向けの案内ファイル設定は [🔄 他のツールで使う](#他のツールで使う) を参照）。
+2. **普段の全作業で常時使う**: 開発したスキルをどのフォルダの作業からでも呼び出したい場合は、`.agents/skills/<作成したスキル名>/` をユーザー共通のスキル配置先（例：Antigravity なら `~/.gemini/config/skills/<作成したスキル名>/`）へコピーします。補助スクリプトを参照する場合は、パス解決先も合わせて調整してください。
+
+#### 動かし方②：CLI で動かす（GUI アプリ不要・自動実行にも対応）
+Antigravity CLI（`agy`）や Codex CLI、Claude Code CLI、GitHub Copilot CLI が導入されている環境では、取り出したフォルダへ `cd` して CLI を実行します。これにより、GUI アプリを立ち上げずに `.agents/skills/` やルールを読み込んでエージェントを動かせます。
+
+対話モードで使うだけでなく、プロンプトをコマンド引数で渡す **非対話（ヘッドレス）実行** にも対応しているため、シェルスクリプト・タスクスケジューラ／`cron`・CI/CD パイプラインなどの自動処理にも組み込めます。
+
+| 環境 / CLI | 対話モードで起動 | 非対話（GUI なし・ワンショット）実行の例 |
+| :--- | :--- | :--- |
+| **Antigravity CLI（`agy`）** | `agy` | `agy -p "<作成したスキル名> を使って入力ファイルを処理して"` |
+| **Codex CLI（`codex`）** | `codex` | `codex exec "<作成したスキル名> を使って入力ファイルを処理して"` |
+| **Claude Code CLI（`claude`）** | `claude` | `claude -p "<作成したスキル名> を使って入力ファイルを処理して"` |
+| **GitHub Copilot CLI（`copilot`）** | `copilot` | `copilot -p "<作成したスキル名> を使って入力ファイルを処理して"` |
+
+> [!NOTE]
+> **初回認証と非対話実行時の権限オプション**:
+> - CLI を初めて使う場合は、事前に各 CLI でサインイン認証を済ませてください。
+> - 非対話実行でファイル編集やコマンド実行まで自動で進めたい場合は、各 CLI の権限オプションを併用します（例：Codex の `-s workspace-write`、Claude Code の `--allowedTools "Read,Edit,Bash"`、Copilot の `--allow-tool` 等）。安全のため実行対象は信頼できるフォルダやサンドボックス内に限定し、最新フラグは `<cli> --help`（例：`agy --help`）で確認してください。
+
+#### 動かし方③：SDK を使ってプログラムへ組み込む（応用）
+[Antigravity Python SDK](https://github.com/google-antigravity/antigravity-sdk-python)（`pip install google-antigravity`）などのエージェント SDK も利用できます。Python スクリプトや業務システムのバックエンドからプログラム経由でエージェントを呼び出し、結果をそのままアプリ処理へ組み込めます。
+
+---
+
 <a id="aiエージェントを使いこなすコツ"></a>
 ## 💡 AIエージェントを使いこなすコツ
 
@@ -851,14 +951,14 @@ AI と長い対話を続けると、コンテキストの制約で過去の決�
 <a id="他のツールで使う"></a>
 ## 🔄 他のツールで使う（Codex / Claude Code / Grok Build / GitHub Copilot）
 
-`AGENTS.md` と `Agent Skills`（`.agents/skills/<name>/SKILL.md`）のオープン標準に対応しているため、**コア資産（`.agents/`・`docs/`・`tools/`）を書き換えずに利用できます。**
+`AGENTS.md` と Agent Skills（`.agents/skills/<name>/SKILL.md`）のオープン標準に対応しているため、コア資産（`.agents/`・`docs/`・`tools/`）を書き換えずに利用できます。
 
-| ツール | 常時ルール読込先 | `.agents/skills/` の認識 |
-| :--- | :--- | :--- |
-| **Codex**（OpenAI） | ルート直下 `AGENTS.md` | 自動認識（コピー不要） |
-| **Claude Code**（Anthropic） | ルート直下 `CLAUDE.md` | `.claude/skills/` または `CLAUDE.md` で案内・リンク |
-| **Grok Build**（旧 Cursor） | `AGENTS.md` / `.cursor/rules/*.mdc`（互換パス） | 自動認識（コピー不要） |
-| **GitHub Copilot** | `AGENTS.md` / `.github/copilot-instructions.md` | 自動認識（コピー不要） |
+| ツール | プロジェクトルール（常時読込先） | グローバルルール配置先（基本法） | `.agents/skills/` の認識 |
+| :--- | :--- | :--- | :--- |
+| **Codex（OpenAI）** | ルート直下 `AGENTS.md` | `~/.codex/AGENTS.md` | 自動認識（コピー不要） |
+| **Claude Code（Anthropic）** | ルート直下 `CLAUDE.md` | `~/.claude/CLAUDE.md` | `.claude/skills/` または `CLAUDE.md` で案内・リンク |
+| **Grok Build（旧 Cursor）** | `AGENTS.md` / `.cursor/rules/*.mdc`（互換パス） | Settings の User Rules | 自動認識（コピー不要） |
+| **GitHub Copilot** | `AGENTS.md` / `.github/copilot-instructions.md` | `~/.copilot/copilot-instructions.md` | 自動認識（コピー不要） |
 
 <a id="移行方法チャットに貼るだけ"></a>
 ### 移行方法（チャットに貼るだけ）
@@ -885,7 +985,11 @@ AI と長い対話を続けると、コンテキストの制約で過去の決�
   - **Claude Code**: `Shift` + `Tab`（Auto-Accept）または `.claude/settings.local.json` の `permissions.allow`（例: `"Bash(python tools/*)"`, `"Bash(python -m unittest *)"`, `"Bash(git *)"`）
   - **Grok Build（旧 Cursor）**: Settings の **Auto-Run**（または権限設定）を有効化し、Allowlist に `python` / `pytest` / `git` を追加
   - **GitHub Copilot**: VS Code の `chat.tools.autoApprove` または Copilot CLI `--allow-all-tools`
-- **4. ユーザー共通ルール（Global Rules）**: YAML frontmatter を除いたルール本文を各ツールの共通設定（`~/.codex/AGENTS.md` / `~/.claude/CLAUDE.md` / Grok Build（旧 Cursor）の User Rules / `~/.copilot/copilot-instructions.md`）へ配置します。
+- **4. ユーザー共通ルール（Global Rules）**: 「[4. Global Rules（基本法）の設定とカスタマイズ（推奨）](#global-rules基本法の設定とカスタマイズ)」にある「`Antigravity Global Rules (基本法)`」の `[あなたの名前]` と `[AIの名前]` を書き換えます。書き換えた Markdown 本文を各ツールの共通設定へそのまま配置してください（フロントマター等の加工は不要です。`~/.gemini/GEMINI.md` を作成済みならその内容をコピーして使えます）。
+  - **Codex**: `~/.codex/AGENTS.md`
+  - **Claude Code**: `~/.claude/CLAUDE.md`
+  - **Grok Build（旧 Cursor）**: Settings の User Rules
+  - **GitHub Copilot**: `~/.copilot/copilot-instructions.md`
 - **5. `context7` MCP 設定（任意）**: 同じ API キーを各ツール設定へ追加します。
 
 | ツール | `context7` 設定先 / コマンド |
