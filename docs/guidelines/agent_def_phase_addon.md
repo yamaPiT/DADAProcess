@@ -1,4 +1,4 @@
-<!-- UNIT-006 / REQ-001, REQ-002 -->
+<!-- UNIT-006 / REQ-001, REQ-002 | UNIT-005 / REQ-004 -->
 
 # エージェント定義 開発差分ガイドライン（Phase 0〜4）
 
@@ -23,3 +23,4 @@ Phase 0 で「エージェント定義」と判定された場合のみ読み込
 - `成果物パス` 通りに生成し冒頭/ヘッダに `UNIT-ID` を記載、単体テストは `tests/` 配下へ置く。
 - 憲法第6節の一貫性5項目と `python tools/agent_def_check.py all --summary`（終了コード0）を確認する。
 - 全 `EV-ID` を定義回数試行し（独立会話採点、1回試行・閾値緩和禁止）、`docs/process/eval_report.md` と `SWP6` 5.3節へ記録し、ゲート報告に一貫性・評価の2行を追加する。
+- **大規模評価のステージ分割と段階追記・中断復帰**: `EV-ID` やユニット数が多くクオータ制限に達しやすい場合は、`docs/guidelines/antigravity_adapter.md` 第4節に準じて 3〜5 ケース単位のステージ分割で多試行評価を実行し、ステージ完了ごとに `docs/process/eval_report.md` と `docs/process/impl_progress.md` へ結果を段階追記する。中断復帰時は記録済みの `EV-ID` 行以降から未完了ステージのみを再開する（1回試行禁止および合格率閾値緩和の禁止は変更しない）。

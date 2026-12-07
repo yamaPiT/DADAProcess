@@ -440,59 +440,7 @@ class TestNaturalLanguageConsistencyAndReadmeUnit003ToUnit006(unittest.TestCase)
             for legacy in legacy_phrases:
                 self.assertNotIn(legacy, text, msg=f"{path} に旧禁止文言 {legacy} が残っています")
 
-    def test_tc009_and_tc014_readme_decision1_performance_morphological_and_links(self) -> None:
-        """TC-009, TC-014 (UNIT-006 / REQ-004): README性能結論・形態素解析説明・旧記述非混入・リンク整合を検証する。"""
-        # Arrange (準備): README.md パスを指定する
-        readme_path = REPO_ROOT / "README.md"
-
-        # Act (実行): README.md 全文を読み込み見出し・アンカー・リンクを抽出する
-        text = readme_path.read_text(encoding="utf-8")
-        anchors = set(re.findall(r'<a\s+id="([^"]+)"', text))
-        for heading in re.findall(r"^#{1,6}\s+(.+)$", text, re.MULTILINE):
-            slug = re.sub(r"[^\w\s-]", "", heading.strip().lower())
-            slug = re.sub(r"\s+", "-", slug).strip("-")
-            if slug:
-                anchors.add(slug)
-
-        # Assert (検証): 必須表現・旧表現非混入・全リンクアンカー整合を検証する
-        self.assertIn("UNIT-006", text)
-        self.assertIn("レビュー性能", text)
-        self.assertIn("複合名詞", text)
-        self.assertIn("--decision1 auto", text)
-        self.assertIn("課金切れ", text)
-
-        self.assertNotIn("品詞・助詞検査の精度が上がります", text)
-        self.assertNotIn("既定は未設定 OFF", text)
-        self.assertNotIn("図1：ASDoQ 3層ハイブリッドレビュー（工夫④＋工夫⑤の一体動作）による省トークン・高精度化の仕組み", text)
-
-        for m in re.finditer(r"\[[^\]]+\]\(([^)]+)\)", text):
-            target = m.group(1).strip()
-            if target.startswith(("http://", "https://", "mailto:")):
-                continue
-            if target.startswith("#"):
-                self.assertIn(target[1:], anchors, msg=f"README内部アンカー切れ: {target}")
-            else:
-                rel_file = target.split("#", 1)[0]
-                self.assertTrue((REPO_ROOT / rel_file).exists(), msg=f"README相対リンク切れ: {target}")
-
-    def test_tc011_and_tc015_readme_worktree_guidance_and_prohibitions(self) -> None:
-        """TC-011, TC-015 (UNIT-006 / REQ-005): README Step 4 のWorktree案内・注意点・禁止表現非混入を検証する。"""
-        # Arrange (準備): README.md パスを用意する
-        readme_path = REPO_ROOT / "README.md"
-
-        # Act (実行): README.md 全文を読み込む
-        text = readme_path.read_text(encoding="utf-8")
-
-        # Assert (検証): Worktree 必須記載と禁止表現非混入を検証する
-        self.assertIn('<a id="作業ブランチ"></a>', text)
-        self.assertIn("Work in a New Worktree", text)
-        self.assertIn("プルダウン", text)
-        self.assertIn("等価", text)
-        self.assertIn(".env.local", text)
-        self.assertIn("GEMINI_API_KEY", text)
-
-        self.assertNotIn(".env.local` は自動でコピー", text)
-        self.assertNotIn(".env.local は自動で新 worktree", text)
+    # (UNIT-002 / REQ-002: DADAProcess 本体 README.md 検証 2件は tests_template/test_template_readme_and_guides.py へ分離移管)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-<!-- UNIT-010 / REQ-002, REQ-006, REQ-007, REQ-008 -->
+<!-- UNIT-010 / REQ-002, REQ-006, REQ-007, REQ-008 | UNIT-006 / REQ-005 -->
 
 # DADA 改訂開発オンデマンドガイドライン (Revision Guide)
 
@@ -54,6 +54,19 @@
   - `python tools/dada_metrics.py end --phase 1 --status done --changed-ids-count 1 --cli-calls 1`
   - `python tools/dada_metrics.py report --baseline-type initial --target-type minor_no_design --min-reduction 40.0 --summary`
 - 改訂比較ベンチマーク: `python tools/dada_benchmark.py --compare-logs docs/process/sample_v70_metrics.jsonl docs/process/sample_v71_metrics.jsonl --degrade-log docs/process/sample_degrade_compare.json --min-revision-reduction 40.0 --summary`
+
+## 6. Phase 5 ドキュメント系 Hotfix 軽量運用ルール
+
+Phase 5 人間評価中に発生する、コード変更を伴わないマニュアル・`README.md`・`LICENSE` 等の文書微修正は、修正内容の性質に応じて以下の基準で切り分ける。
+
+| 区分 | 対象となる修正内容 | `BUG101` 記録 | 必要な工程 |
+| :--- | :--- | :--- | :--- |
+| **BUG101 記録必須（Hotfix / Minor）** | 機能不具合、変換不具合（`tools/office_io.py` の出力崩れ等）、リンク切れ・アンカー切れ、仕様や数値の誤り、手順不整合、ならびに `SW105`・`SW205`・`SWP6` の仕様・条件・数値変更またはプログラムコード・テストコードの変更を伴う修正 | **必須** | `BUG101` 記録後に Hotfix（Phase 4→5）または `Minor` 改訂で修正・回帰検証 |
+| **軽量反映可（ドキュメント系 Hotfix）** | プログラムコードおよびテストコードを変更せず、かつ `SW105`・`SW205`・`SWP6` の要件・条件・数値を変更しない、マニュアル・`README.md`・`LICENSE`・解説文書の誤字脱字修正、表現調整、体裁・レイアウト微修正 | **不要** | 対象文書を直接修正し、リンク・体裁を確認してコミット履歴へ変更内容を記録 |
+
+### 軽量反映の適用手順と禁止事項
+- **適用手順**: (1) 「コード無変更」かつ「`SW105`・`SW205`・`SWP6` の仕様・条件・数値無変更」を両方確認する。(2) 対象文書のみを直接修正し、相対リンク整合（Word/PDF 配布物がある場合は再生成）を確認してコミットする。
+- **軽量反映の禁止事項**: 一見文書表現の微修正に見える修正であっても、`SW105`・`SW205`・`SWP6` の要件・条件・数値の変更、またはプログラムコード・テストコードの変更（`tools/office_io.py` の変換不具合修正を含む）を伴う場合は軽量反映を禁止し、必ず `BUG101` 記録（Hotfix）または `Minor` 改訂へ切り替える。
 
 ## 禁止事項
 - 新規開発（`initial`）フェーズでの本ガイドライン読込、および承認前ソース・テストファイル（「仮ファイル」含む）の作成。

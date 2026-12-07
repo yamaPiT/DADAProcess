@@ -29,7 +29,7 @@
 
 | 章 | 分かること |
 | :--- | :--- |
-| [📝 開発文書の品質と効率を高める7つの工夫](#開発文書の品質と効率を高める7つの工夫) | Office変換、会社標準カスタマイズ、AI-Slop除去、ASDoQ品質モデル、3層ハイブリッド検証、`/swarm`、**v7.2.1 `--decision1 auto` 既定化・Worktree活用・形態素解析解説強化** |
+| [📝 開発文書の品質と効率を高める7つの工夫](#開発文書の品質と効率を高める7つの工夫) | Office変換、会社標準カスタマイズ、AI-Slop除去、ASDoQ品質モデル、3層ハイブリッド検証、`/swarm`、**v7.2.1 `--decision1 auto` 既定化・v7.2.3 Office変換修正／`tests_template/` 分離／`package_release.py`／省クオータ段階実行・Phase 5 軽量文書修正** |
 | [📄 文書品質・Officeスキルを単独で使う方法（＋4つのスキルセットの切り出し）](#office文書や日本語推敲スキルだけを使う方法と3つのスキルセット) | 開発工程を回さずに「Office編集」「日本語推敲」「ASDoQレビュー」だけを使う方法と切り出しコマンド |
 
 ### 【パート3：仕組み・応用・他ツール移植編】構造理解と他環境対応
@@ -52,7 +52,7 @@
 
 - **作れるもの（2種類）**: 「従来型プログラム（Python / TS / C 等）」と「エージェント定義（スキル・ルール・支援ツール）」
 - **進め方（2種類）**: 区切りごとに人が文書を承認する **承認ゲート型（既定）** と、AI が自己校正＋機械検証を通しながらプログラムの完成（テスト完了）まで完走する **自律型**
-- **改訂に強く読みやすい開発文書（v7.2.0 / v7.2.1）**: 要求追加時は変更規模を4分岐で自動判定し凍結範囲を機械保護するとともに、長大段落の自動分割・サブ箇条書き展開と、`--decision1 auto` 既定自動有効化（未設定・課金切れ時はローカルへ自動切替）および Worktree 運用案内を組み込んでいます。
+- **改訂に強く読みやすい開発文書（v7.2.0〜v7.2.3）**: 要求追加時は変更規模を4分岐で自動判定し凍結範囲を機械保護するとともに、長大段落の自動分割・サブ箇条書き展開と、`--decision1 auto` 既定自動有効化（未設定・課金切れ時はローカルへ自動切替）および Worktree 運用案内を組み込んでいます。さらに **v7.2.3** では `office_io.py` の DOCX/PDF/PPTX 変換修正、`tests_template/` 分離による案件 `README.md` 非衝突、汎用配布 ZIP 生成 CLI（`tools/package_release.py`）、省クオータ段階実行・Phase 5 軽量文書修正ガイドを整備しました。
 - **文書品質と単体再利用**: ASDoQ文書品質モデルと、AI特有の文体を人間にとって読みやすく整える `JP-Humanizer` を組み込みました。文書スキル群だけを切り出して単独利用もできます（MIT License 公開）。
 
 > [!NOTE]
@@ -192,9 +192,39 @@ AI は `dada-process` スキルを読み込み、Phase 0 判定（開発対象�
 
 Phase 5 の人間評価で完成を確認したら、作業ブランチ上で次の手順を実施して開発を締めくくります。
 
-1. **`README.md` と `LICENSE` を整備してコミットする**:
-   本テンプレート直下の `README.md` と `LICENSE` は DADAProcess 本体の説明です。開発したプログラムやエージェント定義に合わせて、概要・機能説明・前提環境・起動手順を `README.md` にまとめてください。あわせて、自身の著作権・利用条件を記載した `LICENSE` を作成・更新してコミットします（DADA 本体の資産を除いて成果物だけを別配布する場合は [📦 開発成果の配布と利用方法](#開発成果の配布と利用方法) を参照）。
-   - チャット指示例: `開発した内容に合わせて README.md と LICENSE を更新し、作業ブランチへコミットしてください。`
+1. **`README.md` と `LICENSE` を整備してコミットする（2 系統管理と人間レビューの手順）**:
+   本テンプレート直下の `README.md` と `LICENSE` は DADAProcess 本体の説明です。開発したプログラムやエージェント定義に合わせて、**開発用（ルート直下）** と **配布用（`docs/dist/` 配下）** の 2 系統を作成・更新してください。
+   - **テスト衝突なし**: DADAProcess テンプレート自身の `README.md` を検証するテストは [`tests_template/`](tests_template/) へ分離されているため、ルート `README.md` を案件用へ書き換えた後も `python -m unittest discover -s tests` は衝突・スキップなしでそのまま完走します。
+   - **エンドユーザー配布 ZIP 用の 2 系統管理（推奨）**: 開発用リポジトリの `README.md` / `LICENSE` とは別に、利用者向け配布 ZIP へ同梱する `docs/dist/README_DIST.md` と `docs/dist/LICENSE_DIST.txt` を用意し、配布 ZIP 作成時に ZIP 直下の `README.md` / `LICENSE` へリネーム同梱する運用が標準です（手順・自動生成コマンドは [📦 開発成果の配布と利用方法](#開発成果の配布と利用方法) を参照）。
+   - **実践ノウハウ（AI 初稿 → 人間確認 → 改訂 → コミット）**:
+     AI に一発でコミットまで任せず、次の流れで仕上げると実用に耐える文書になります（なお、コード・テスト・仕様数値を変えない文面の微修正は Phase 5 の軽量運用として `BUG101` 起票なしで素早く直せます）。
+     1. **AI に初稿を作らせる（この時点ではコミットさせない）**: 系統①（開発用）と系統②（配布用）の役割を分けて初稿を作成させ、人間が確認すべき箇所を報告させます。
+     2. **人間がそれぞれの視点で読み直す**:
+        - **系統①（開発用）**: 対象環境・セットアップ・テスト手順・構成図に事実誤認がないか、ライセンス種別・著作権者表記（年・氏名）・第三者著作物表示が合っているかを確認します。
+        - **系統②（配布用）**: エンドユーザーが迷わず使える平易な表現になっているか、開発者向けの専門用語（`SW105` / `SW205` / `DADA` / `tests/` 等）が紛れ込んでいないか、利用条件・免責事項が意図どおりかを確認します。
+     3. **さらなる改訂を行う（AI に追加指示、または自分で直接修正）**: 直したい点が見つかったら、具体的な修正指示を AI へ出すか、エディタで自分が直接書き換えます。納得できたら最後に作業ブランチへコミットします。
+   - **系統別：AI へのチャット指示文例**:
+     - **系統① 開発用（GitHub 表示・開発者向け：ルート `README.md` / `LICENSE`）の初稿作成**:
+       ```text
+       今回の開発内容（SW105 / SW205 / 実装コード）に合わせて、GitHub 表示用・開発者向けのルート直下 README.md と LICENSE の初稿を作成・更新してください。
+       概要・環境要件・セットアップ・使い方・テスト実行方法・ライセンス（著作権者・第三者表示含む）を含め、まだコミットはせずに人間が確認すべき箇所を報告してください。
+       ```
+     - **系統② 配布用（エンドユーザー ZIP 同梱：`docs/dist/README_DIST.md` / `docs/dist/LICENSE_DIST.txt`）の初稿作成**:
+       ```text
+       エンドユーザー向けの配布 ZIP に同梱するため、docs/dist/README_DIST.md と docs/dist/LICENSE_DIST.txt を作成してください。
+       開発工程の専門用語（DADA・SW105・SW205・テスト詳細など）は省き、利用者が導入から基本操作・注意事項・ライセンスまで迷わず読める表現にして、まだコミットはせず確認要点を報告してください。
+       ```
+     - **人間確認後の追加改訂の指示例（自分で直接編集しても可）**:
+       ```text
+       作成した README_DIST.md と LICENSE_DIST.txt を確認しました。次の点を改訂してください。
+       1. README_DIST.md の冒頭に「このツールでできること」を 3 行で追加し、初心者向けの実行例を具体化する。
+       2. 専門用語（○○）を一般利用者向けの表現へ言い換える。
+       3. LICENSE_DIST.txt の著作権表記を「Copyright (c) 2026 ○○」へ修正し、利用上の免責表現を平易に整える。
+       ```
+     - **仕上げ（確定後のコミット指示例）**:
+       ```text
+       2 系統の README と LICENSE の内容を確認したので、変更内容を作業ブランチへコミットしてください。
+       ```
 2. **`main` ブランチへマージする**:
    変更差分に `.env.local` などの機密ファイルが含まれていないかを確認します。問題なければ、作業ブランチ（または Worktree の作業ブランチ）を `main` ブランチへマージしてください。
    - チャット指示例: `作業ブランチの変更内容を確認し、問題なければ main ブランチへマージしてください。`
@@ -647,7 +677,7 @@ DADA では、AI が Phase 1〜4 を進める **内側の開発** と、Phase 5 
 | **④** | **ASDoQ 6大品質特性の三層ロード＋反証駆動レビュー・図表規則** | [`.agents/skills/asdoq-reviewer/`](.agents/skills/asdoq-reviewer/SKILL.md) ＋ [`docs/guidelines/`](docs/guidelines/asdoq_checklist.md) |
 | **⑤** | **3層ハイブリッド検証（統合CLI＋形態素解析＋`gemini-decision-1`）** | [`tools/dada_verify.py`](tools/dada_verify.py) ＋ [`tools/asdoq_lint.py`](tools/asdoq_lint.py) ＋ [`tools/dada_check.py`](tools/dada_check.py) ＋ [`tools/dada_benchmark.py`](tools/dada_benchmark.py) |
 | **⑥** | **ポータブルコア層と Antigravity 最適化アダプター層の分離** | [`docs/guidelines/antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md) |
-| **⑦** | **v7.2.0 / v7.2.1 マイナ改訂最適化・計測基盤・段落分割・`auto` 既定化** | [`docs/guidelines/revision_guide.md`](docs/guidelines/revision_guide.md) ＋ [`tools/dada_metrics.py`](tools/dada_metrics.py) ＋ [`tools/dada_impact.py`](tools/dada_impact.py) ＋ [`tools/dada_regression.py`](tools/dada_regression.py) |
+| **⑦** | **v7.2.0〜v7.2.3 マイナ改訂最適化・計測基盤・段落分割・`auto` 既定化・配布標準化** | [`docs/guidelines/revision_guide.md`](docs/guidelines/revision_guide.md) ＋ [`tools/dada_metrics.py`](tools/dada_metrics.py) ＋ [`tools/dada_impact.py`](tools/dada_impact.py) ＋ [`tools/dada_regression.py`](tools/dada_regression.py) ＋ [`tools/package_release.py`](tools/package_release.py) |
 
 ### 工夫①：デフォルトは Markdown（`.md`）、指示で Office 文書・PDF へ変換
 
@@ -690,7 +720,7 @@ DADA では、AI が Phase 1〜4 を進める **内側の開発** と、Phase 5 
 
 `.agents/skills/` はツール非依存に保ち、Antigravity 固有の並列化や `/swarm` 方針は [`docs/guidelines/antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md) に分離しています。通常は単一セッションまたは `invoke_subagent` で省クォータ動作し、ユーザーが明示的に `/swarm` を指示したときのみ全6特性並列監査や複数 `UNIT` 並列実装を起動します。
 
-### 工夫⑦：マイナ改訂コスト最適化・計測基盤・段落分割と検証精度強化（v7.2.0 / v7.2.1）
+### 工夫⑦：マイナ改訂コスト最適化・計測基盤・段落分割と検証精度強化（v7.2.0〜v7.2.3）
 
 初版完成後に人が実動作を確認して行う変更の多くは、既存資産を再利用できる **マイナ改訂** です。v7.1.0 の改訂計測・多層デグレード防止を基盤に、**v7.2.0** では段落分割（1段落1トピック・3〜4文目安・サブ箇条書き展開）、パーサ堅牢化（サブ箇条書き結合・表内 `\|` 対応）、偽陽性削減、Phase 3 環境事前棚卸しおよび `context-reset` フェーズ限定検証を追加しました。
 
@@ -715,6 +745,11 @@ DADA では、AI が Phase 1〜4 を進める **内側の開発** と、Phase 5 
 6. **v7.2.1 運用性向上（`--decision1 auto` 既定化・README 明確化・Worktree 案内）**:
    - `asdoq_lint.py` / `dada_verify.py` の `--decision1` 既定を `auto` へ変更し、`GEMINI_API_KEY` 設定時は `gemini-decision-1` で誤検知を自動除外、未設定・課金切れ（HTTP `402`/`403`/クオータ系 `400`）・リトライ上限時は自動でローカル判定へ切り替えるようにしました（`.agents/AGENTS.md` および各スキルも同期）。
    - `README.md` に `gemini-decision-1` による性能向上結論・形態素解析 3 層処理の文章説明・Antigravity App「Work in a New Worktree」によるブランチ等価運用と `.env.local` 注意点を明記しました。
+7. **v7.2.3 実戦開発カイゼン（Office 変換修正・テスト分離・配布標準化・省クオータ運用）**:
+   - `tools/office_io.py` の番号付きリスト連番（DOCX/PDF/PPTX）と 2 段ネスト保持、PDF リスト項目内の `<br>` 改行反映、DOCX での `` **`code`** `` 入れ子書式および BOM 付き UTF-8 入力対応を修正しました。
+   - DADAProcess 本体文書・ガイドの保守テストを `tests_template/` へ分離し、案件リポジトリでルート `README.md` を差し替えても `python -m unittest discover -s tests` が衝突・スキップ 0 件で完走する構成にしました。
+   - 開発用ルート `README.md` / `LICENSE` と配布用 `docs/dist/README_DIST.md` / `docs/dist/LICENSE_DIST.txt` の 2 系統管理を標準化し、DADA 開発用資産を自動除外してクリーンな配布 ZIP を生成する [`tools/package_release.py`](tools/package_release.py) を追加しました。
+   - [`docs/guidelines/antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md) / [`docs/guidelines/agent_def_phase_addon.md`](docs/guidelines/agent_def_phase_addon.md) に大規模 Phase 4 向けの 3〜5 ユニット段階実行・最小読み込み再開手順を、[`docs/guidelines/revision_guide.md`](docs/guidelines/revision_guide.md) に Phase 5 ドキュメント系 Hotfix 軽量運用ルールを追記しました。
 
 ---
 
@@ -815,8 +850,9 @@ AI と長い対話を続けると、コンテキストの制約で過去の決�
 | [`docs/examples/`](docs/examples/README.md) | **プロンプト見本** | [`prompts_usage.md`](docs/examples/prompts_usage.md)（4パターン・壁打ち・マイナ改訂・用語集） |
 | [`docs/process/`](docs/process/README.md) | **状態・計測・評価記録** | `last_phase_summary.md`、`impl_progress.md`、検証レポート、`phase_metrics.jsonl`、`revision_benchmark_report.md`、`eval_report.md`、[`phase5_evaluation_guide.md`](docs/process/phase5_evaluation_guide.md) |
 | [`docs/artifacts/`](docs/artifacts/) | **開発成果物・帳票** | `SW105` / `SWP6` / `SW205` / `REV101_*` / `BUG101` |
-| [`tools/`](tools/README.md) | **決定論的ツール群** | `dada_verify.py`、`dada_metrics.py`、`dada_impact.py`、`dada_regression.py`、`dada_benchmark.py`、`dada_check.py`、`agent_def_check.py`、`asdoq_lint.py`、`style_check.py`、`office_io.py`、`export_skillset.py` |
-| [`tests/`](tests/) | **公式自動テスト** | `tools/` 配下の全モジュールを検証する 60 件の自動回帰テスト（`unittest`） |
+| [`tools/`](tools/README.md) | **決定論的ツール群** | `dada_verify.py`、`dada_metrics.py`、`dada_impact.py`、`dada_regression.py`、`dada_benchmark.py`、`dada_check.py`、`agent_def_check.py`、`asdoq_lint.py`、`style_check.py`、`office_io.py`、`export_skillset.py`、`package_release.py` |
+| [`tests/`](tests/) | **公式自動テスト（案件共通）** | `tools/` 配下の全モジュールを検証する自動回帰テスト（`unittest`。案件側で `README.md` を差し替えても衝突せず実行可能） |
+| `tests_template/` | **テンプレート本体検証テスト** | DADAProcess 本体固有の `README.md` やガイドライン記述を検証する保守用テスト（案件配布対象外） |
 | [`scratch/`](scratch/README.md) | **テンプレート保守用** | 本テンプレート自身のリンク・アンカー検査やメンテ用スクリプト（開発案件では不使用） |
 | [`.env.example`](.env.example) | **環境変数ひな形** | `.env.local` コピー元（`.gitignore` により機密は保護） |
 
@@ -843,7 +879,7 @@ AI と長い対話を続けると、コンテキストの制約で過去の決�
 | `asdoq-reviewer/` / `JP-Humanizer/` / `office-document/` | ASDoQ 反証駆動レビュー・意味保持日本語推敲・Office/PDF 入出力（単体利用可） |
 | `context-reset/` / `dada-check/` / `unit-test-generator/` / `document-writer/` / `context7-mcp/` | コンテキスト洗浄・機械検証委譲・単体テスト生成・文書書き出し・外部仕様参照 |
 
-### トークン最適化と安定動作の設計原則（v7.0 → v7.2.1）
+### トークン最適化と安定動作の設計原則（v7.0 → v7.2.3）
 
 - **憲法圧縮＋オンデマンド分離**: `.agents/AGENTS.md` を 12,288B 以下（実測 `11,257 bytes`）に保ち、詳細手順（`agent_def_phase_addon.md`・`revision_guide.md`）は必要時のみ読み込みます。
 - **統合検証とキャッシュ・差分実行**: `dada_verify.py` が複数ツールを 1 プロセスで実行し、`--reuse-cache` と `--changed-ids --focus-changed` で無駄な再走査と読込バイト数を抑えます。
@@ -857,33 +893,92 @@ AI と長い対話を続けると、コンテキストの制約で過去の決�
 
 DADA プロセスで開発を進めると、1つのフォルダ内に **「DADA プロセス本体の資産」** と **「開発した成果物（＋開発文書）」** が同居します。開発したプログラムやエージェント定義を他者へ配布・本番利用するときは、元の開発リポジトリ（今後のマイナ改訂用）を手元に残します。そのうえで、**開発成果だけを取り出して別フォルダや別リポジトリへコピーする**運用をおすすめします。
 
-### DADA テンプレート資産と「開発成果」の分離
+### DADA テンプレート資産と「開発成果」の分離（2 種類の README / LICENSE 管理）
+
+開発用リポジトリ（GitHub 表示・開発者向け）のルート直下 `README.md` / `LICENSE` とは別に、エンドユーザー配布 ZIP へ同梱する案内・権利文書は **`docs/dist/README_DIST.md`** と **`docs/dist/LICENSE_DIST.txt`** として管理し、配布パッケージ作成時に ZIP 直下の `README.md` / `LICENSE` へリネーム同梱します。
 
 | 開発対象 | 取り出すもの（配布・運用に使う成果） | 除外するもの（DADA 本体の開発用資産） |
 | :--- | :--- | :--- |
-| **従来型プログラム（P）** | ソースコード（`src/` 等）、依存定義（`requirements.txt` / `package.json` 等）、案件用テスト、必要な開発文書（`docs/artifacts/` や `docs/artifacts/office/`）、**配布先用の `README.md`（プログラムの概要・機能説明・起動手順）と `LICENSE` 文書** | `.agents/AGENTS.md`、`.agents/skills/`、`docs/guidelines/`、`docs/templates/`、`docs/examples/`、`docs/process/`、`tools/dada_*.py` 等、テンプレート自身の `tests/`・`scratch/` |
-| **エージェント定義（A）** | 開発したスキル（`.agents/skills/<作成スキル>/`）、専用ルール（作成時）、専用補助ツール（例: `tools/<専用ツール>`）、依存定義、評価記録・開発文書（`docs/artifacts/`・`docs/process/eval_report.md`）、**配布先用の `README.md`（エージェントの概要・機能説明・利用手順）と `LICENSE` 文書** | DADA 本体の `.agents/AGENTS.md`、DADA 標準スキル群（`dada-process/`・`requirements-engineer/` 等 ※作成したエージェントが依存する既存スキルは除く）、`docs/guidelines/`、`docs/templates/`、`tools/dada_*.py` 等、`scratch/` |
+| **従来型プログラム（P）** | ソースコード（`src/` 等）、依存定義（`requirements.txt` / `package.json` 等）、案件用テスト（`tests/`）、必要な開発文書（`docs/artifacts/` や `docs/artifacts/office/`）、**`docs/dist/README_DIST.md` → ZIP 直下 `README.md`・`docs/dist/LICENSE_DIST.txt` → ZIP 直下 `LICENSE`** | `.agents/AGENTS.md`、`.agents/skills/`、`docs/guidelines/`、`docs/templates/`、`docs/examples/`、`docs/process/`、`docs/dist/`（元パス）、`tools/dada_*.py`・`tools/package_release.py` 等、開発用ルート `README.md` / `LICENSE`、`tests_template/`、`scratch/`、`.env` / `.env.local` / `.git/` |
+| **エージェント定義（A）** | 開発したスキル（`.agents/skills/<作成スキル>/`）、専用ルール（作成時）、専用補助ツール（例: `tools/<専用ツール>`）、案件用テスト（`tests/`）、依存定義、評価記録・開発文書（`docs/artifacts/`・`docs/process/eval_report.md`）、**`docs/dist/README_DIST.md` → ZIP 直下 `README.md`・`docs/dist/LICENSE_DIST.txt` → ZIP 直下 `LICENSE`** | DADA 本体の `.agents/AGENTS.md`、DADA 標準スキル 17 本（`dada-process/`・`requirements-engineer/` 等 ※作成したエージェントが依存するスキルのみ `--include` で明示同梱）、`docs/guidelines/`、`docs/templates/`、`docs/process/`、`docs/dist/`（元パス）、`tools/dada_*.py`・`tools/package_release.py` 等、開発用ルート `README.md` / `LICENSE`、`tests_template/`、`scratch/`、`.env` / `.env.local` / `.git/` |
 
 > [!NOTE]
 > - **`.agents/AGENTS.md` を除外する理由**: エージェント定義を取り出す際に DADA 本体の `.agents/AGENTS.md` や `dada-process/` を含めないことで、配布先でエージェントを動かしたときに DADA の開発工程が意図せず起動するのを防げます。
-> - **配布先用の `README.md` と `LICENSE` を新しく用意する**: 本リポジトリ直下の `README.md` と `LICENSE` は DADAProcess 本体用のため、そのまま流用しません。開発したプログラム／エージェント定義の説明を記した `README.md` と、ご自身の著作権・利用条件を記した `LICENSE` 文書を作成して同梱してください。なお、既存の DADA スキルを同梱した場合は、そこに含まれる第三者ライセンス表示も保持してください。
+> - **2 種類の `README` と `LICENSE` を分けて管理する理由**: リポジトリ直下の `README.md` / `LICENSE` は開発者・コントリビュータ向け（ビルド手順・保守ガイド含む）に保ち、エンドユーザーには専門用語や開発手順を含まない `docs/dist/README_DIST.md` / `docs/dist/LICENSE_DIST.txt` を ZIP 直下の `README.md` / `LICENSE` として届けるためです。既存 DADA スキル（`office-document` 等）を `--include` で同梱する場合は、そこに含まれる第三者ライセンス表示も保持してください。
 
-### 開発成果だけを取り出す方法
+### 開発成果だけを取り出す方法（配布 ZIP 生成）
 
-#### 方法A（おすすめ）：AI に `SW205` の成果物パス一覧から取り出させる
-`docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md` には全ユニットの成果物パスが記録されているため、チャットで次のように指示すると抽出と配布用 `README.md`・`LICENSE` の作成をまとめて行えます。
+#### 方法A（最も確実・おすすめ）：汎用配布スクリプト `tools/package_release.py` でクリーンな配布 ZIP を生成する
+[`tools/package_release.py`](tools/package_release.py) を使うと、DADA 本体の開発用資産（`.agents/AGENTS.md`・DADA 標準スキル 17 本・DADA 標準ツール 14 ファイル・`docs/{guidelines,templates,examples,process}`・`tests_template/`・`scratch/`・`.env.local`・`.git/`）を自動除外し、`docs/dist/README_DIST.md` と `docs/dist/LICENSE_DIST.txt` を ZIP 直下 `README.md` / `LICENSE` へリネーム同梱したクリーンな配布 ZIP を生成できます。
 
-```text
-このプロジェクトの SW205 の構成一覧をもとに、DADAプロセス本体の資産（.agents/AGENTS.md、DADA標準スキル群、tools/dada_*.py、docs/guidelines/、scratch/ 等）を除いた「開発成果物」と「必要な開発文書（docs/artifacts/ 等）」だけを ../release_<プロジェクト名>/ へ取り出してください。
-あわせて、次の2つの文書も配布先フォルダ直下へ作成して同梱してください。
-1. README.md（開発したプログラム／エージェント定義の概要・機能説明・前提環境・起動手順・利用方法）
-2. LICENSE（開発した成果物に対する著作権・利用条件。既存のDADAスキル等を同梱した場合はその第三者ライセンス表示も保持）
+**事前準備**: リポジトリ内に `docs/dist/README_DIST.md` と `docs/dist/LICENSE_DIST.txt` を用意します。そのうえで、**配布対象に合わせてパターン A またはパターン B のどちらか一方だけを選び**、各パターンの **Step 1（一覧確認）→ Step 2（ZIP 生成）** の順に実行してください（A と B の両方を実行する必要はありません）。
+
+> [!TIP]
+> **パターン A とパターン B の選び方（DADA 標準スキル・ツールへの依存判定方法）**
+> 「作ったものが配布先で動くときに、DADA 本体の既存スキルや `tools/` を呼び出すか」で判断します。開発工程だけに使ったスキル（`dada-process`・`requirements-engineer`・`programmer`・`dada_verify.py` 等）は配布後に使わないため同梱しません。
+>
+> 1. **設計書（`SW205`）や自作ファイルを確認する**:
+>    - `docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md` の依存欄や、自作の `.agents/skills/<作成スキル>/SKILL.md`・ソースコード内に、下表のような既存スキル／ツールへの参照（例：`tools/office_io.py` 実行や `office-document` スキル呼び出し）が書かれていれば **パターン B**、書かれていなければ **パターン A** です。
+> 2. **代表的な「パターン B が必要になるケース」対照表**:
+>    | 配布先で実行したい機能 | 追加同梱（`--include`）が必要な代表例 |
+>    | :--- | :--- |
+>    | Word / Excel / PowerPoint / PDF の変換・編集 | `--include .agents/skills/office-document --include tools/office_io.py`（雛形利用時は `--include docs/templates/office` も） |
+>    | AI-Slop 除去・自然な日本語への推敲 | `--include .agents/skills/JP-Humanizer --include tools/style_check.py` |
+>    | ASDoQ 文書品質レビュー | `--include .agents/skills/asdoq-reviewer --include tools/asdoq_lint.py --include tools/asdoq_dictionary.json` |
+> 3. **迷ったときは AI に判定させる（または別フォルダ解凍で確認する）**:
+>    - チャットで次のように依頼すると、必要な `--include` オプションを機械的に洗い出せます。
+>      `「このプロジェクトの成果物が配布先で動作するために、DADA 標準スキルや tools/ 配下の既存ツールへの依存があるか確認し、package_release.py をパターン A とパターン B のどちらで実行すべきか、具体的なコマンドを提示してください。」`
+>    - また、まず **パターン A** で作成した ZIP を別フォルダへ解凍して実機テストし、ファイル不足エラーが出た場合だけ不足パスを `--include` へ足して再作成する運用も安全です。
+
+- **パターン A（通常配布：プログラム本体、または DADA 標準スキルに依存しない独自エージェント定義）**
+  - **順番**: まず Step 1（`--dry-run`）で同梱一覧を確認し、問題がなければ `--dry-run` を外した Step 2 を実行します。
+  - **ZIP の生成先**: `--output` で指定した **`dist/my_release.zip`**（リポジトリ直下の `dist/` フォルダ内）に作成されます（`--output` を省略した場合は `dist/<リポジトリフォルダ名>_release.zip`）。
+
+```bash
+# [パターン A / Step 1] 配布 ZIP へ入るファイル一覧を事前確認（--dry-run のため ZIP はまだ作られない）
+python tools/package_release.py --root . --output dist/my_release.zip --dry-run
+
+# [パターン A / Step 2] 問題なければ --dry-run を外して本番の配布 ZIP を生成（-> dist/my_release.zip）
+python tools/package_release.py --root . --output dist/my_release.zip
 ```
 
-#### 方法B：手動で必要なファイルだけをコピーする
+- **パターン B（追加同梱あり：既存 DADA スキル `office-document` や `tools/office_io.py` を利用するエージェント定義）**
+  - パターン A との違いは **`--include` / `--exclude` を付ける点だけ** です。`office-document` や `tools/office_io.py` 等は既定では自動除外されるため、作成物の動作に必要な既存資産だけを `--include` で追加指定します（逆にログ等を入れたくない場合は `--exclude` を指定）。
+  - **順番**: 同じく Step 1（`--dry-run`）で追加同梱が反映された一覧を確認し、問題がなければ `--dry-run` を外した Step 2 を実行します。
+  - **ZIP の生成先**: `--output` で指定した **`dist/my_agent_release.zip`** に作成されます。
+
+```bash
+# [パターン B / Step 1] 追加同梱・追加除外を含めたファイル一覧を事前確認（ZIP はまだ作られない）
+python tools/package_release.py --root . --output dist/my_agent_release.zip --include .agents/skills/office-document --include tools/office_io.py --exclude "*.log" --dry-run
+
+# [パターン B / Step 2] 問題なければ --dry-run を外して本番の配布 ZIP を生成（-> dist/my_agent_release.zip）
+python tools/package_release.py --root . --output dist/my_agent_release.zip --include .agents/skills/office-document --include tools/office_io.py --exclude "*.log"
+```
+
+- **生成後のイメージ（`dist/my_release.zip` / `dist/my_agent_release.zip` を解凍した直下）**:
+  - 実行後にコンソールへ `PACKAGE-RELEASE: OK | mode=build | included=... | excluded=... | output=.../dist/my_release.zip` の 1 行が表示されます。解凍すると直下に配布用 `README.md`・`LICENSE` と開発成果物だけが並び、`.agents/AGENTS.md` や `docs/guidelines/` などは含まれません。
+
+```text
+my_release.zip（解凍後のフォルダ直下）
+├── README.md                  <- docs/dist/README_DIST.md から自動リネーム配置
+├── LICENSE                    <- docs/dist/LICENSE_DIST.txt から自動リネーム配置
+├── src/（または .agents/skills/<作成したスキル>/ など開発成果物）
+├── tests/                     <- 案件用テスト一式（tests_template/ は除外済）
+└── docs/artifacts/            <- 必要な開発文書（office/ 配下含む）
+```
+
+#### 方法B：AI に `SW205` の成果物パス一覧から取り出させる（フォルダコピー）
+`docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md` には全ユニットの成果物パスが記録されているため、チャットで次のように指示すると抽出と `docs/dist/README_DIST.md` / `LICENSE_DIST.txt` からのリネーム同梱をまとめて行えます。
+
+```text
+このプロジェクトの SW205 の構成一覧をもとに、DADAプロセス本体の資産（.agents/AGENTS.md、DADA標準スキル群、tools/dada_*.py、docs/guidelines/、tests_template/、scratch/ 等）を除いた「開発成果物」と「必要な開発文書（docs/artifacts/ 等）」だけを ../release_<プロジェクト名>/ へ取り出してください。
+あわせて、docs/dist/README_DIST.md を配布先直下の README.md へ、docs/dist/LICENSE_DIST.txt を配布先直下の LICENSE へリネーム同梱してください（未作成の場合は開発成果物に合わせて新規作成）。
+```
+
+#### 方法C：手動で必要なファイルだけをコピーする
 - **従来型プログラムの場合**: 作成したソースコード一式、依存定義ファイル、必要な設定見本（`.env.example` 等）、および納品用の開発文書（`docs/artifacts/` または `office-document` で変換した `docs/artifacts/office/`）を新しいフォルダへコピーします。
 - **エージェント定義の場合**: 開発したスキルフォルダ（`.agents/skills/<作成したスキル名>/`）、専用ツールやスクリプト、依存定義ファイル、および評価記録・開発文書（`docs/artifacts/`・`docs/process/eval_report.md`）を新しいフォルダへコピーします。作成したエージェントが `office-document` や `JP-Humanizer` 等の既存 DADA スキルを参照している場合は、それらのスキルと対応ツールも同梱してください（[`tools/export_skillset.py`](tools/export_skillset.py) で単体スキルセットを切り出すこともできます）。
-- **配布先用 `README.md` と `LICENSE` の作成（共通）**: 取り出したフォルダ直下へ、開発したプログラム／エージェント定義の概要・機能説明・前提環境・使い方をまとめた `README.md` を作成します。あわせて、開発した成果物用の `LICENSE` 文書も同梱してください（既存 DADA スキルを同梱した場合は第三者ライセンス表示も保持）。
+- **配布先用 `README.md` と `LICENSE` の配置（共通）**: 取り出したフォルダ直下へ `docs/dist/README_DIST.md` を `README.md` に、`docs/dist/LICENSE_DIST.txt` を `LICENSE` にリネームして配置します（既存 DADA スキルを同梱した場合は第三者ライセンス表示も保持）。
 
 ### 取り出した「プログラム」の動かし方
 
@@ -930,7 +1025,7 @@ Antigravity CLI（`agy`）や Codex CLI、Claude Code CLI、GitHub Copilot CLI �
 2. **帳票による非同期コラボ**: 修正要望はチャットだけでなく `docs/artifacts/REV101_*.md` へ直接書いても伝わります。運用中のバグは `BUG101_バグ管理表.md` に書くと Phase 4 へ戻って修正します。
 3. **トレーサビリティ・マトリクス（推奨）**: Phase 末に「`TM101` も更新して」と頼むと `REQ` ↔ `UNIT` ↔ `TC` の対応を一覧できます。
 4. **手元での機械検証と改訂効果の計測**: `python tools/dada_verify.py --phase <1..4> --summary`（Phase 4 は `dada_check.py report` も実行）で品質を確認できます。改訂時は `dada_impact.py` / `dada_regression.py` でデグレードを防ぎ、`dada_metrics.py report` や `dada_benchmark.py --compare-logs` で時間・コスト削減率を数値で確認できます（詳細: [`tools/README.md`](tools/README.md)）。
-5. **長い Phase 4 の中断耐性**: 実装進捗は `docs/process/impl_progress.md` に記録されるため、会話が切れても「実装進捗台帳の続きから再開して」で続行できます。
+5. **長い Phase 4 の中断耐性と省クオータ段階実行**: 実装進捗は `docs/process/impl_progress.md` に記録されるため、会話が切れても「実装進捗台帳の続きから再開して」で続行できます。複数ユニットの段階実行や最小読込再開の運用手順は [`docs/guidelines/antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md) 第 4 節を参照してください。
 6. **厳密な ASDoQ 校正**: 通常は軽量チェックリストで高速に走りますが、「**ASDoQ文書品質モデルに基づき厳密にレビューして**」と指定するとフル版で徹底監査します。
 7. **マイナ改訂のスケール判定とデグレード防止**: `Hotfix` / `Minor(設計無変更)` / `Minor(軽微設計差分)` / `Major` の 4 分岐を自動判定し、`Minor` 時のみ **Phase 1+2 統合ゲート（オプション）** を選択できます。凍結範囲（変更セット外 ID・ファイル）と全自動テストは機械的に保護されます。
 8. **Phase 5 評価ガイドの活用（任意）**: [`docs/process/phase5_evaluation_guide.md`](docs/process/phase5_evaluation_guide.md) に沿って動作確認できます。総合テストは Phase 4 完了済みのため、`SWP6` への追記は不要です。
@@ -1022,7 +1117,7 @@ git remote set-url origin https://github.com/yamaPiT/DADAProcess.git
 <a id="ライセンス"></a>
 ## 📄 ライセンス・著作権表示 (License & Attributions)
 
-DADAプロセス（ワークスペースルール・スキル定義・改訂ガイドライン・テンプレート・検証／計測／影響解析／回帰検証スクリプト一式）は [MIT License](LICENSE)（`Copyright (c) 2026 YAMAMOTO Masaki (yamaPiT)`）の下で公開しています。
+DADAプロセス（ワークスペースルール・スキル定義・改訂ガイドライン・テンプレート・検証／計測／影響解析／回帰検証／配布パッケージ生成スクリプト一式）は [MIT License](LICENSE)（`Copyright (c) 2026 YAMAMOTO Masaki (yamaPiT)`）の下で公開しています。
 
 ### 収録・改変している第三者著作物と参考文献
 
@@ -1038,6 +1133,6 @@ DADAプロセス（ワークスペースルール・スキル定義・改訂ガ�
   - 情報処理推進機構（IPA）『[ESPR Ver.2.0：組込みソフトウェア向け開発プロセスガイド](https://www.ipa.go.jp/archive/publish/secbooks20071119.html)』
   - Anthropic『[Building Effective Agents](https://www.anthropic.com/research/building-effective-agents)』（`docs/guidelines/agent_design_principles.md`）
   - IEEE Std 29148-2018（`docs/templates/IEEE29148_2018_SRS.md` は独自記述ひな形）
-- **同梱なしの外部パッケージ／API**: `tools/*.py`（`dada_metrics.py`, `dada_impact.py`, `dada_regression.py`, `dada_verify.py`, `dada_benchmark.py` 等）および `tests/*.py`（標準 `unittest`）は、v7.2.1 改訂でも新規の外部パッケージ同梱を追加せず Python 3.8+ 標準ライブラリのみで基本動作します（既定 `--decision1 auto` は `GEMINI_API_KEY` 設定時のみ `gemini-decision-1` を呼び出し、未設定・課金切れ・失敗時は標準ライブラリ構成のローカルモードへ自動切替します）。任意導入する `janome` や Office ライブラリ、API（`gemini-decision-1`, `context7`）には各提供元の規約が適用されます。
+- **同梱なしの外部パッケージ／API**: `tools/*.py`（`dada_metrics.py`, `dada_impact.py`, `dada_regression.py`, `dada_verify.py`, `dada_benchmark.py`, `package_release.py` 等）、`tests/*.py`、および `tests_template/*.py`（標準 `unittest`）は、v7.2.3 改訂でも新規の外部パッケージ同梱を追加せず Python 3.8+ 標準ライブラリのみで基本動作します（既定 `--decision1 auto` は `GEMINI_API_KEY` 設定時のみ `gemini-decision-1` を呼び出し、未設定・課金切れ・失敗時は標準ライブラリ構成のローカルモードへ自動切替し、`package_release.py` も標準ライブラリのみで外部通信を行いません）。任意導入する `janome` や Office ライブラリ、API（`gemini-decision-1`, `context7`）には各提供元の規約が適用されます。
 
 <!-- UNIT-006 / REQ-004, REQ-005 -->

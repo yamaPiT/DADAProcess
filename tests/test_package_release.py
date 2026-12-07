@@ -1,0 +1,335 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+ファイル名：tests/test_package_release.py
+バージョン番号：1.0.0
+作成日：2026-12-06
+プログラマ名：DADA Programmer Agent
+ファイルの概要：
+    DADAプロセス v7.2.3 改訂における UNIT-003 (tools/package_release.py) の
+    汎用配布 ZIP 生成機能（既定除外確定集合、README_DIST/LICENSE_DIST リネーム格納、
+    自己巻き込み防止、ドライラン・追加同梱/除外、異常系終了コード 1/2・原子的置換、
+    500 ファイル 5 秒以内性能、および BOM/cp932/UTF-8 互換）を検証する単体テストスイート。
+対応機能ID（トレーサビリティ）：
+    UNIT-003 (REQ-003) / TC-008, TC-009, TC-010, TC-014
+"""
+
+from __future__ import annotations
+
+import io
+import os
+import sys
+import tempfile
+import time
+import unittest
+import zipfile
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+TOOLS_DIR = REPO_ROOT / "tools"
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+import package_release  # noqa: E402
+
+
+def _create_mock_project(root: Path) -> None:
+    """疑似案件リポジトリ（DADA資産＋案件独自資産＋配布用2文書）を構築する。"""
+    # 案件独自成果物
+    (root / "src").mkdir(parents=True, exist_ok=True)
+    (root / "src" / "main.py").write_text("print('hello')\n", encoding="utf-8")
+    (root / ".agents" / "skills" / "landvalue-calc").mkdir(parents=True, exist_ok=True)
+    (root / ".agents" / "skills" / "landvalue-calc" / "SKILL.md").write_text("# LandValue\n", encoding="utf-8")
+    (root / "tools").mkdir(parents=True, exist_ok=True)
+    (root / "tools" / "custom_helper.py").write_text("# custom\n", encoding="utf-8")
+    (root / "docs" / "artifacts").mkdir(parents=True, exist_ok=True)
+    (root / "docs" / "artifacts" / "manual.pdf").write_bytes(b"%PDF-1.4\n")
+    (root / "tests").mkdir(parents=True, exist_ok=True)
+    (root / "tests" / "test_custom.py").write_text("import unittest\n", encoding="utf-8")
+
+    # 配布用2文書
+    (root / "docs" / "dist").mkdir(parents=True, exist_ok=True)
+    (root / "docs" / "dist" / "README_DIST.md").write_text(
+        "# 配布用マニュアル\n利用者向け説明。\n", encoding="utf-8", newline="\n"
+    )
+    (root / "docs" / "dist" / "LICENSE_DIST.txt").write_text(
+        "MIT License (End User)\n", encoding="utf-8", newline="\n"
+    )
+
+    # 開発用ルート文書
+    (root / "README.md").write_text("# 開発者向けリポジトリREADME\n", encoding="utf-8")
+    (root / "LICENSE").write_text("Dev License\n", encoding="utf-8")
+
+    # 既定除外対象の DADA 開発用資産
+    (root / ".agents" / "AGENTS.md").write_text("# Constitution\n", encoding="utf-8")
+    (root / ".agents" / "skills" / "dada-process").mkdir(parents=True, exist_ok=True)
+    (root / ".agents" / "skills" / "dada-process" / "SKILL.md").write_text("# DADA\n", encoding="utf-8")
+    (root / ".agents" / "skills" / "office-document").mkdir(parents=True, exist_ok=True)
+    (root / ".agents" / "skills" / "office-document" / "SKILL.md").write_text("# Office\n", encoding="utf-8")
+    (root / "tools" / "dada_verify.py").write_text("# verify\n", encoding="utf-8")
+    (root / "tools" / "office_io.py").write_text("# office_io\n", encoding="utf-8")
+    (root / "tools" / "package_release.py").write_text("# self\n", encoding="utf-8")
+    (root / "docs" / "guidelines").mkdir(parents=True, exist_ok=True)
+    (root / "docs" / "guidelines" / "revision_guide.md").write_text("# guide\n", encoding="utf-8")
+    (root / "docs" / "templates").mkdir(parents=True, exist_ok=True)
+    (root / "docs" / "templates" / "sample.md").write_text("# tpl\n", encoding="utf-8")
+    (root / "docs" / "examples").mkdir(parents=True, exist_ok=True)
+    (root / "docs" / "examples" / "ex.md").write_text("# ex\n", encoding="utf-8")
+    (root / "docs" / "process").mkdir(parents=True, exist_ok=True)
+    (root / "docs" / "process" / "impl_progress.md").write_text("# prog\n", encoding="utf-8")
+    (root / "tests_template").mkdir(parents=True, exist_ok=True)
+    (root / "tests_template" / "test_tpl.py").write_text("# tpl test\n", encoding="utf-8")
+    (root / "scratch").mkdir(parents=True, exist_ok=True)
+    (root / "scratch" / "memo.txt").write_text("memo\n", encoding="utf-8")
+    (root / ".env.local").write_text("GEMINI_API_KEY=SECRET\n", encoding="utf-8")
+    (root / ".env").write_text("SECRET=1\n", encoding="utf-8")
+    (root / ".git").mkdir(parents=True, exist_ok=True)
+    (root / ".git" / "config").write_text("[core]\n", encoding="utf-8")
+    (root / "src" / "__pycache__").mkdir(parents=True, exist_ok=True)
+    (root / "src" / "__pycache__" / "main.cpython-315.pyc").write_bytes(b"\x00\x01")
+    (root / "src" / "temp.pyc").write_bytes(b"\x00")
+    (root / "src" / ".DS_Store").write_bytes(b"\x00")
+
+
+class TestPackageReleaseUnit003(unittest.TestCase):
+    """UNIT-003 (REQ-003): tools/package_release.py 汎用配布 ZIP 生成 CLI テスト。"""
+
+    def test_tc008_build_clean_zip_self_exclusion_and_performance(self) -> None:
+        """TC-008 (UNIT-003 / REQ-003): クリーンZIP生成・リネーム配置・自己巻き込み防止・500ファイル5秒以内を検証する。"""
+        # Arrange (準備): 疑似案件リポジトリに500個の成果物ファイルを追加し、ルート内へ出力ZIPを指定する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir) / "landvalue_proj"
+            root.mkdir()
+            _create_mock_project(root)
+            bulk_dir = root / "data"
+            bulk_dir.mkdir()
+            for idx in range(500):
+                (bulk_dir / f"item_{idx:03d}.txt").write_text(f"data-{idx}\n", encoding="utf-8")
+            out_zip = root / "dist" / "release.zip"
+
+            # Act (実行): package_release.main を通常実行し経過時間を計測する
+            out_buf = io.StringIO()
+            t0 = time.perf_counter()
+            with redirect_stdout(out_buf):
+                rc = package_release.main(["--root", str(root), "--output", str(out_zip)])
+            elapsed = time.perf_counter() - t0
+
+            # Assert (検証): 終了コード0、5秒以内、1行要約、ZIP直下リネーム同梱、除外対象0件、自己巻き込みなし
+            self.assertEqual(rc, 0)
+            self.assertLess(elapsed, 5.0)
+            self.assertIn("PACKAGE-RELEASE: OK | mode=build |", out_buf.getvalue())
+            self.assertTrue(out_zip.is_file())
+
+            with zipfile.ZipFile(str(out_zip), "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn("README.md", names)
+                self.assertIn("LICENSE", names)
+                self.assertEqual(zf.read("README.md").decode("utf-8"), "# 配布用マニュアル\n利用者向け説明。\n")
+                self.assertEqual(zf.read("LICENSE").decode("utf-8"), "MIT License (End User)\n")
+                self.assertIn("src/main.py", names)
+                self.assertIn(".agents/skills/landvalue-calc/SKILL.md", names)
+                self.assertIn("tools/custom_helper.py", names)
+                self.assertIn("docs/artifacts/manual.pdf", names)
+                self.assertIn("tests/test_custom.py", names)
+                self.assertNotIn("dist/release.zip", names)
+
+                forbidden_entries = (
+                    ".agents/AGENTS.md",
+                    ".agents/skills/dada-process/SKILL.md",
+                    ".agents/skills/office-document/SKILL.md",
+                    "tools/dada_verify.py",
+                    "tools/office_io.py",
+                    "tools/package_release.py",
+                    "docs/guidelines/revision_guide.md",
+                    "docs/templates/sample.md",
+                    "docs/examples/ex.md",
+                    "docs/process/impl_progress.md",
+                    "docs/dist/README_DIST.md",
+                    "docs/dist/LICENSE_DIST.txt",
+                    "tests_template/test_tpl.py",
+                    "scratch/memo.txt",
+                    ".env.local",
+                    ".env",
+                    ".git/config",
+                    "src/__pycache__/main.cpython-315.pyc",
+                    "src/temp.pyc",
+                    "src/.DS_Store",
+                )
+                for bad in forbidden_entries:
+                    self.assertNotIn(bad, names, msg=f"除外対象が混入しました: {bad}")
+
+    def test_tc009_dry_run_summary_include_and_exclude_options(self) -> None:
+        """TC-009 (UNIT-003 / REQ-003): --dry-run、--summary、--include、--exclude の動作を検証する。"""
+        # Arrange (準備): 疑似案件リポジトリを用意する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir) / "proj"
+            root.mkdir()
+            _create_mock_project(root)
+            (root / "src" / "local_debug.log").write_text("debug\n", encoding="utf-8")
+            dry_zip = Path(tmpdir) / "dry.zip"
+            real_zip = Path(tmpdir) / "custom.zip"
+
+            # Act (実行): --dry-run（詳細あり）と --dry-run --summary、および --include/--exclude 付きビルドを実行
+            dry_out = io.StringIO()
+            with redirect_stdout(dry_out):
+                rc_dry = package_release.main(["--root", str(root), "--output", str(dry_zip), "--dry-run"])
+
+            sum_out = io.StringIO()
+            with redirect_stdout(sum_out):
+                rc_sum = package_release.main(["--root", str(root), "--output", str(dry_zip), "--dry-run", "--summary"])
+
+            build_out = io.StringIO()
+            with redirect_stdout(build_out):
+                rc_build = package_release.main([
+                    "--root", str(root),
+                    "--output", str(real_zip),
+                    "--include", "tools/office_io.py",
+                    "--include", ".agents/skills/office-document",
+                    "--exclude", "*.log",
+                ])
+
+            # Assert (検証): ドライランでZIP未生成・出力差異確認、ビルドで指定どおりエントリが増減すること
+            self.assertEqual(rc_dry, 0)
+            self.assertFalse(dry_zip.exists())
+            self.assertIn("INCLUDE: src/main.py", dry_out.getvalue())
+            self.assertIn("PACKAGE-RELEASE: OK | mode=dry-run |", dry_out.getvalue())
+
+            self.assertEqual(rc_sum, 0)
+            self.assertNotIn("INCLUDE:", sum_out.getvalue())
+            self.assertIn("PACKAGE-RELEASE: OK | mode=dry-run |", sum_out.getvalue())
+
+            self.assertEqual(rc_build, 0)
+            with zipfile.ZipFile(str(real_zip), "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn("tools/office_io.py", names)
+                self.assertIn(".agents/skills/office-document/SKILL.md", names)
+                self.assertNotIn("src/local_debug.log", names)
+
+    def test_tc010_abnormal_validation_and_io_errors_leave_no_artifacts(self) -> None:
+        """TC-010 (UNIT-003 / REQ-003): 異常系（欠損/0件/機密/パストラバーサル/外リンク/不在ルート/引数不正/書込失敗）を検証する。"""
+        # Arrange (準備): 各種異常系シナリオ用のディレクトリを作成する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = Path(tmpdir)
+            outside = base / "outside_secret.txt"
+            outside.write_text("TOP SECRET\n", encoding="utf-8")
+
+            # ケース1: README_DIST.md 欠損 -> 終了コード 1
+            r_no_readme = base / "no_readme"
+            r_no_readme.mkdir()
+            _create_mock_project(r_no_readme)
+            (r_no_readme / "docs" / "dist" / "README_DIST.md").unlink()
+            zip_1 = base / "out1.zip"
+
+            # ケース2: LICENSE_DIST.txt 欠損 -> 終了コード 1
+            r_no_lic = base / "no_lic"
+            r_no_lic.mkdir()
+            _create_mock_project(r_no_lic)
+            (r_no_lic / "docs" / "dist" / "LICENSE_DIST.txt").unlink()
+
+            # ケース3: 成果物 0 件（dist 2文書のみ存在するプロジェクト） -> 終了コード 1
+            r_empty = base / "empty_proj"
+            (r_empty / "docs" / "dist").mkdir(parents=True)
+            (r_empty / "docs" / "dist" / "README_DIST.md").write_text("# R\n", encoding="utf-8")
+            (r_empty / "docs" / "dist" / "LICENSE_DIST.txt").write_text("L\n", encoding="utf-8")
+
+            # ケース4: 正常プロジェクトに対する .env / .env.local / .git / .. / ルート外symlink / 書込失敗
+            r_ok = base / "ok_proj"
+            r_ok.mkdir()
+            _create_mock_project(r_ok)
+
+            # Act / Assert (実行・検証): 終了コード 1 系の全ケースでZIP未生成・標準エラー出力を確認
+            for label, argv in (
+                ("no_readme", ["--root", str(r_no_readme), "--output", str(zip_1)]),
+                ("no_lic", ["--root", str(r_no_lic), "--output", str(zip_1)]),
+                ("empty_proj", ["--root", str(r_empty), "--output", str(zip_1)]),
+                ("inc_env", ["--root", str(r_ok), "--output", str(zip_1), "--include", ".env"]),
+                ("inc_env_local", ["--root", str(r_ok), "--output", str(zip_1), "--include", ".env.local"]),
+                ("inc_git", ["--root", str(r_ok), "--output", str(zip_1), "--include", ".git"]),
+                ("traversal", ["--root", str(r_ok), "--output", str(zip_1), "--include", "../outside_secret.txt"]),
+            ):
+                err = io.StringIO()
+                with redirect_stderr(err), redirect_stdout(io.StringIO()):
+                    rc = package_release.main(argv)
+                self.assertEqual(rc, 1, msg=f"{label}: err={err.getvalue()}")
+                self.assertTrue(err.getvalue().strip(), msg=f"{label}: stderr empty")
+                self.assertFalse(zip_1.exists(), msg=f"{label}: zip created")
+
+            # ルート外シンボリックリンク検査（OS権限に依存せず _is_within 境界経由で必ず実行・検証する）
+            with mock.patch.object(package_release, "_is_within", return_value=False):
+                err_sym = io.StringIO()
+                with redirect_stderr(err_sym), redirect_stdout(io.StringIO()):
+                    rc_sym = package_release.main(["--root", str(r_ok), "--output", str(zip_1), "--include", "src/main.py"])
+                self.assertEqual(rc_sym, 1)
+                self.assertIn("シンボリックリンク", err_sym.getvalue())
+                self.assertFalse(zip_1.exists())
+
+            # Act / Assert (実行・検証): 不在ルート / 不正CLI引数 / 書込失敗 -> 終了コード 2・一時ファイル非残存
+            err_missing = io.StringIO()
+            with redirect_stderr(err_missing), redirect_stdout(io.StringIO()):
+                rc_missing = package_release.main(["--root", str(base / "no_such_root"), "--output", str(zip_1)])
+            self.assertEqual(rc_missing, 2)
+            self.assertTrue(err_missing.getvalue().strip())
+
+            err_arg = io.StringIO()
+            with redirect_stderr(err_arg), redirect_stdout(io.StringIO()):
+                rc_arg = package_release.main(["--unknown-flag"])
+            self.assertEqual(rc_arg, 2)
+
+            # 書込失敗シミュレーション（ZIP書込中の OSError 後も出力先と .tmp_release_* が残らない）
+            fail_dir = base / "fail_out"
+            fail_dir.mkdir()
+            fail_zip = fail_dir / "broken.zip"
+            with mock.patch("zipfile.ZipFile.write", side_effect=OSError("disk full")):
+                err_io = io.StringIO()
+                with redirect_stderr(err_io), redirect_stdout(io.StringIO()):
+                    rc_io = package_release.main(["--root", str(r_ok), "--output", str(fail_zip)])
+            self.assertEqual(rc_io, 2)
+            self.assertIn("disk full", err_io.getvalue())
+            self.assertFalse(fail_zip.exists())
+            self.assertEqual(list(fail_dir.glob(f"{package_release.TEMP_ZIP_PREFIX}*")), [])
+
+    def test_tc014_bom_utf8_dist_docs_and_cp932_utf8_console_safety(self) -> None:
+        """TC-014 (UNIT-003 / REQ-003): BOM 付き配布文書読込および cp932/UTF-8 安全出力互換を検証する。"""
+        # Arrange (準備): UTF-8 BOM 付きの配布文書と cp932 / utf-8 ラップ出力ストリームを準備する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir) / "bom_proj"
+            root.mkdir()
+            _create_mock_project(root)
+            (root / "docs" / "dist" / "README_DIST.md").write_bytes(
+                "\ufeff# 配布タイトル\n絵文字テスト: 🚀\n".encode("utf-8")
+            )
+            (root / "docs" / "dist" / "LICENSE_DIST.txt").write_bytes(
+                "\ufeffMIT License\n".encode("utf-8")
+            )
+            out_zip = Path(tmpdir) / "bom_out.zip"
+
+            cp932_raw = io.BytesIO()
+            cp932_stream = io.TextIOWrapper(cp932_raw, encoding="cp932", write_through=True)
+            utf8_raw = io.BytesIO()
+            utf8_stream = io.TextIOWrapper(utf8_raw, encoding="utf-8", write_through=True)
+
+            # Act (実行): cp932 出力環境と UTF-8 出力環境でそれぞれ CLI を実行する
+            with mock.patch("sys.stdout", cp932_stream):
+                rc_cp932 = package_release.main(["--root", str(root), "--output", str(out_zip), "--dry-run"])
+            package_release._safe_print("配布完了テスト: 日本語 🚀", cp932_stream)
+
+            with mock.patch("sys.stdout", utf8_stream):
+                rc_utf8 = package_release.main(["--root", str(root), "--output", str(out_zip)])
+
+            # Assert (検証): 両環境で終了コード0、cp932でも例外なし、UTF-8パイプでは文字化けなし
+            self.assertEqual(rc_cp932, 0)
+            self.assertEqual(rc_utf8, 0)
+            cp932_decoded = cp932_raw.getvalue().decode("cp932")
+            self.assertIn("PACKAGE-RELEASE: OK", cp932_decoded)
+            self.assertIn("配布完了テスト", cp932_decoded)
+
+            utf8_decoded = utf8_raw.getvalue().decode("utf-8")
+            self.assertIn("PACKAGE-RELEASE: OK | mode=build |", utf8_decoded)
+            with zipfile.ZipFile(str(out_zip), "r") as zf:
+                self.assertIn("# 配布タイトル", zf.read("README.md").decode("utf-8-sig"))
+
+
+if __name__ == "__main__":
+    unittest.main()

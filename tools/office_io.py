@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-DADA Process Office文書・PDF 決定論的入出力ツール (office_io.py)
-
-目的:
+ファイル名：tools/office_io.py
+バージョン番号：1.1.0
+作成日：2026-12-06
+プログラマ名：DADA Programmer Agent
+ファイルの概要：
+    DADA Process Office文書・PDF 決定論的入出力ツール (office_io.py)。
     1. DADAプロセスの「Markdownコア（Single Source of Truth）＋ オンデマンドOffice変換」を
        LLMを介さずに決定論的スクリプトとして実行し、トークン消費量を最小化する。
     2. 標準テンプレート（Word: `Normal.dotm` / PowerPoint: `Blank.potx` / Excel: `template_sheet.xlsx`）
        またはユーザー指定テンプレートのスタイル・余白・見出し番号・スライドマスターを厳密に保持する。
     3. 既存のOffice資産（.docx / .xlsx / .pptx / .pdf）からのMarkdown抽出（import）と、
        既存書式・数式・レイアウトを壊さない差分反映（patch）を提供する。
+対応機能ID（トレーサビリティ）：
+    UNIT-001 (REQ-001)
 
 サブコマンド:
     python tools/office_io.py init-templates [--out-dir docs/templates/office]
@@ -142,14 +147,30 @@ class MdBlock:
 
     def __init__(self, kind: str, text: str = "", level: int = 0,
                  rows: Optional[List[List[str]]] = None,
-                 items: Optional[List[Tuple[int, str, bool]]] = None,
+                 items: Optional[List[Tuple[Any, ...]]] = None,
                  meta: Optional[Dict[str, str]] = None):
         self.kind = kind          # heading / paragraph / list / table / code / rule / note
         self.text = text
         self.level = level        # heading: 1..6
         self.rows = rows or []    # table: List[List[str]] (先頭行はヘッダ)
-        self.items = items or []  # list: List[(indent_level, text, is_ordered)]
+        self.items = items or []  # list: List[(indent_level, text, is_ordered, marker)] (3要素旧形式も互換)
         self.meta = meta or {}
+
+
+def _unpack_list_item(item: Tuple[Any, ...]) -> Tuple[int, str, bool, str]:
+    """
+    関数名：_unpack_list_item
+    戻り値：Tuple[int, str, bool, str]（インデント階層, 項目本文, 番号付きフラグ, 元番号マーカー）
+    引数：item - 3要素または4要素のリスト項目タプル
+    関数の概要：MdBlock.items の新4要素形式と旧3要素形式の双方を後方互換で展開する。
+    対応機能ID（トレーサビリティ）：UNIT-001 (REQ-001)
+    """
+    if len(item) >= 4:
+        return int(item[0]), str(item[1]), bool(item[2]), str(item[3])
+    indent_val = int(item[0])
+    text_val = str(item[1])
+    is_ord = bool(item[2])
+    return indent_val, text_val, is_ord, ("1." if is_ord else "")
 
 
 def strip_frontmatter(md_text: str) -> Tuple[Dict[str, str], str]:
@@ -179,8 +200,16 @@ def strip_frontmatter(md_text: str) -> Tuple[Dict[str, str], str]:
 
 
 def parse_markdown(md_text: str) -> Tuple[Dict[str, str], List[MdBlock]]:
-    """Markdownテキストを構造ブロック列に変換する。"""
-    meta, body = strip_frontmatter(md_text)
+    """
+    関数名：parse_markdown
+    戻り値：Tuple[Dict[str, str], List[MdBlock]]（メタデータ辞書と構造ブロック列）
+    引数：md_text - 入力Markdown文字列（BOM有無両対応）
+    関数の概要：Markdownテキストから先頭BOMを除去し、見出し・段落・リスト（元番号保持）・表・コード・引用へ解析する。
+    対応機能ID（トレーサビリティ）：UNIT-001 (REQ-001)
+    """
+    # 先頭BOM（\ufeff）を除去し、単体呼び出し時もUTF-8 BOM有無を吸収する
+    clean_text = md_text.lstrip("\ufeff")
+    meta, body = strip_frontmatter(clean_text)
     lines = body.split("\n")
     blocks: List[MdBlock] = []
 
@@ -248,17 +277,18 @@ def parse_markdown(md_text: str) -> Tuple[Dict[str, str], List[MdBlock]]:
         m_ul = re.match(r"^(\s*)([-*+])\s+(.+)$", line)
         m_ol = re.match(r"^(\s*)(\d+\.)\s+(.+)$", line)
         if m_ul or m_ol:
-            items: List[Tuple[int, str, bool]] = []
+            # 連続するリスト行をインデント階層・番号種別・元番号マーカー付きで収集する
+            items: List[Tuple[int, str, bool, str]] = []
             while i < n:
                 l_ul = re.match(r"^(\s*)([-*+])\s+(.+)$", lines[i])
                 l_ol = re.match(r"^(\s*)(\d+\.)\s+(.+)$", lines[i])
                 if l_ul:
                     indent = len(l_ul.group(1).expandtabs(2)) // 2
-                    items.append((indent, l_ul.group(3).strip(), False))
+                    items.append((indent, l_ul.group(3).strip(), False, ""))
                     i += 1
                 elif l_ol:
                     indent = len(l_ol.group(1).expandtabs(2)) // 2
-                    items.append((indent, l_ol.group(3).strip(), True))
+                    items.append((indent, l_ol.group(3).strip(), True, l_ol.group(2).strip()))
                     i += 1
                 else:
                     break
@@ -1156,35 +1186,121 @@ def _set_docx_table_borders(table: Any, hex_color: str = "A0A0A0") -> None:
     tblPr.append(parse_xml(borders_xml))
 
 
+def _tokenize_inline_md(md_inline: str) -> List[Tuple[str, bool, bool]]:
+    """
+    関数名：_tokenize_inline_md
+    戻り値：List[Tuple[str, bool, bool]]（(テキスト, 太字フラグ, コードフラグ) のトークン列）
+    引数：md_inline - インラインMarkdown記法を含む文字列
+    関数の概要：<br>改行正規化の後、**太字** と `コード` および **`コード`** の入れ子記法を解析してトークン化する。
+    対応機能ID（トレーサビリティ）：UNIT-001 (REQ-001)
+    """
+    # 改行タグ（<br> / <br/> / <br />）を改行文字へ統一する
+    text = re.sub(r"<br\s*/?>", "\n", md_inline, flags=re.IGNORECASE)
+    raw_tokens: List[Tuple[str, bool, bool]] = []
+
+    def _emit_code_segments(segment: str, is_bold: bool) -> None:
+        """太字状態を引き継いだままインラインコード区間を分割出力する。"""
+        idx = 0
+        seg_len = len(segment)
+        while idx < seg_len:
+            tick_start = segment.find("`", idx)
+            if tick_start == -1:
+                if idx < seg_len:
+                    raw_tokens.append((segment[idx:], is_bold, False))
+                break
+            tick_end = segment.find("`", tick_start + 1)
+            if tick_end == -1:
+                # 閉じバッククォート欠落時は平文として残りを保持し例外を防ぎます
+                raw_tokens.append((segment[idx:], is_bold, False))
+                break
+            if tick_start > idx:
+                raw_tokens.append((segment[idx:tick_start], is_bold, False))
+            if tick_end > tick_start + 1:
+                raw_tokens.append((segment[tick_start + 1 : tick_end], is_bold, True))
+            else:
+                raw_tokens.append(("``", is_bold, False))
+            idx = tick_end + 1
+
+    # 外側の走査ループで **...**（内部に `...` を含みうる）と単独 `...` を順に分解する
+    pos = 0
+    total = len(text)
+    plain_buf: List[str] = []
+
+    def _flush_plain() -> None:
+        if plain_buf:
+            raw_tokens.append(("".join(plain_buf), False, False))
+            plain_buf.clear()
+
+    while pos < total:
+        if text.startswith("**", pos):
+            bold_end = text.find("**", pos + 2)
+            if bold_end != -1 and bold_end > pos + 2:
+                _flush_plain()
+                _emit_code_segments(text[pos + 2 : bold_end], is_bold=True)
+                pos = bold_end + 2
+                continue
+            # 閉じ ** が見つからない不完全記法は平文として扱う
+            plain_buf.append("**")
+            pos += 2
+            continue
+        if text[pos] == "`":
+            tick_end = text.find("`", pos + 1)
+            if tick_end != -1 and tick_end > pos + 1:
+                _flush_plain()
+                raw_tokens.append((text[pos + 1 : tick_end], False, True))
+                pos = tick_end + 1
+                continue
+            plain_buf.append("`")
+            pos += 1
+            continue
+        plain_buf.append(text[pos])
+        pos += 1
+    _flush_plain()
+
+    # 同一書式フラグが連続する隣接トークンを結合してRun分割を抑える
+    merged: List[Tuple[str, bool, bool]] = []
+    for chunk, b_flag, c_flag in raw_tokens:
+        if not chunk:
+            continue
+        if merged and merged[-1][1] == b_flag and merged[-1][2] == c_flag:
+            prev_txt, _, _ = merged[-1]
+            merged[-1] = (prev_txt + chunk, b_flag, c_flag)
+        else:
+            merged.append((chunk, b_flag, c_flag))
+    return merged
+
+
 def _append_rich_runs_docx(paragraph: Any, md_inline: str,
                            use_template_defaults: bool = True,
                            size_pt: Optional[float] = None) -> None:
     """
-    段落内に `**太字**` や `` `コード` `` を解釈してRunを追加する。
-    テンプレート（Normal.dotm）使用時は段落スタイルの既定フォント（Century/ＭＳ 明朝）を尊重する。
+    関数名：_append_rich_runs_docx
+    戻り値：None
+    引数：paragraph - python-docx Paragraph / md_inline - Markdownインライン文字列 / use_template_defaults - 既定フォント尊重フラグ / size_pt - フォントサイズ
+    関数の概要：段落内に **太字**、`コード`、および **`入れ子`** を解釈してRunを追加する。
+    対応機能ID（トレーサビリティ）：UNIT-001 (REQ-001)
     """
-    text = md_inline.replace("<br>", "\n").replace("<br/>", "\n").replace("<br />", "\n")
-    pattern = re.compile(r"(\*\*[^*]+\*\*|`[^`]+`)")
-    pos = 0
-    for m in pattern.finditer(text):
-        if m.start() > pos:
-            r = paragraph.add_run(text[pos:m.start()])
-            if not use_template_defaults or size_pt is not None:
-                _set_docx_run_font(r, size_pt=size_pt)
-        token = m.group(0)
-        if token.startswith("**") and token.endswith("**"):
-            r = paragraph.add_run(token[2:-2])
+    tokens = _tokenize_inline_md(md_inline)
+    for chunk, is_bold, is_code in tokens:
+        r = paragraph.add_run(chunk)
+        if is_code:
+            # インラインコードは等幅フォントを設定し、太字入れ子時は bold=True も併用する
+            if is_bold:
+                r.bold = True
+            _set_docx_run_font(
+                r,
+                FONT_MONO,
+                FONT_JA_WORD_HEAD,
+                size_pt=size_pt or 9.5,
+                bold=True if is_bold else None,
+            )
+        elif is_bold:
             r.bold = True
             if not use_template_defaults or size_pt is not None:
                 _set_docx_run_font(r, bold=True, size_pt=size_pt)
-        elif token.startswith("`") and token.endswith("`"):
-            r = paragraph.add_run(token[1:-1])
-            _set_docx_run_font(r, FONT_MONO, FONT_JA_WORD_HEAD, size_pt=size_pt or 9.5)
-        pos = m.end()
-    if pos < len(text):
-        r = paragraph.add_run(text[pos:])
-        if not use_template_defaults or size_pt is not None:
-            _set_docx_run_font(r, size_pt=size_pt)
+        else:
+            if not use_template_defaults or size_pt is not None:
+                _set_docx_run_font(r, size_pt=size_pt)
 
 
 def open_word_document(tpl_path: Optional[Path] = None) -> Any:
@@ -1271,18 +1387,25 @@ def export_md_to_docx(md_path: Path, out_path: Path,
             _append_rich_runs_docx(p, blk.text, use_template_defaults=True)
 
         elif blk.kind == "list":
-            for indent, item_text, is_ordered in blk.items:
-                if not is_ordered and has_h1_num:
+            for raw_item in blk.items:
+                indent, item_text, is_ordered, marker = _unpack_list_item(raw_item)
+                if is_ordered:
+                    # ADR-001: テンプレート自動採番に依存せず元番号とインデント階層を明示描画する
+                    p = doc.add_paragraph(style=body_style)
+                    p.paragraph_format.left_indent = Pt(18 * (indent + 1))
+                    prefix = f"{marker} " if marker else "1. "
+                    _append_rich_runs_docx(p, prefix + item_text, use_template_defaults=True)
+                elif has_h1_num:
                     # Normal.dotm の箇条書き定義 (numId=2: ・ /  / ) を使用
                     p = doc.add_paragraph(style="Normal")
                     _apply_docx_bullet_numpr(p, indent_level=indent, num_id=2)
                     _append_rich_runs_docx(p, item_text, use_template_defaults=True)
                 else:
-                    st_name = "List Number" if is_ordered else "List Bullet"
+                    st_name = "List Bullet"
                     p = doc.add_paragraph(style=st_name if st_name in doc.styles else body_style)
                     if indent > 0:
                         p.paragraph_format.left_indent = Pt(18 * (indent + 1))
-                    prefix = "" if st_name in doc.styles else ("・" if not is_ordered else "1. ")
+                    prefix = "" if st_name in doc.styles else "・"
                     _append_rich_runs_docx(p, prefix + item_text, use_template_defaults=True)
 
         elif blk.kind == "code":
@@ -1490,7 +1613,8 @@ def patch_docx_with_md(base_docx: Path, md_path: Path, out_docx: Path) -> Dict[s
         elif b.kind == "paragraph":
             md_head_paras.setdefault(md_head, []).append((0, b.text))
         elif b.kind == "list":
-            for _, item_txt, _ in b.items:
+            for raw_item in b.items:
+                _, item_txt, _, _ = _unpack_list_item(raw_item)
                 md_head_paras.setdefault(md_head, []).append((1, item_txt))
 
     body_style = "Normal Indent" if "Normal Indent" in doc.styles else "Normal"
@@ -1755,8 +1879,11 @@ def _group_blocks_into_slides(meta: Dict[str, str], blocks: List[MdBlock],
         elif blk.kind == "paragraph":
             current_slide["bullets"].append((0, clean_inline_md(blk.text)))
         elif blk.kind == "list":
-            for indent, itm, _ in blk.items:
-                current_slide["bullets"].append((min(indent, 4), clean_inline_md(itm)))
+            for raw_item in blk.items:
+                indent, itm, is_ord, marker = _unpack_list_item(raw_item)
+                cleaned_itm = clean_inline_md(itm)
+                bullet_txt = f"{marker} {cleaned_itm}" if (is_ord and marker) else cleaned_itm
+                current_slide["bullets"].append((min(indent, 4), bullet_txt))
         elif blk.kind == "table" and blk.rows:
             current_slide["tables"].append(blk.rows)
         elif blk.kind == "code":
@@ -2213,7 +2340,8 @@ def export_md_to_xlsx(md_path: Path, out_path: Path,
             elif blk.kind == "paragraph":
                 fallback_rows.append([sec_name, clean_inline_md(blk.text)])
             elif blk.kind == "list":
-                for _, itm, _ in blk.items:
+                for raw_item in blk.items:
+                    _, itm, _, _ = _unpack_list_item(raw_item)
                     fallback_rows.append([sec_name, clean_inline_md(itm)])
         sheet_tables.append((md_path.stem, fallback_rows))
 
@@ -2578,10 +2706,20 @@ def export_md_to_pdf(md_path: Path, out_path: Path,
             story.append(Paragraph(escape(clean_inline_md(blk.text)).replace("\n", "<br/>"), st_body))
 
         elif blk.kind == "list":
-            for indent, itm, is_ord in blk.items:
-                bullet_mark = "• " if not is_ord else "1. "
+            for raw_item in blk.items:
+                indent, itm, is_ord, marker = _unpack_list_item(raw_item)
+                bullet_mark = f"{marker} " if (is_ord and marker) else ("1. " if is_ord else "• ")
                 pad = "&nbsp;&nbsp;" * indent
-                story.append(Paragraph(f"{pad}{bullet_mark}{escape(clean_inline_md(itm))}", st_bullet))
+                item_html = escape(clean_inline_md(itm)).replace("\n", "<br/>")
+                if indent > 0:
+                    st_item = ParagraphStyle(
+                        f"JaBulletIndent{min(indent, 6)}",
+                        parent=st_bullet,
+                        leftIndent=st_bullet.leftIndent + 12 * min(indent, 6),
+                    )
+                else:
+                    st_item = st_bullet
+                story.append(Paragraph(f"{pad}{bullet_mark}{item_html}", st_item))
 
         elif blk.kind == "code":
             lang = blk.meta.get("lang", "").strip().lower()
