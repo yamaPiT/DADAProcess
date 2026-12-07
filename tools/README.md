@@ -25,6 +25,7 @@
 | `style_check.py` | 日本語 AI-Slop 検出（`lint`）・推敲前後の意味保持検証（`snapshot` / `verify`） | 文書執筆・推敲の前後 |
 | `office_io.py` | Office文書・PDF（`.docx` / `.xlsx` / `.pptx` / `.pdf`）と Markdown の相互変換・差分反映 | Office形式入出力・単体編集 |
 | `export_skillset.py` | 4種のスキルセット（`dada-core` / `office-suite` / `jp-humanizer` / `asdoq-reviewer`）の切り出し | 他プロジェクトへの単体機能移植 |
+| `package_release.py` | DADA 開発用資産を除外し `docs/dist/README_DIST.md`・`LICENSE_DIST.txt` を直下へリネーム同梱した配布 ZIP 生成 | 開発成果のエンドユーザー配布パッケージ作成 |
 
 > [!IMPORTANT]
 > LLM に全IDの照合や網羅走査を任せると「取りこぼし」「虚偽の完了報告」「トークン浪費」が起きます。**機械的に確定する検査は必ずスクリプトへ委譲し、AI は仕様の妥当性や設計判断に思考を集中させます。**
@@ -158,7 +159,23 @@ python tools/office_io.py patch --base <既存Office文書> --input <改訂.md> 
 # 単体スキルセット切り出し（一覧確認 / 抽出）
 python tools/export_skillset.py list
 python tools/export_skillset.py export --set asdoq-reviewer --out ../my-reviewer --summary
+
+# 配布用 ZIP パッケージ生成（ドライラン確認 / 生成 / 追加同梱）
+python tools/package_release.py --root . --output dist/release.zip --dry-run
+python tools/package_release.py --root . --output dist/release.zip --summary
+python tools/package_release.py --root . --output dist/release.zip --include tools/office_io.py --exclude "*.log"
 ```
+
+## 自動テストの実行（`tests/` と `tests_template/`）
+
+- **案件共通・ツール単体回帰テスト**（Step 6 でルート `README.md` を案件用へ差し替えた後も衝突・スキップなしで完走します）:
+  ```bash
+  python -m unittest discover -s tests
+  ```
+- **DADAProcess テンプレート本体保守テスト**（本体 `README.md`・ガイドラインの記載とリンクを検証します。配布 ZIP には含まれません）:
+  ```bash
+  python -m unittest discover -s tests_template
+  ```
 
 ## ツールが使えない環境について
 
