@@ -30,7 +30,7 @@
 
 | 章 | 分かること |
 | :--- | :--- |
-| [📝 開発文書の品質と効率を高める7つの工夫](#開発文書の品質と効率を高める7つの工夫) | Office変換、会社標準カスタマイズ、AI-Slop除去、ASDoQ品質モデル、3層ハイブリッド検証、`/swarm`、**v7.2.1 `--decision1 auto` 既定化・v7.2.3 Office変換修正／`tests_template/` 分離／`package_release.py`／省クオータ段階実行・Phase 5 軽量文書修正・v7.2.4 `--map`/`--config`/`--preset end-user`／マルチクライアント配布入口／個人情報保護／アップグレード手順／キャッシュ既定ON・高速化** |
+| [📝 開発文書の品質と効率を高める7つの工夫](#開発文書の品質と効率を高める7つの工夫) | Office変換、会社標準カスタマイズ、AI-Slop除去、ASDoQ品質モデル、3層ハイブリッド検証、`/swarm`、マイナ改訂最適化・配布標準化・省コスト高速化 |
 | [📄 文書品質・Officeスキルを単独で使う方法（＋4つのスキルセットの切り出し）](#office文書や日本語推敲スキルだけを使う方法と3つのスキルセット) | 開発工程を回さずに「Office編集」「日本語推敲」「ASDoQレビュー」だけを使う方法と切り出しコマンド |
 
 ### 【パート3：仕組み・応用・他ツール移植編】構造理解と他環境対応
@@ -53,7 +53,7 @@
 
 - **作れるもの（2種類）**: 「従来型プログラム（Python / TS / C 等）」と「エージェント定義（スキル・ルール・支援ツール）」
 - **進め方（2種類）**: 区切りごとに人が文書を承認する **承認ゲート型（既定）** と、AI が自己校正＋機械検証を通しながらプログラムの完成（テスト完了）まで完走する **自律型**
-- **改訂に強く読みやすい開発文書（v7.2.0〜v7.2.4）**: 要求追加時は変更規模を4分岐で自動判定し凍結範囲を機械保護するとともに、長大段落の自動分割・サブ箇条書き展開と、`--decision1 auto` 既定自動有効化（未設定・課金切れ時はローカルへ自動切替）および Worktree 運用案内を組み込んでいます。さらに **v7.2.3** では `office_io.py` の DOCX/PDF/PPTX 変換修正、`tests_template/` 分離による案件 `README.md` 非衝突、汎用配布 ZIP 生成 CLI（`tools/package_release.py`）、省クオータ段階実行・Phase 5 軽量文書修正ガイドを整備しました。最新の **v7.2.4** では、`package_release.py` の Worktree `.git` ファイル誤同梱防止と `--map` / `--config` / `--preset end-user` 対応、`docs/templates/dist/` マルチクライアント配布入口、クラウド AI 個人情報保護基準、[`docs/guidelines/upgrade_guide.md`](docs/guidelines/upgrade_guide.md)、および `dada_verify.py` キャッシュ既定 ON・`--include-report`・`dada_impact.py extract --ids`・`dada_check.py status --open-only`・直接 `import` 高速テスト規約による省コスト高速化を追加しています。
+- **反復改訂と実務運用への対応**: 開発後の機能追加を安全に回すマイナ改訂の仕組み、配布パッケージ生成、既存案件へのアップグレード手順まで標準装備しています（各仕組みの詳細は [工夫⑦](#開発文書の品質と効率を高める7つの工夫) を参照）。
 - **文書品質と単体再利用**: ASDoQ文書品質モデルと、AI特有の文体を人間にとって読みやすく整える `JP-Humanizer` を組み込みました。文書スキル群だけを切り出して単独利用もできます（MIT License 公開）。
 
 > [!NOTE]
@@ -680,7 +680,7 @@ DADA では、AI が Phase 1〜4 を進める **内側の開発** と、Phase 5 
 | **④** | **ASDoQ 6大品質特性の三層ロード＋反証駆動レビュー・図表規則** | [`.agents/skills/asdoq-reviewer/`](.agents/skills/asdoq-reviewer/SKILL.md) ＋ [`docs/guidelines/`](docs/guidelines/asdoq_checklist.md) |
 | **⑤** | **3層ハイブリッド検証（統合CLI＋形態素解析＋`gemini-decision-1`）** | [`tools/dada_verify.py`](tools/dada_verify.py) ＋ [`tools/asdoq_lint.py`](tools/asdoq_lint.py) ＋ [`tools/dada_check.py`](tools/dada_check.py) ＋ [`tools/dada_benchmark.py`](tools/dada_benchmark.py) |
 | **⑥** | **ポータブルコア層と Antigravity 最適化アダプター層の分離** | [`docs/guidelines/antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md) |
-| **⑦** | **v7.2.0〜v7.2.4 マイナ改訂最適化・計測基盤・段落分割・`auto` 既定化・配布標準化・省コスト高速化** | [`docs/guidelines/revision_guide.md`](docs/guidelines/revision_guide.md) ＋ [`tools/dada_metrics.py`](tools/dada_metrics.py) ＋ [`tools/dada_impact.py`](tools/dada_impact.py) ＋ [`tools/dada_regression.py`](tools/dada_regression.py) ＋ [`tools/package_release.py`](tools/package_release.py) |
+| **⑦** | **マイナ改訂のコスト最適化・多層デグレード防止・省コスト運用** | [`docs/guidelines/revision_guide.md`](docs/guidelines/revision_guide.md) ＋ [`tools/dada_metrics.py`](tools/dada_metrics.py) ＋ [`tools/dada_impact.py`](tools/dada_impact.py) ＋ [`tools/dada_regression.py`](tools/dada_regression.py) ＋ [`tools/package_release.py`](tools/package_release.py) |
 
 ### 工夫①：デフォルトは Markdown（`.md`）、指示で Office 文書・PDF へ変換
 
@@ -723,40 +723,25 @@ DADA では、AI が Phase 1〜4 を進める **内側の開発** と、Phase 5 
 
 `.agents/skills/` はツール非依存に保ち、Antigravity 固有の並列化や `/swarm` 方針は [`docs/guidelines/antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md) に分離しています。通常は単一セッションまたは `invoke_subagent` で省クォータ動作し、ユーザーが明示的に `/swarm` を指示したときのみ全6特性並列監査や複数 `UNIT` 並列実装を起動します。
 
-### 工夫⑦：マイナ改訂コスト最適化・計測基盤・段落分割と検証精度強化（v7.2.0〜v7.2.4）
+### 工夫⑦：マイナ改訂のコスト最適化・多層デグレード防止・省コスト運用
 
-初版完成後に人が実動作を確認して行う変更の多くは、既存資産を再利用できる **マイナ改訂** です。v7.1.0 の改訂計測・多層デグレード防止を基盤に、**v7.2.0** では段落分割（1段落1トピック・3〜4文目安・サブ箇条書き展開）、パーサ堅牢化（サブ箇条書き結合・表内 `\|` 対応）、偽陽性削減、Phase 3 環境事前棚卸しおよび `context-reset` フェーズ限定検証を追加しました。
+初版完成後に人が実動作を確認して行う変更の多くは、既存資産を再利用できる **マイナ改訂** です。DADA プロセスでは、改訂時のコスト削減とデグレード防止、および大規模案件でも省トークン・高速に反復できる仕組みを標準装備しています。
 
 1. **改訂スケール4分岐・マイナ改訂宣言・Minor限定統合ゲート（[`docs/guidelines/revision_guide.md`](docs/guidelines/revision_guide.md)）**:
-   - Phase 0 で `Hotfix` / `Minor(設計無変更)` / `Minor(軽微設計差分)` / `Major` を判定します。
-   - `Minor` 時は冒頭と末尾進行表示（`| 改訂: <区分>`）で **「マイナ改訂」**・変更セット・凍結範囲を明示します。
-   - **`Minor` 限定の `Phase 1+2 統合ゲート（オプション）`**: 要求差分と総合テスト仕様差分を 1 回でまとめて承認でき、待ち時間を減らせます（承認前の実装・仮ファイル作成は依然として厳禁）。`revision_guide.md` は改訂時のみ読み込むため新規開発は軽量のままです。
-2. **改訂に強い初回資産と差分フォーカス処理**:
-   - 初版から、`SW105` へ改訂履歴・不変ID方針（廃止時は `[廃止 vX.Y]` で欠番再利用禁止）を組み込みます。`SWP6` には単一リグレッションコマンド・対象ユニット・回帰区分を、`SW205` には実装／テストパス欄・後方互換方針を持たせます。
-   - 改訂時の執筆・レビューは変更セットと影響境界に集中し、`dada_verify.py` も `--changed-ids --focus-changed` で変更範囲の指摘を先頭へ表示します。
-3. **計測 CLI と改訂コスト比較（[`tools/dada_metrics.py`](tools/dada_metrics.py)・[`tools/dada_benchmark.py`](tools/dada_benchmark.py)）**:
-   - `dada_metrics.py` がフェーズ経過秒数・サブエージェント数・読込バイト数・ゲート待ち回数を `docs/process/phase_metrics.jsonl` へ記録し、削減率を実測比較できます。
-   - サンプル課題 `csv_stats` における `v7.0` vs `v7.1.0` 比較実測（[`docs/process/revision_benchmark_report.md`](docs/process/revision_benchmark_report.md)）では、**経過時間 49.8% 削減（266.0秒→133.5秒）**・**オーバーヘッド 77.1% 削減** を達成しました。
-4. **コード・文書・テストの多層デグレード防止（[`tools/dada_impact.py`](tools/dada_impact.py)・[`tools/dada_regression.py`](tools/dada_regression.py)）**:
-   - `dada_impact.py` が影響の推移閉包を解析し、凍結範囲ファイルの無断変更を終了コード `1`（High）で阻止します。
-   - `dada_regression.py` が凍結 ID ブロック改変・省略記法混入（`...省略...` 等）・欠番再利用を阻止し、全自動テスト 100% 回帰と厳格な `Carry-over` 条件（`Carry-over（vX.Y Pass / 影響なし）`、自動区分とスモーク必須への適用は禁止）を検査します。意図的デグレード 3 種比較では **`v7.0` 0/3 に対し `v7.1.0` 3/3 阻止** を確認済みです。
-5. **v7.2.0 文書可読性・パーサ堅牢化・実戦ワークフロー改善（全4カテゴリ・9項目）**:
-   - **段落分割と詰め込み自動防止**: 1段落1トピック・3〜4文（目安200字）空行分割と全6テンプレートのサブ箇条書き展開化、さらに `asdoq_lint.py` / `style_check.py` による定量検出と `dada_verify.py` での重複統合を実装しました。
-   - **構造パーサ不具合の解消**: `dada_check.py` / `agent_def_check.py` の `FIELD_RE` サブ箇条書き結合（太字・非太字双方）、表セル内エスケープ縦棒・インライン縦棒保護、およびエージェント定義版 `SW205` 見出し整合（`## 5. 機能ユニット詳細（ACI仕様）` / `（REQ ↔ UNIT）`）を修正しました。
-   - **検証ノイズ削減と `snapshot` / `verify` 明確化**: `asdoq_lint.py` 頻出偽陽性5パターン（`RULE-809` / `609` / `504` / `506` / `206`）の抑止および助詞保持ガイド追加に加え、仕様変更後の `snapshot` 再取得と純粋推敲時 `verify` 運用を明文化しました。
-   - **実戦ワークフロー強化**: Phase 3 前の実行環境ライブラリ事前棚卸し必須化、`context-reset` の `--phase <N>` 指定と未着手フェーズ `NOTE` 判定、および `SWP6` 4.3節↔`SW205` 8.2節の模擬ファイルパス同期表を標準化しました。
-6. **v7.2.1 運用性向上（`--decision1 auto` 既定化・README 明確化・Worktree 案内）**:
-   - `asdoq_lint.py` / `dada_verify.py` の `--decision1` 既定を `auto` へ変更し、`GEMINI_API_KEY` 設定時は `gemini-decision-1` で誤検知を自動除外、未設定・課金切れ（HTTP `402`/`403`/クオータ系 `400`）・リトライ上限時は自動でローカル判定へ切り替えるようにしました（`.agents/AGENTS.md` および各スキルも同期）。
-   - `README.md` に `gemini-decision-1` による性能向上結論・形態素解析 3 層処理の文章説明・Antigravity App「Work in a New Worktree」によるブランチ等価運用と `.env.local` 注意点を明記しました。
-7. **v7.2.3 実戦開発カイゼン（Office 変換修正・テスト分離・配布標準化・省クオータ運用）**:
-   - `tools/office_io.py` の番号付きリスト連番（DOCX/PDF/PPTX）と 2 段ネスト保持、PDF リスト項目内の `<br>` 改行反映、DOCX での `` **`code`** `` 入れ子書式および BOM 付き UTF-8 入力対応を修正しました。
-   - DADAProcess 本体文書・ガイドの保守テストを `tests_template/` へ分離し、案件リポジトリでルート `README.md` を差し替えても `python -m unittest discover -s tests` が衝突・スキップ 0 件で完走する構成にしました。
-   - 開発用ルート `README.md` / `LICENSE` と配布用 `docs/dist/README_DIST.md` / `docs/dist/LICENSE_DIST.txt` の 2 系統管理を標準化し、DADA 開発用資産を自動除外してクリーンな配布 ZIP を生成する [`tools/package_release.py`](tools/package_release.py) を追加しました。
-   - [`docs/guidelines/antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md) / [`docs/guidelines/agent_def_phase_addon.md`](docs/guidelines/agent_def_phase_addon.md) に大規模 Phase 4 向けの 3〜5 ユニット段階実行・最小読み込み再開手順を、[`docs/guidelines/revision_guide.md`](docs/guidelines/revision_guide.md) に Phase 5 ドキュメント系 Hotfix 軽量運用ルールを追記しました。
-8. **v7.2.4 実戦配布・個人情報保護・アップグレード・省コスト高速化**:
-   - [`tools/package_release.py`](tools/package_release.py) の Git Worktree `.git` ファイル誤同梱防止を修正し、`--map SRC:DST`（任意リネーム配置）、`--config`（既定 `docs/dist/release_config.json` 自動読込）、`--preset end-user`（`.gitignore`・`.env.example`・`tests/`・`docs/artifacts/` 除外）を追加しました。
-   - [`docs/templates/dist/`](docs/templates/dist/README.md)（`AGENTS_DIST.md` / `CLAUDE_DIST.md` / `cursor_rules.mdc` / `release_config.example.json`）およびクラウド AI 利用時の個人情報保護基準（`phase1_agent_requirements_template.md` 6.4 節・Step 6）、既存案件向けアップグレード手順（[`docs/guidelines/upgrade_guide.md`](docs/guidelines/upgrade_guide.md)）を標準化しました。
-   - [`tools/dada_verify.py`](tools/dada_verify.py) のキャッシュ既定 ON（`--no-cache` で強制再検証）と `--include-report`、[`tools/dada_impact.py`](tools/dada_impact.py) の `extract --ids`、[`tools/dada_check.py`](tools/dada_check.py) の `status --open-only`、[`docs/guidelines/coding_guidelines.md`](docs/guidelines/coding_guidelines.md) の直接 `import` 高速テスト規約、および `docs/templates/agent/examples_reference.md` 分離による軽量化を実装しました。
+   - Phase 0 で `Hotfix` / `Minor(設計無変更)` / `Minor(軽微設計差分)` / `Major` を判定し、`Minor` 時は変更セットと凍結範囲を明示します。
+   - **`Minor` 限定の `Phase 1+2 統合ゲート（オプション）`** により、要求差分と総合テスト仕様差分を 1 回で承認できます（承認前の仮実装は厳禁。`revision_guide.md` は改訂時のみ読み込むため新規開発は軽量のままです）。
+   - Phase 5 で見つかった文書表現のみの軽微修正は、`BUG101` 記録を省いたドキュメント系 Hotfix として軽量反映できます。
+2. **改訂に強い初回資産と省トークン・差分フォーカス処理**:
+   - 初版から不変 ID 方針（廃止時は `[廃止 vX.Y]` で欠番再利用禁止）と回帰区分を持たせ、改訂時は変更範囲へ集中します。
+   - [`tools/dada_verify.py`](tools/dada_verify.py) の SHA-256 キャッシュ既定 ON（強制再検証は `--no-cache`）と `--include-report` / `--changed-ids --focus-changed`、[`tools/dada_impact.py`](tools/dada_impact.py) の `extract --ids`（必要 ID ブロック抽出）、[`tools/dada_check.py`](tools/dada_check.py) の `status --open-only`（未解決行のみ抽出）でコンテキスト消費と待ち時間を抑えます。
+3. **コード・文書・テストの多層デグレード防止（[`tools/dada_impact.py`](tools/dada_impact.py)・[`tools/dada_regression.py`](tools/dada_regression.py)）**:
+   - 影響の推移閉包を解析して凍結範囲ファイルの無断変更・省略記法混入・欠番再利用を機械的に阻止し、全自動テスト 100% 回帰と厳格な `Carry-over` 条件を検査します（意図的デグレード 3 種比較で 3/3 阻止を確認済み）。
+   - DADA 本体の保守テストは `tests_template/` へ分離しており、案件用 `README.md` 差し替え後も案件テスト（`tests/`）は衝突なく完走します。
+4. **計測 CLI と改訂効果の可視化（[`tools/dada_metrics.py`](tools/dada_metrics.py)・[`tools/dada_benchmark.py`](tools/dada_benchmark.py)）**:
+   - フェーズ経過秒数・サブエージェント数・読込バイト数・ゲート待ち回数を `docs/process/phase_metrics.jsonl` へ記録し、改訂コスト削減率を実測比較できます（サンプル課題 `csv_stats` での比較実測: [`docs/process/revision_benchmark_report.md`](docs/process/revision_benchmark_report.md) で経過時間 **49.8% 削減**・オーバーヘッド **77.1% 削減**）。
+5. **配布パッケージ生成と既存案件アップグレードの標準化**:
+   - [`tools/package_release.py`](tools/package_release.py) と [`docs/templates/dist/`](docs/templates/dist/README.md) により、DADA 開発資産や Worktree の `.git` ファイルを自動除外したマルチクライアント対応の配布 ZIP を生成できます（手順: [開発成果の配布と利用方法](#開発成果の配布と利用方法)）。
+   - 既存案件リポジトリへ新しい版の DADA プロセスを取り込む手順と保護対象リストは [`docs/guidelines/upgrade_guide.md`](docs/guidelines/upgrade_guide.md) にまとめています。
 
 ---
 
@@ -886,7 +871,7 @@ AI と長い対話を続けると、コンテキストの制約で過去の決�
 | `asdoq-reviewer/` / `JP-Humanizer/` / `office-document/` | ASDoQ 反証駆動レビュー・意味保持日本語推敲・Office/PDF 入出力（単体利用可） |
 | `context-reset/` / `dada-check/` / `unit-test-generator/` / `document-writer/` / `context7-mcp/` | コンテキスト洗浄・機械検証委譲・単体テスト生成・文書書き出し・外部仕様参照 |
 
-### トークン最適化と安定動作の設計原則（v7.0 → v7.2.4）
+### トークン最適化と安定動作の設計原則
 
 - **憲法圧縮＋オンデマンド分離**: `.agents/AGENTS.md` を 12,288B 以下（実測 `11,257 bytes`）に保ち、詳細手順（`agent_def_phase_addon.md`・`revision_guide.md`）は必要時のみ読み込みます。
 - **統合検証とキャッシュ・ID 抽出・差分実行**: `dada_verify.py` が複数ツールを 1 プロセスで実行して SHA-256 キャッシュ既定 ON（強制再検証時は `--no-cache`）と `--include-report`・`--changed-ids --focus-changed` で再走査を抑え、さらに `dada_impact.py extract --ids` による ID スライス抽出と `dada_check.py status --open-only` による未解決行抽出で読込バイト数を最小化します。
