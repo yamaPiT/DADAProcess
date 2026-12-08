@@ -9,6 +9,7 @@
 | `phase1_agent_requirements_template.md` | Phase 1 | `docs/artifacts/SW105_ソフトウェア要求仕様書.md` |
 | `phase2_agent_eval_spec_template.md` | Phase 2 | `docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md` |
 | `phase3_agent_design_template.md` | Phase 3 | `docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md` |
+| `examples_reference.md` | 共通参照 | Phase 1〜3 詳細記入例（`*-EX`）の分離リファレンス |
 
 ## 運用ルール
 

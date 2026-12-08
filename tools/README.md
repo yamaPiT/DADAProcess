@@ -25,23 +25,23 @@
 | `style_check.py` | 日本語 AI-Slop 検出（`lint`）・推敲前後の意味保持検証（`snapshot` / `verify`） | 文書執筆・推敲の前後 |
 | `office_io.py` | Office文書・PDF（`.docx` / `.xlsx` / `.pptx` / `.pdf`）と Markdown の相互変換・差分反映 | Office形式入出力・単体編集 |
 | `export_skillset.py` | 4種のスキルセット（`dada-core` / `office-suite` / `jp-humanizer` / `asdoq-reviewer`）の切り出し | 他プロジェクトへの単体機能移植 |
-| `package_release.py` | DADA 開発用資産を除外し `docs/dist/README_DIST.md`・`LICENSE_DIST.txt` を直下へリネーム同梱した配布 ZIP 生成 | 開発成果のエンドユーザー配布パッケージ作成 |
+| `package_release.py` | DADA 開発用資産・Worktree `.git` ファイルを除外し、`--map`・`--config`・`--preset` でクリーンな配布 ZIP を生成 | 開発成果のエンドユーザー配布パッケージ作成 |
 
 > [!IMPORTANT]
 > LLM に全IDの照合や網羅走査を任せると「取りこぼし」「虚偽の完了報告」「トークン浪費」が起きます。**機械的に確定する検査は必ずスクリプトへ委譲し、AI は仕様の妥当性や設計判断に思考を集中させます。**
 
 ---
 
-## dada_verify.py（統合機械検証 CLI / v7.2.1）
+## dada_verify.py（統合機械検証 CLI / v7.2.4）
 
-1 回のコマンド実行で `dada_check`・`agent_def_check`・`asdoq_lint`・`style_check` を連結実行し、長大段落（`STRUCT-LONG-PARA`）・1行詰め込み（`STRUCT-DENSE-FIELD`）の直交重複排除にも対応します。`--decision1` の既定値は **`auto`**（`GEMINI_API_KEY` が設定されていれば `gemini-decision-1` を自動利用し、未設定時や課金切れ・利用不可時は警告を出してローカル判定へ自動切替、明示抑止したいときは `--decision1 off`）です。`context-reset` 時など特定 Phase 完了時は `--phase <1|2|3|4>` を指定して未着手フェーズの誤警報を防げます。`docs/process/.verify_cache.json` の SHA-256 キャッシュで未変更文書の再走査を省略でき、ベースライン実在時は `dada_impact`・`dada_regression` も自動連動します。結果は標準出力と `docs/process/check_report.md` へ出力します。
+1 回のコマンド実行で `dada_check`・`agent_def_check`・`asdoq_lint`・`style_check` を連結実行し、長大段落（`STRUCT-LONG-PARA`）・1行詰め込み（`STRUCT-DENSE-FIELD`）の直交重複排除にも対応します。`--decision1` の既定値は **`auto`**（`GEMINI_API_KEY` が設定されていれば `gemini-decision-1` を自動利用し、未設定時や課金切れ・利用不可時は警告を出してローカル判定へ自動切替、明示抑止したいときは `--decision1 off`）です。`context-reset` 時など特定 Phase 完了時は `--phase <1|2|3|4>` を指定して未着手フェーズの誤警報を防げます。`docs/process/.verify_cache.json` の SHA-256 キャッシュ再利用は**既定 ON**（未変更文書の再走査と再通信を省略、強制フル実行時は `--no-cache`、`--reuse-cache` も後方互換維持）であり、さらに `--include-report` で `SWP6` 5〜6 章（`dada_check.py report` 相当）も 1 コマンドで統合検証できます。ベースライン実在時は `dada_impact`・`dada_regression` も自動連動します。結果は標準出力と `docs/process/check_report.md` へ出力します。
 
 ```bash
-# 基本実行（既定 --decision1 auto、プロファイル: sw105 / swp6 / sw205 / general）
+# 基本実行（既定 --decision1 auto・キャッシュ ON、プロファイル: sw105 / swp6 / sw205 / general）
 python tools/dada_verify.py --phase 1 --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --decision1 auto
 
-# 2周目レビュー等：キャッシュ再利用・1行要約・明示的にAPIを使わない場合
-python tools/dada_verify.py --phase 2 --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md --profile swp6 --reuse-cache --summary --decision1 off
+# 強制フル実行・Phase 4 報告書統合検証・外部APIを使わない場合
+python tools/dada_verify.py --phase 4 --include-report --no-cache --summary --decision1 off
 
 # マイナ改訂時：変更IDの指摘を先頭へ優先表示
 python tools/dada_verify.py --phase 1 --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --changed-ids REQ-002 --focus-changed --decision1 auto
@@ -59,6 +59,7 @@ python tools/dada_check.py trace           # REQ ↔ TC ↔ UNIT の対応・循
 python tools/dada_check.py lint            # 規範文の曖昧語・指示語・TBD解消計画・表空欄・標準目次検査
 python tools/dada_check.py code            # UNIT実装・自動区分テストコードの有無・テスト改ざん検査
 python tools/dada_check.py status          # REV101 / BUG101 の未解決行確認
+python tools/dada_check.py status --open-only  # 解決済みを除き未解決行のみコンパクト抽出
 python tools/dada_check.py report          # SWP6 5〜6章の完成度・Carry-over正当性検証（Phase 4専用）
 ```
 
@@ -104,6 +105,9 @@ python tools/dada_metrics.py report --baseline-type initial --target-type minor_
 ```bash
 # 変更起点 ID から関連 UNIT・ファイル・TC を抽出
 python tools/dada_impact.py analyze --ids REQ-002 --summary
+
+# 指定 ID ブロックのみを SW105/SW205/SWP6 からスライス抽出（省トークン再開用）
+python tools/dada_impact.py extract --ids UNIT-001 --with-impact
 
 # 変更対象外の凍結ファイルが改変されていないか検査
 python tools/dada_impact.py check --ids REQ-002 --git-diff --summary
@@ -160,10 +164,10 @@ python tools/office_io.py patch --base <既存Office文書> --input <改訂.md> 
 python tools/export_skillset.py list
 python tools/export_skillset.py export --set asdoq-reviewer --out ../my-reviewer --summary
 
-# 配布用 ZIP パッケージ生成（ドライラン確認 / 生成 / 追加同梱）
+# 配布用 ZIP パッケージ生成（ドライラン確認 / 設定自動読込 / リネーム配置・プリセット）
 python tools/package_release.py --root . --output dist/release.zip --dry-run
-python tools/package_release.py --root . --output dist/release.zip --summary
-python tools/package_release.py --root . --output dist/release.zip --include tools/office_io.py --exclude "*.log"
+python tools/package_release.py --root . --config docs/dist/release_config.json --preset end-user --summary
+python tools/package_release.py --root . --output dist/release.zip --map docs/dist/AGENTS_DIST.md:AGENTS.md --include tools/office_io.py --exclude "*.log"
 ```
 
 ## 自動テストの実行（`tests/` と `tests_template/`）

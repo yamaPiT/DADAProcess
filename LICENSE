@@ -25,7 +25,7 @@ Third-Party Notices / 収録・改変している第三者著作物の著作権�
 ==============================================================================
 
 DADAプロセス（DADAProcess）全体（ワークスペースルール・スキル定義・改訂ガイドライン・テンプレート・検証／計測／影響解析／回帰検証／配布パッケージ生成スクリプト一式）は上記の MIT License の下で提供され、商用・非商用を問わず、誰でも無償かつ自由に利用・複製・改変・再配布することができます。
-なお、本リポジトリが収録または翻案・改変して同梱している以下の第三者著作物については、それぞれの原著作者の著作権表示およびライセンス条項（いずれも無償での自由な利用・複製・改変・再配布を認めるオープンなライセンス）が適用されます。本リポジトリ全体、または `tools/export_skillset.py` / `tools/package_release.py` 等で切り出し・パッケージングした成果物を再配布・派生作成する際は、本ファイル（`LICENSE`、または配布用 `docs/dist/LICENSE_DIST.txt` から ZIP 直下へ同梱した `LICENSE`）および以下の著作権表示・ライセンス条項を保持してください。
+なお、本リポジトリが収録または翻案・改変して同梱している以下の第三者著作物については、それぞれの原著作者の著作権表示およびライセンス条項（いずれも無償での自由な利用・複製・改変・再配布を認めるオープンなライセンス）が適用されます。本リポジトリ全体、または `tools/export_skillset.py` / `tools/package_release.py`（`--map` や `release_config.json` を用いたリネーム・構成指定を含む）等で切り出し・パッケージングした成果物を再配布・派生作成する際は、本ファイル（`LICENSE`、または配布用 `docs/dist/LICENSE_DIST.txt` から ZIP 直下へ同梱した `LICENSE`）および以下の著作権表示・ライセンス条項を保持してください。
 
 ------------------------------------------------------------------------------
 1. ASDoQ システム開発文書品質モデル関連文書および派生定義
@@ -80,6 +80,6 @@ DADAプロセス（DADAProcess）全体（ワークスペースルール・ス�
 ------------------------------------------------------------------------------
 4. 外部オプションパッケージおよび外部APIについて（同梱なし）
 ------------------------------------------------------------------------------
-- 本リポジトリのPythonスクリプト（`tools/*.py`：`dada_metrics.py`, `dada_impact.py`, `dada_regression.py`, `dada_verify.py`, `dada_benchmark.py`, `dada_check.py`, `agent_def_check.py`, `asdoq_lint.py`, `style_check.py`, `office_io.py`, `export_skillset.py`, `package_release.py` 等）および自動テスト（`tests/*.py`, `tests_template/*.py`：標準 `unittest`）は、v7.2.3 改訂でも新規の外部パッケージ同梱を追加せず Python 3.8 以降の標準ライブラリのみで基本動作します（既定 `--decision1 auto` は利用者が `GEMINI_API_KEY` を設定した場合のみ `gemini-decision-1` を呼び出し、未設定時・課金切れ/障害時・`--decision1 off` 抑止時、および計測/影響解析/回帰検証/配布ZIP生成CLIは外部通信を行いません）。サードパーティ製ライブラリのソースコードやバイナリは同梱していません。
+- 本リポジトリのPythonスクリプト（`tools/*.py`：`dada_metrics.py`, `dada_impact.py`, `dada_regression.py`, `dada_verify.py`, `dada_benchmark.py`, `dada_check.py`, `agent_def_check.py`, `asdoq_lint.py`, `style_check.py`, `office_io.py`, `export_skillset.py`, `package_release.py` 等）および自動テスト（`tests/*.py`, `tests_template/*.py`：標準 `unittest`）は、v7.2.4 改訂でも新規の外部パッケージ同梱を追加せず Python 3.8 以降の標準ライブラリのみで基本動作します（v7.2.4 で追加・拡張した `--map` / `--config` / `--preset`、SHA-256 キャッシュ既定 ON、`extract --ids`、`status --open-only` も標準ライブラリのみで動作し、既定 `--decision1 auto` は利用者が `GEMINI_API_KEY` を設定した場合のみ `gemini-decision-1` を呼び出し、未設定時・課金切れ/障害時・`--decision1 off` 抑止時、および計測/影響解析/回帰検証/配布ZIP生成CLIは外部通信を行いません）。サードパーティ製ライブラリのソースコードやバイナリは同梱していません。
 - 利用者が任意で `pip install` して使用する外部パッケージ（`janome`, `python-docx`, `openpyxl`, `python-pptx`, `pypdf`, `pdfplumber`, `reportlab`, `pillow`, `lxml` 等）については、導入時に各パッケージ固有のオープンソースライセンス（Apache-2.0, MIT, BSD, LGPL 等）が適用されます。
 - 利用者が任意でAPIキーを設定して利用する外部サービス（Google Gemini Decisions API `gemini-decision-1`、Upstash `context7` MCP 等）については、各サービス提供者の利用規約および料金体系が適用されます。

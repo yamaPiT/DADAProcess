@@ -10,7 +10,7 @@
     SWP6 5.2節 Carry-over 正規書式許容・書式欠落/自動区分禁止検知、
     および従来型 SW205 の実装・テストファイルパス欄互換解析を検証する単体テストスイート。
 対応機能ID（トレーサビリティ）：
-    UNIT-005 (REQ-005)
+    UNIT-005, UNIT-008 (REQ-005, REQ-006) / TC-012
 """
 
 from __future__ import annotations
@@ -358,6 +358,58 @@ class TestDadaCheckUnit005(unittest.TestCase):
         self.assertTrue(any("NOTE 扱い" in n for n in sec_p2.notes))
         self.assertEqual(sec_p4.counts().get(dada_check.MID, 0), 1)
         self.assertTrue(any("TC-002" in f.location for f in sec_p4.findings))
+
+    def test_tc012_status_open_only_compact_and_zero_open(self) -> None:
+        """TC-012 (UNIT-008 / REQ-006): status --open-only で解決済み長文を除外し未解決行のみ抽出することを検証する。"""
+        # Arrange (準備): 解決済み長文行と Open/未対応行が混在する環境と、未解決 0 件環境を作成する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root_mix = Path(tmpdir) / "mix"
+            art_mix = root_mix / "docs" / "artifacts"
+            art_mix.mkdir(parents=True, exist_ok=True)
+            (art_mix / "REV101_Requirements.md").write_text(
+                "# REV101\n"
+                "| 指摘ID | 発生日 | 箇所 | 指摘内容 | 対応結果 | ステータス |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| R001 | 2026-12-01 | SW105 | RESOLVED_LONG_SECRET_MARKER_TEXT | 修正済 | 解決済 |\n"
+                "| R002 | 2026-12-08 | SW105 4.2節 | REQ-002 境界条件追記 | 未対応 | Open |\n",
+                encoding="utf-8",
+            )
+            (art_mix / "BUG101_バグ管理表.md").write_text(
+                "# BUG101\n"
+                "| バグID | 発生日 | 発生機能 | 期待値と実際の結果 | 原因と修正内容 | ステータス |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| B001 | 2026-12-08 | package_release | .git ファイルが混入する | 調査中 | 未解決 |\n",
+                encoding="utf-8",
+            )
+
+            root_zero = Path(tmpdir) / "zero"
+            art_zero = root_zero / "docs" / "artifacts"
+            art_zero.mkdir(parents=True, exist_ok=True)
+            (art_zero / "REV101_Requirements.md").write_text(
+                "# REV101\n"
+                "| 指摘ID | 発生日 | 箇所 | 指摘内容 | 対応結果 | ステータス |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| R001 | 2026-12-01 | SW105 | CLOSED_ROW_TEXT | 完了 | Closed |\n",
+                encoding="utf-8",
+            )
+
+            # Act (実行): 両環境で status --open-only --no-report を実行する
+            out_mix = io.StringIO()
+            with redirect_stdout(out_mix):
+                rc_mix = dada_check.main(["status", "--open-only", "--root", str(root_mix), "--no-report"])
+
+            out_zero = io.StringIO()
+            with redirect_stdout(out_zero):
+                rc_zero = dada_check.main(["status", "--open-only", "--root", str(root_zero), "--no-report"])
+
+        # Assert (検証): 未解決行 R002/B001 のみ抽出され解決済み行を含まず、0 件時は終了コード 0 であること
+        self.assertEqual(rc_mix, 0)
+        self.assertIn("R002", out_mix.getvalue())
+        self.assertIn("B001", out_mix.getvalue())
+        self.assertNotIn("RESOLVED_LONG_SECRET_MARKER_TEXT", out_mix.getvalue())
+        self.assertEqual(rc_zero, 0)
+        self.assertIn("未解決なし (open=0)", out_zero.getvalue())
+        self.assertNotIn("CLOSED_ROW_TEXT", out_zero.getvalue())
 
 
 if __name__ == "__main__":

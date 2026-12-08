@@ -11,7 +11,7 @@
     該当実装・テストファイル、関連 TC/EV を抽出し、実変更ファイル一覧との照合で凍結範囲違反を検知する。
     循環依存を訪問済み集合で安全に打ち切り、5.0 秒以内で完了する（外部通信なし）。
 対応機能ID（トレーサビリティ）：
-    UNIT-002 (REQ-003)
+    UNIT-007 (REQ-006) / 互換: UNIT-002 (REQ-003)
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ import dada_check  # noqa: E402
 
 
 ID_TOKEN_RE = re.compile(r"\b(?:REQ|UNIT)-\d{1,4}\b")
+EXTRACT_ID_RE = re.compile(r"^(?:REQ|UNIT|TC|EV)-\d{1,4}$")
 EV_TOKEN_RE = re.compile(r"\bEV-\d{1,4}\b")
 PATH_LIKE_RE = re.compile(r"[A-Za-z0-9_.\-/\\]+\.[A-Za-z0-9]{1,8}")
 SHARED_GOV_EXACT_PREFIXES = (
@@ -431,15 +432,233 @@ def _render_markdown(analysis: Dict[str, Any], violations: Optional[List[str]] =
     return "\n".join(lines)
 
 
+def _extract_sw205_aci_sections(sw205: dada_check.Document, unit_ids: Set[str]) -> List[Dict[str, Any]]:
+    """
+    関数名：_extract_sw205_aci_sections
+    戻り値：List[Dict[str, Any]] - 該当 UNIT-ID を参照する SW205 5章 ACI 節ブロック一覧
+    引数：sw205 (dada_check.Document), unit_ids (Set[str])
+    関数の概要：SW205 の `## 5.` 配下の `###` サブセクションから、指定 UNIT-ID を含む節を抽出する。
+    対応機能ID（トレーサビリティ）：UNIT-007 (REQ-006)
+    """
+    if not unit_ids:
+        return []
+    in_sec5 = False
+    current_title = ""
+    current_start = 0
+    current_lines: List[str] = []
+    sections: List[Tuple[str, int, int, str]] = []
+
+    for idx, ln in enumerate(sw205.lines, start=1):
+        if sw205.kinds[idx - 1] == "text" and re.match(r"^##\s+5\.", ln):
+            in_sec5 = True
+            continue
+        if in_sec5 and sw205.kinds[idx - 1] == "text" and re.match(r"^##\s+(?!5\.)\d+\.", ln):
+            if current_title:
+                sections.append((current_title, current_start, idx - 1, "\n".join(current_lines).strip()))
+                current_title = ""
+                current_lines = []
+            in_sec5 = False
+            continue
+        if not in_sec5:
+            continue
+        if sw205.kinds[idx - 1] == "text" and ln.startswith("### "):
+            if current_title:
+                sections.append((current_title, current_start, idx - 1, "\n".join(current_lines).strip()))
+            current_title = ln.strip()
+            current_start = idx
+            current_lines = [ln]
+        elif current_title:
+            current_lines.append(ln)
+
+    if in_sec5 and current_title:
+        sections.append((current_title, current_start, len(sw205.lines), "\n".join(current_lines).strip()))
+
+    matched: List[Dict[str, Any]] = []
+    for _title, s_ln, e_ln, body in sections:
+        found_uids = sorted(dada_check.collect_ids(body, "UNIT") & unit_ids)
+        for uid in found_uids:
+            matched.append({
+                "id": uid,
+                "doc": "SW205",
+                "kind": "ACI",
+                "start_line": s_ln,
+                "end_line": e_ln,
+                "content": body,
+            })
+    return matched
+
+
+def extract_id_blocks(
+    root: Path,
+    target_ids: List[str],
+    doc_filter: Optional[List[str]] = None,
+    with_impact: bool = False,
+) -> Dict[str, Any]:
+    """
+    関数名：extract_id_blocks
+    戻り値：Dict[str, Any] - 抽出ブロック一覧・解決済みID一覧・Markdown文字列・バイト数
+    引数：root (Path), target_ids (List[str]), doc_filter (Optional[List[str]]), with_impact (bool)
+    関数の概要：SW105 / SW205 / SWP6 の全体を読まず、指定された REQ/UNIT/TC/EV ブロックのみを抽出する。
+    対応機能ID（トレーサビリティ）：UNIT-007 (REQ-006)
+    """
+    if not target_ids:
+        raise ImpactError("extract では --ids を 1 つ以上指定してください")
+    for raw_id in target_ids:
+        if not EXTRACT_ID_RE.match(raw_id):
+            raise ImpactError(f"不正な ID 書式です（REQ/UNIT/TC/EV-NNN 形式で指定してください）: {raw_id}")
+
+    docs = dada_check.load_docs(root)
+    if not docs:
+        raise ImpactError("docs/artifacts 配下に開発文書（SW105 / SW205 / SWP6）が見つかりません")
+
+    active_docs = set(doc_filter) if doc_filter else {"SW105", "SW205", "SWP6"}
+    expanded_ids: Set[str] = set(target_ids)
+    if with_impact:
+        seed_for_impact = [tid for tid in target_ids if tid.startswith(("REQ-", "UNIT-"))]
+        if seed_for_impact:
+            imp = analyze_impact(root, seed_for_impact)
+            expanded_ids.update(imp.get("impacted_reqs", []))
+            expanded_ids.update(imp.get("impacted_units", []))
+            expanded_ids.update(imp.get("impacted_tcs", []))
+            expanded_ids.update(imp.get("impacted_evs", []))
+
+    blocks: List[Dict[str, Any]] = []
+    found_ids: Set[str] = set()
+
+    # 1. SW105 から REQ ブロック抽出
+    sw105 = docs.get("SW105")
+    if sw105 is not None and "SW105" in active_docs:
+        req_targets = {tid for tid in expanded_ids if tid.startswith("REQ-")}
+        for blk in sw105.id_blocks("REQ"):
+            rid = blk["id"]
+            if rid not in req_targets:
+                continue
+            start_ln = int(blk["lineno"])
+            raw_lines = [sw105.lines[start_ln - 1]] + [ln for _, ln in blk["lines"]]
+            end_ln = blk["lines"][-1][0] if blk["lines"] else start_ln
+            blocks.append({
+                "id": rid,
+                "doc": "SW105",
+                "kind": "REQ",
+                "start_line": start_ln,
+                "end_line": end_ln,
+                "content": "\n".join(raw_lines).strip(),
+            })
+            found_ids.add(rid)
+
+    # 2. SW205 から UNIT ブロックおよび 5章 ACI 仕様節を抽出
+    sw205 = docs.get("SW205")
+    if sw205 is not None and "SW205" in active_docs:
+        unit_targets = {tid for tid in expanded_ids if tid.startswith("UNIT-")}
+        for blk in sw205.id_blocks("UNIT"):
+            uid = blk["id"]
+            if uid not in unit_targets:
+                continue
+            start_ln = int(blk["lineno"])
+            raw_lines = [sw205.lines[start_ln - 1]] + [ln for _, ln in blk["lines"]]
+            end_ln = blk["lines"][-1][0] if blk["lines"] else start_ln
+            blocks.append({
+                "id": uid,
+                "doc": "SW205",
+                "kind": "UNIT",
+                "start_line": start_ln,
+                "end_line": end_ln,
+                "content": "\n".join(raw_lines).strip(),
+            })
+            found_ids.add(uid)
+        for aci_blk in _extract_sw205_aci_sections(sw205, unit_targets):
+            blocks.append(aci_blk)
+
+    # 3. SWP6 から TC / EV の計画表・結果表行を抽出
+    swp6 = docs.get("SWP6")
+    if swp6 is not None and "SWP6" in active_docs:
+        tc_targets = {tid for tid in expanded_ids if tid.startswith("TC-")}
+        if tc_targets:
+            for kind_label, tbl_fn in (("TC-PLAN", swp6.tc_table), ("TC-RESULT", swp6.result_tc_table)):
+                header, rows = tbl_fn()
+                if not header or not rows:
+                    continue
+                matched_rows = []
+                for ln, cells in rows:
+                    tids = dada_check.normalize_id_list(cells[0], "TC") if cells else []
+                    if tids and tids[0] in tc_targets:
+                        matched_rows.append((tids[0], ln, swp6.lines[ln - 1]))
+                if matched_rows:
+                    hdr_line = "| " + " | ".join(header) + " |"
+                    sep_line = "| " + " | ".join(":---" for _ in header) + " |"
+                    for tid, ln, raw_row in matched_rows:
+                        blocks.append({
+                            "id": tid,
+                            "doc": "SWP6",
+                            "kind": kind_label,
+                            "start_line": ln,
+                            "end_line": ln,
+                            "content": "\n".join([hdr_line, sep_line, raw_row]),
+                        })
+                        found_ids.add(tid)
+
+        ev_targets = {tid for tid in expanded_ids if tid.startswith("EV-")}
+        if ev_targets:
+            for kind_label, is_res in (("EV-PLAN", False), ("EV-RESULT", True)):
+                header, rows = swp6.ev_table(result=is_res)
+                if not header or not rows:
+                    continue
+                matched_rows = []
+                for ln, cells in rows:
+                    m_ev = EV_TOKEN_RE.search(cells[0]) if cells else None
+                    if m_ev and m_ev.group(0) in ev_targets:
+                        matched_rows.append((m_ev.group(0), ln, swp6.lines[ln - 1]))
+                if matched_rows:
+                    hdr_line = "| " + " | ".join(header) + " |"
+                    sep_line = "| " + " | ".join(":---" for _ in header) + " |"
+                    for evid, ln, raw_row in matched_rows:
+                        blocks.append({
+                            "id": evid,
+                            "doc": "SWP6",
+                            "kind": kind_label,
+                            "start_line": ln,
+                            "end_line": ln,
+                            "content": "\n".join([hdr_line, sep_line, raw_row]),
+                        })
+                        found_ids.add(evid)
+
+    missing_requested = [tid for tid in target_ids if tid not in found_ids]
+    if missing_requested:
+        raise ImpactError(f"指定された ID が対象文書に見つかりません: {', '.join(missing_requested)}")
+
+    resolved_ids = sorted(found_ids)
+    md_lines = [
+        "# DADA ID ブロック抽出結果 (dada_impact.py extract)",
+        "",
+        f"- 要求 ID: {', '.join(target_ids)}",
+        f"- 抽出 ID ({len(resolved_ids)} 件): {', '.join(resolved_ids)}",
+        "",
+    ]
+    for blk in blocks:
+        md_lines.append(f"### [{blk['doc']}:{blk['start_line']}-{blk['end_line']}] {blk['id']} ({blk['kind']})")
+        md_lines.append(blk["content"])
+        md_lines.append("")
+    rendered_md = "\n".join(md_lines).rstrip() + "\n"
+
+    return {
+        "requested_ids": list(target_ids),
+        "resolved_ids": resolved_ids,
+        "with_impact": bool(with_impact),
+        "blocks": blocks,
+        "markdown": rendered_md,
+        "bytes": len(rendered_md.encode("utf-8")),
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     """
     関数名：build_parser
     戻り値：ArgumentParser
     引数：なし
-    関数の概要：SW205 5.2節 表6の ACI 仕様に準拠した引数パーサを構築する。
-    対応機能ID（トレーサビリティ）：UNIT-002 (REQ-003)
+    関数の概要：SW205 5.2節・5.3節の ACI 仕様に準拠した引数パーサを構築する。
+    対応機能ID（トレーサビリティ）：UNIT-007 (REQ-006) / 互換: UNIT-002
     """
-    parser = argparse.ArgumentParser(description="DADAプロセス 変更影響範囲解析・凍結違反検知 CLI (dada_impact.py)")
+    parser = argparse.ArgumentParser(description="DADAプロセス 変更影響範囲解析・凍結違反検知・ID抽出 CLI (dada_impact.py)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     for cmd_name in ("analyze", "check"):
@@ -452,16 +671,24 @@ def build_parser() -> argparse.ArgumentParser:
             p.add_argument("--changed-files", nargs="+", default=None, help="変更済みファイル一覧")
             p.add_argument("--git-diff", action="store_true", help="git diff --name-only から変更一覧を取得する")
 
+    p_ext = sub.add_parser("extract")
+    p_ext.add_argument("--ids", nargs="+", required=True, help="抽出対象 REQ-ID / UNIT-ID / TC-ID / EV-ID（複数指定可）")
+    p_ext.add_argument("--root", default=".", help="リポジトリルート（既定: .）")
+    p_ext.add_argument("--docs", nargs="+", default=None, choices=["SW105", "SW205", "SWP6"], help="抽出対象文書を限定する")
+    p_ext.add_argument("--with-impact", action="store_true", help="影響推移閉包上の関連 ID も併せて抽出する")
+    p_ext.add_argument("--format", dest="out_format", default="markdown", choices=["markdown", "json"])
+    p_ext.add_argument("--summary", action="store_true")
+
     return parser
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     """
     関数名：main
-    戻り値：終了コード (0=違反なし, 1=凍結範囲違反あり, 2=エラー)
+    戻り値：終了コード (0=違反なし/成功, 1=凍結範囲違反あり, 2=エラー)
     引数：argv (Optional[List[str]])
-    関数の概要：analyze / check を実行し結果出力・終了コードを返す。
-    対応機能ID（トレーサビリティ）：UNIT-002 (REQ-003)
+    関数の概要：analyze / check / extract を実行し結果出力・終了コードを返す。
+    対応機能ID（トレーサビリティ）：UNIT-007 (REQ-006) / 互換: UNIT-002
     """
     parser = build_parser()
     try:
@@ -473,6 +700,33 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not root.is_dir():
         print(f"[ERROR] 指定されたルートディレクトリが存在しません: {root}", file=sys.stderr)
         return 2
+
+    if args.command == "extract":
+        try:
+            ext_res = extract_id_blocks(
+                root=root,
+                target_ids=args.ids,
+                doc_filter=args.docs,
+                with_impact=args.with_impact,
+            )
+        except ImpactError as exc:
+            print(f"[ERROR] {exc}", file=sys.stderr)
+            return 2
+
+        summary_line = (
+            f"DADA-IMPACT-EXTRACT: OK | ids={len(ext_res['resolved_ids'])} | "
+            f"blocks={len(ext_res['blocks'])} | bytes={ext_res['bytes']}"
+        )
+        if args.summary:
+            print(summary_line)
+        elif args.out_format == "json":
+            payload = dict(ext_res)
+            payload["summary_line"] = summary_line
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(ext_res["markdown"])
+            print(summary_line)
+        return 0
 
     try:
         if args.command == "check" and not args.changed_files and not args.git_diff:

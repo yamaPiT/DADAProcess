@@ -93,6 +93,21 @@ def validate_template_readme(repo_root: Path) -> List[str]:
         if req_v723 not in text:
             errors.append(f"README.md に v7.2.3 必須記載 '{req_v723}' がありません")
 
+    # 2.5 v7.2.4 改訂分のマルチクライアント入口・個人情報保護・アップグレード・CLI 拡張確認
+    for req_v724 in (
+        "docs/templates/dist/",
+        "AGENTS_DIST.md",
+        "CLAUDE_DIST.md",
+        "--map",
+        "--config",
+        "--preset end-user",
+        "docs/guidelines/upgrade_guide.md",
+        "学習利用オフ",
+        "匿名化",
+    ):
+        if req_v724 not in text:
+            errors.append(f"README.md に v7.2.4 必須記載 '{req_v724}' がありません")
+
     # 3. README.md 内部アンカーおよび相対リンク整合チェック
     anchors = set(re.findall(r'<a\s+id="([^"]+)"', text))
     for heading in re.findall(r"^#{1,6}\s+(.+)$", text, re.MULTILINE):
@@ -122,6 +137,47 @@ def validate_template_readme(repo_root: Path) -> List[str]:
         for req_tr in ("package_release.py", "tests_template", "python -m unittest discover -s tests"):
             if req_tr not in tr_text:
                 errors.append(f"tools/README.md に必須記載 '{req_tr}' がありません")
+
+    # 5. v7.2.4 配布入口テンプレート・個人情報保護・examples_reference分離・upgrade_guide・高速テスト規約チェック
+    dist_dir = repo_root / "docs" / "templates" / "dist"
+    for fname in ("README.md", "AGENTS_DIST.md", "CLAUDE_DIST.md", "cursor_rules.mdc", "release_config.example.json"):
+        fpath = dist_dir / fname
+        if not fpath.is_file():
+            errors.append(f"docs/templates/dist/{fname} が存在しません")
+        elif fname in ("AGENTS_DIST.md", "CLAUDE_DIST.md", "cursor_rules.mdc"):
+            ftxt = fpath.read_text(encoding="utf-8")
+            if ".agents/skills/" not in ftxt:
+                errors.append(f"docs/templates/dist/{fname} に正本 .agents/skills/ 参照がありません")
+            if "学習" not in ftxt or "匿名化" not in ftxt:
+                errors.append(f"docs/templates/dist/{fname} に個人情報保護注意がありません")
+
+    ex_ref = repo_root / "docs" / "templates" / "agent" / "examples_reference.md"
+    if not ex_ref.is_file():
+        errors.append("docs/templates/agent/examples_reference.md が存在しません")
+
+    p1_tpl = repo_root / "docs" / "templates" / "agent" / "phase1_agent_requirements_template.md"
+    if not p1_tpl.is_file():
+        errors.append("phase1_agent_requirements_template.md が存在しません")
+    else:
+        p1_txt = p1_tpl.read_text(encoding="utf-8")
+        for kw in ("学習利用オフ", "実在顧客データ", "匿名化", "ローカルスクリプト", "examples_reference.md"):
+            if kw not in p1_txt:
+                errors.append(f"phase1_agent_requirements_template.md に必須語句 '{kw}' がありません")
+
+    up_path = repo_root / "docs" / "guidelines" / "upgrade_guide.md"
+    if not up_path.is_file():
+        errors.append("docs/guidelines/upgrade_guide.md が存在しません")
+    else:
+        up_txt = up_path.read_text(encoding="utf-8")
+        for kw in ("上書き対象", "案件保護対象", "tests_template/", "dada_verify.py", "agent_def_check.py", "dada_benchmark.py"):
+            if kw not in up_txt:
+                errors.append(f"upgrade_guide.md に必須語句 '{kw}' がありません")
+
+    cg_path = repo_root / "docs" / "guidelines" / "coding_guidelines.md"
+    if cg_path.is_file():
+        cg_txt = cg_path.read_text(encoding="utf-8")
+        if "import" not in cg_txt or "subprocess" not in cg_txt:
+            errors.append("coding_guidelines.md に直接 import 高速テスト規約がありません")
 
     return errors
 
@@ -195,6 +251,47 @@ def validate_template_guides(repo_root: Path) -> List[str]:
             resolved_target = (p5_path.parent / link_match.group(1)).resolve()
             if not resolved_target.is_file():
                 errors.append(f"phase5_evaluation_guide.md のリンク先が存在しません: {link_match.group(1)}")
+
+    # 5. v7.2.4 配布入口テンプレート・個人情報保護・examples_reference分離・upgrade_guide・高速テスト規約チェック
+    dist_dir = repo_root / "docs" / "templates" / "dist"
+    for fname in ("README.md", "AGENTS_DIST.md", "CLAUDE_DIST.md", "cursor_rules.mdc", "release_config.example.json"):
+        fpath = dist_dir / fname
+        if not fpath.is_file():
+            errors.append(f"docs/templates/dist/{fname} が存在しません")
+        elif fname in ("AGENTS_DIST.md", "CLAUDE_DIST.md", "cursor_rules.mdc"):
+            ftxt = fpath.read_text(encoding="utf-8")
+            if ".agents/skills/" not in ftxt:
+                errors.append(f"docs/templates/dist/{fname} に正本 .agents/skills/ 参照がありません")
+            if "学習" not in ftxt or "匿名化" not in ftxt:
+                errors.append(f"docs/templates/dist/{fname} に個人情報保護注意がありません")
+
+    ex_ref = repo_root / "docs" / "templates" / "agent" / "examples_reference.md"
+    if not ex_ref.is_file():
+        errors.append("docs/templates/agent/examples_reference.md が存在しません")
+
+    p1_tpl = repo_root / "docs" / "templates" / "agent" / "phase1_agent_requirements_template.md"
+    if not p1_tpl.is_file():
+        errors.append("phase1_agent_requirements_template.md が存在しません")
+    else:
+        p1_txt = p1_tpl.read_text(encoding="utf-8")
+        for kw in ("学習利用オフ", "実在顧客データ", "匿名化", "ローカルスクリプト", "examples_reference.md"):
+            if kw not in p1_txt:
+                errors.append(f"phase1_agent_requirements_template.md に必須語句 '{kw}' がありません")
+
+    up_path = repo_root / "docs" / "guidelines" / "upgrade_guide.md"
+    if not up_path.is_file():
+        errors.append("docs/guidelines/upgrade_guide.md が存在しません")
+    else:
+        up_txt = up_path.read_text(encoding="utf-8")
+        for kw in ("上書き対象", "案件保護対象", "tests_template/", "dada_verify.py", "agent_def_check.py", "dada_benchmark.py"):
+            if kw not in up_txt:
+                errors.append(f"upgrade_guide.md に必須語句 '{kw}' がありません")
+
+    cg_path = repo_root / "docs" / "guidelines" / "coding_guidelines.md"
+    if cg_path.is_file():
+        cg_txt = cg_path.read_text(encoding="utf-8")
+        if "import" not in cg_txt or "subprocess" not in cg_txt:
+            errors.append("coding_guidelines.md に直接 import 高速テスト規約がありません")
 
     return errors
 
@@ -355,6 +452,33 @@ class TestTemplateReadmeAndGuidesUnit002(unittest.TestCase):
             self.assertTrue(any("特定モデル名" in e for e in bad_errors), msg=bad_errors)
             self.assertTrue(any("軽量反映可" in e for e in bad_errors), msg=bad_errors)
             self.assertTrue(any("revision_guide.md" in e for e in bad_errors), msg=bad_errors)
+
+    def test_tc005_tc007_tc009_v724_templates_upgrade_and_readme_checks(self) -> None:
+        """TC-005 / TC-007 / TC-009 (UNIT-002〜004, UNIT-006): v7.2.4 入口テンプレート・個人情報保護・upgrade_guide 検査と異常系検知を確認する。"""
+        # Arrange (準備): 本体ルートと、upgrade_guide / phase1 テンプレート必須語句を破壊した模擬ルートを用意する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            broken_root = Path(tmpdir) / "broken_v724"
+            shutil.copytree(REPO_ROOT / "docs", broken_root / "docs")
+            shutil.copy2(REPO_ROOT / "README.md", broken_root / "README.md")
+            shutil.copytree(REPO_ROOT / "tools", broken_root / "tools")
+
+            up_p = broken_root / "docs" / "guidelines" / "upgrade_guide.md"
+            up_p.write_text(up_p.read_text(encoding="utf-8").replace("案件保護対象", "対象一覧"), encoding="utf-8")
+            p1_p = broken_root / "docs" / "templates" / "agent" / "phase1_agent_requirements_template.md"
+            p1_p.write_text(p1_p.read_text(encoding="utf-8").replace("学習利用オフ", "設定"), encoding="utf-8")
+            (broken_root / "docs" / "templates" / "dist" / "AGENTS_DIST.md").unlink()
+
+            # Act (実行): 本体ルートと破損ルートを検査する
+            ok_readme_errs = validate_template_readme(REPO_ROOT)
+            ok_guide_errs = validate_template_guides(REPO_ROOT)
+            bad_guide_errs = validate_template_guides(broken_root)
+
+        # Assert (検証): 本体は0エラー、破損ルートでは 3 種の違反をすべて検出すること
+        self.assertEqual(ok_readme_errs, [], msg="\n".join(ok_readme_errs))
+        self.assertEqual(ok_guide_errs, [], msg="\n".join(ok_guide_errs))
+        self.assertTrue(any("案件保護対象" in e for e in bad_guide_errs), msg=bad_guide_errs)
+        self.assertTrue(any("学習利用オフ" in e for e in bad_guide_errs), msg=bad_guide_errs)
+        self.assertTrue(any("AGENTS_DIST.md" in e for e in bad_guide_errs), msg=bad_guide_errs)
 
 
 if __name__ == "__main__":
