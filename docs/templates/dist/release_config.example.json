@@ -1,0 +1,18 @@
+{
+  "preset": "end-user",
+  "dist_readme": "docs/dist/README_DIST.md",
+  "dist_license": "docs/dist/LICENSE_DIST.txt",
+  "output": "dist/my_project_release.zip",
+  "include": [
+    "docs/artifacts/manual.pdf"
+  ],
+  "exclude": [
+    "*.log",
+    "*.tmp"
+  ],
+  "map": {
+    "docs/dist/AGENTS_DIST.md": "AGENTS.md",
+    "docs/dist/CLAUDE_DIST.md": "CLAUDE.md",
+    "docs/dist/cursor_rules.mdc": ".cursor/rules/my_project.mdc"
+  }
+}

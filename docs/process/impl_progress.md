@@ -1,35 +1,44 @@
 # 実装進捗台帳 (Implementation Progress)
 
-> 本ファイルは Phase 4（実装・総合テスト報告）で `programmer` スキルが更新する作業ファイルです。
-> **目的**: 実装状況をコンテキスト（AIの一時記憶）の外に置くことで、会話が中断してもコンテキストが尽きても、**やり直しではなく続きから再開**できるようにします。
-> Phase 4を開始するAIエージェントは、まずSW205のすべてのUNIT-IDを本表に転記してから実装を始めてください。
-
-- **対象設計書**: `docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md`（版数: ）
-- **最終更新日**: （YYYY-MM-DD）
+- **対象設計書**: `docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md`（版数: 1.0）
+- **最終更新日**: 2026-12-08
 
 ## 実装順序の方針
-依存されている側（下層）から順に実装する。SW205の「依存先」を確認し、依存先を持たないユニットから着手する。
+依存されている下層（`UNIT-001`, `UNIT-008` → `UNIT-007` → `UNIT-005` → `UNIT-003` → `UNIT-002`, `UNIT-004`, `UNIT-009` → `UNIT-006`）から順に実装する。
 
 ## 進捗表
 
-> 【AIへの指示】UNIT-IDはSW205を開いて転記する（記憶から書かない）。
-> 状態は「未着手 / 実装中 / テスト作成中 / 完了」のいずれかに保つ。**1ユニット完了ごとに本表を更新する。**
-> 「テスト」列には、そのユニットのユニットテストが全件グリーンになった時点で `N件グリーン` と記入する。
-
 | UNIT-ID | ユニット名 | 対応要求 | 状態 | 実装ファイル | テスト | 備考 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| UNIT-001 | （名称） | REQ-001 | 未着手 | （パス） | （N件グリーン） | （なし） |
+| UNIT-001 | 配布 ZIP 生成 CLI 拡張と `.git` ファイル除外 | REQ-001, REQ-002 | 完了 | `tools/package_release.py` | 3件グリーン | `test_package_release.py` |
+| UNIT-008 | 基本機械チェッカ拡張（`status --open-only`） | REQ-006 | 完了 | `tools/dada_check.py` | 1件グリーン | `test_dada_check.py` |
+| UNIT-007 | 変更影響・ID ブロック抽出 CLI 拡張（`extract`） | REQ-006 | 完了 | `tools/dada_impact.py` | 1件グリーン | `test_dada_impact.py` |
+| UNIT-005 | 統合機械検証 CLI 拡張（キャッシュ既定ON・報告書統合） | REQ-006 | 完了 | `tools/dada_verify.py` | 1件グリーン | `test_dada_verify.py` |
+| UNIT-003 | エージェント定義テンプレート個人情報保護と軽量化 | REQ-004 | 完了 | `docs/templates/agent/*` | 1件グリーン | `EV-002` 10/10 合格 |
+| UNIT-002 | マルチクライアント配布入口テンプレート群 | REQ-003 | 完了 | `docs/templates/dist/*` | 1件グリーン | `EV-001` 5/5 合格 |
+| UNIT-004 | 既存案件向け DADA アップグレードガイド | REQ-005 | 完了 | `docs/guidelines/upgrade_guide.md` | 1件グリーン | `EV-003` 5/5 合格 |
+| UNIT-009 | 高速テスト規約およびガイド・スキル同期 | REQ-006 | 完了 | `docs/guidelines/coding_guidelines.md` | 1件グリーン | `EV-004` 5/5 合格 |
+| UNIT-006 | `README.md` 改訂 | REQ-003, REQ-004, REQ-005, REQ-006 | 完了 | `README.md` | 3件グリーン | `tests_template/` 全通 |
 
 ## SWP6テストの実行状況
 
-> 【AIへの指示】全ユニットの実装が完了した後、SWP6の**すべての**テスト項目（実行区分「自動」「手動」「評価」）をAIが実施し、結果を本表とSWP6の5章の双方に記録する。実施者は常にAIである。主観的検収は本表にもSWP6にも書かない。
-
 | TC-ID | 実行区分 | 実行結果 | 備考 |
 | :--- | :--- | :--- | :--- |
-| TC-001 | 自動 / 手動 / 評価 | 未実行 / Pass / Fail | （なし） |
+| TC-001 | 自動 | Pass | `test_tc001_worktree_git_file_excluded_and_forbidden` |
+| TC-002 | 自動 | Pass | `test_tc002_map_rename_and_collision_validation` |
+| TC-003 | 自動 | Pass | `test_tc003_config_autoload_override_no_config_and_end_user_preset` |
+| TC-004 | 評価 | Pass | EV-001 (5/5 合格, 100.0%) |
+| TC-005 | 自動 | Pass | `tests_template/test_template_readme_and_guides.py` |
+| TC-006 | 評価 | Pass | EV-002 (10/10 合格, 100.0%) |
+| TC-007 | 自動 | Pass | `tests_template/test_template_readme_and_guides.py` + `dada_benchmark` |
+| TC-008 | 評価 | Pass | EV-003 (5/5 合格, 100.0%) |
+| TC-009 | 自動 | Pass | `tests_template/test_template_readme_and_guides.py` |
+| TC-010 | 自動 | Pass | `test_tc010_default_cache_on_no_cache_and_include_report` |
+| TC-011 | 自動 | Pass | `test_tc011_extract_ids_with_impact_docs_filter_and_errors` |
+| TC-012 | 自動 | Pass | `test_tc012_status_open_only_compact_and_zero_open` |
+| TC-013 | 評価 | Pass | EV-004 (`antigravity_adapter.md` 補強後 5/5 合格, 100.0%) |
+| TC-014 | 自動 | Pass | `tests/`・`tests_template/`・統合CLI全通過 |
 
 ## 中断・再開の記録
 
-> 【AIへの指示】作業を中断する場合、次に何をすべきかを1行で書き残す。再開したエージェントはここを最初に読む。
-
-- **次にやること**: （例: UNIT-003の異常系テストがFailしている。原因は入力検証の順序と推定。）
+- **次にやること**: Phase 4 の全実装・検証・多試行評価が完了済みのため、Phase 5（Product Owner「マサ」による実環境評価・承認）へ引き渡す。

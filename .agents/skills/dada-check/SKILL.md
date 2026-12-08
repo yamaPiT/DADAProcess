@@ -12,9 +12,11 @@ description: 開発文書（SW105/SWP6/SW205）とソースコードの機械的
 ## 1. 実行手順
 
 ### Step 1: コマンド実行
-- **基本一括検証**: `python tools/dada_verify.py --phase <1|2|3|4|all> --input <対象パス> --profile <sw105|swp6|sw205|general> --decision1 auto`
-- **キャッシュ再利用（未編集文書レビュー時）**: `python tools/dada_verify.py --phase <1|2|3|4|all> --reuse-cache --summary`
-- **Phase 4 報告書検証**: `python tools/dada_check.py report`
+- **基本一括検証（キャッシュ既定 ON）**: `python tools/dada_verify.py --phase <1|2|3|4|all> --input <対象パス> --profile <sw105|swp6|sw205|general> --decision1 auto`
+- **キャッシュ無効化（強制フル実行）**: `python tools/dada_verify.py --phase <1|2|3|4|all> --no-cache --summary`
+- **Phase 4 統合検証（報告書含む）**: `python tools/dada_verify.py --phase 4 --include-report --summary`
+- **Phase 4 報告書個別検証**: `python tools/dada_check.py report`
+- **未解決指摘のみ抽出・対象 ID 抽出**: `python tools/dada_check.py status --open-only` / `python tools/dada_impact.py extract --ids <ID...>`
 - **エージェント定義検証（該当開発時のみ）**: `python tools/agent_def_check.py all --summary`
 
 ※ `--decision1` 既定は `auto`（APIキー設定時は自動利用、未設定・課金切れ時はローカルへ自動切替。機密文書等で外部通信を抑止するときは `--decision1 off` を指定）。`GEMINI_API_KEY` の生文字列出力は厳禁。

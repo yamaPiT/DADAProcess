@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 DADA Process 機械チェッカ (dada_check.py)
-対応ユニット: UNIT-005 (REQ-005)
+対応ユニット: UNIT-008 (REQ-006) / 互換: UNIT-005 (REQ-005)
 
 目的:
     AIエージェントが「推論」で行うと取りこぼしやすい機械的な検証を、
@@ -1078,7 +1078,73 @@ def check_code(root: Path, docs: dict) -> Section:
 # チェック: 帳票の未解決件数
 # ---------------------------------------------------------------------------
 
-def check_status(root: Path) -> Section:
+def collect_open_status_rows(root: Path) -> list[dict]:
+    """
+    関数名：collect_open_status_rows
+    戻り値：未解決行辞書（file, lineno, id, location_col, summary, status）のリスト
+    引数：root (Path) - リポジトリルート
+    関数の概要：REV101*.md / BUG101*.md から記入例を除く未解決行（Open / 未 / 対応中）のみを抽出する。
+    対応機能ID（トレーサビリティ）：UNIT-008 (REQ-006)
+    """
+    art = root / "docs" / "artifacts"
+    if not art.is_dir():
+        return []
+    targets = sorted(list(art.glob("REV101*.md")) + list(art.glob("BUG101*.md")))
+    results: list[dict] = []
+    for path in targets:
+        rel_p = rel(root, path)
+        lines = read_lines(path)
+        kinds = classify_lines(lines)
+        for _, header, rows in iter_tables(lines, kinds):
+            col_status = -1
+            col_loc = -1
+            col_desc = -1
+            for idx, h in enumerate(header):
+                if "ステータス" in h or "状態" in h:
+                    col_status = idx
+                elif "箇所" in h or "発生機能" in h:
+                    col_loc = idx
+                elif "指摘内容" in h or "期待値" in h:
+                    col_desc = idx
+            if col_status < 0:
+                continue
+            for lineno, cells in rows:
+                if col_status >= len(cells):
+                    continue
+                status = cells[col_status].strip()
+                first = cells[0].strip() if cells else ""
+                m_id = re.search(r"\b[RB]\d{1,4}\b", first)
+                if not m_id:
+                    continue
+                if any(c.startswith(("(例", "（例", "例:", "例：")) for c in cells):
+                    continue
+                if status and ("Open" in status or "未" in status or "対応中" in status):
+                    loc_text = cells[col_loc].strip() if 0 <= col_loc < len(cells) else ""
+                    desc_text = cells[col_desc].strip() if 0 <= col_desc < len(cells) else ""
+                    if not desc_text and len(cells) > 3:
+                        desc_text = cells[3].strip()
+                    summary = re.sub(r"\s+", " ", desc_text)
+                    if len(summary) > 100:
+                        summary = summary[:97] + "..."
+                    results.append({
+                        "file": rel_p,
+                        "lineno": lineno,
+                        "id": m_id.group(0),
+                        "location_col": loc_text or "-",
+                        "summary": summary or "-",
+                        "status": status,
+                    })
+    return results
+
+
+def check_status(root: Path, open_only: bool = False) -> Section:
+    """
+    関数名：check_status
+    戻り値：Section（REV101 / BUG101 の未解決状況）
+    引数：root (Path) - リポジトリルート / open_only (bool) - True 時は未解決行のみコンパクト出力
+    関数の概要：REV101 / BUG101 帳票の未解決件数（または --open-only 時の未解決行詳細）を検査する。
+    対応機能ID（トレーサビリティ）：UNIT-008 (REQ-006) / 互換: UNIT-005 (REQ-005)
+    """
     sec = Section("4. 帳票の未解決状況（REV101 / BUG101）")
     art = root / "docs" / "artifacts"
     if not art.is_dir():
@@ -1088,6 +1154,23 @@ def check_status(root: Path) -> Section:
     targets = sorted(list(art.glob("REV101*.md")) + list(art.glob("BUG101*.md")))
     if not targets:
         sec.note("REV101 / BUG101 が見つからない。")
+        return sec
+
+    if open_only:
+        open_items = collect_open_status_rows(root)
+        if not open_items:
+            sec.note("未解決なし (open=0)")
+            return sec
+        sec.note("未解決行のみ抽出: {} 件".format(len(open_items)))
+        for item in open_items:
+            sec.add(
+                CHECK,
+                "{}:{}".format(item["file"], item["lineno"]),
+                "{} | {} | {} | {}".format(
+                    item["id"], item["status"], item["location_col"], item["summary"]
+                ),
+                "対応後にステータスを 解決済 / Closed にする",
+            )
         return sec
 
     for path in targets:
@@ -1298,7 +1381,7 @@ def load_docs(root: Path) -> dict:
     return docs
 
 
-def build_report(root: Path, command: str) -> tuple[str, str, dict]:
+def build_report(root: Path, command: str, open_only: bool = False) -> tuple[str, str, dict]:
     docs = load_docs(root)
     sections = []
     if command in ("all", "trace"):
@@ -1308,7 +1391,7 @@ def build_report(root: Path, command: str) -> tuple[str, str, dict]:
     if command in ("all", "code"):
         sections.append(check_code(root, docs))
     if command in ("all", "status"):
-        sections.append(check_status(root))
+        sections.append(check_status(root, open_only=open_only))
     if command == "report":
         sections.append(check_report(root, docs))
 
@@ -1349,6 +1432,8 @@ def main(argv=None) -> int:
     parser.add_argument("--summary", action="store_true", help="サマリ1行のみ出力する")
     parser.add_argument("--no-report", action="store_true",
                         help="docs/process/check_report.md を書き出さない")
+    parser.add_argument("--open-only", action="store_true",
+                        help="status 指定時に解決済み行を除外し未解決行のみをコンパクト出力する")
     args = parser.parse_args(argv)
 
     root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parents[1]
@@ -1356,7 +1441,7 @@ def main(argv=None) -> int:
         print("エラー: ルートディレクトリが見つからない: {}".format(root), file=sys.stderr)
         return 2
 
-    report, summary, totals = build_report(root, args.command)
+    report, summary, totals = build_report(root, args.command, open_only=args.open_only)
 
     if not args.no_report:
         out_dir = root / "docs" / "process"

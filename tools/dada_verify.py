@@ -13,7 +13,7 @@
     さらに --decision1 auto 既定解決・複数文書フォールバック引継ぎ・docs/process/.verify_cache.json の
     SHA-256 キャッシュ再利用（api_key_configured反映）と docs/process/check_report.md 出力を行う。
 対応機能ID（トレーサビリティ）：
-    UNIT-002 (REQ-001, REQ-002) / 互換: UNIT-003, UNIT-004, UNIT-008
+    UNIT-005 (REQ-006) / 互換: UNIT-002 (REQ-001, REQ-002), UNIT-003, UNIT-004, UNIT-008
 """
 
 from __future__ import annotations
@@ -376,13 +376,14 @@ def _build_cache_key(
     baseline: Optional[str] = None,
     skip_regression: bool = False,
     api_key_configured: bool = False,
+    include_report: bool = False,
 ) -> str:
     """
     関数名：_build_cache_key
     戻り値：正規化されたJSON文字列のキャッシュキー
-    引数：phase, input_path, root, profile, decision1, changed_ids, focus_changed, baseline, skip_regression, api_key_configured
+    引数：phase, input_path, root, profile, decision1, changed_ids, focus_changed, baseline, skip_regression, api_key_configured, include_report
     関数の概要：CLI引数一式とAPIキー有無フラグから一意なキャッシュキー文字列を構築する（キー値は含めない）。
-    対応機能ID（トレーサビリティ）：UNIT-002 (REQ-001) / 互換: UNIT-004 (REQ-007)
+    対応機能ID（トレーサビリティ）：UNIT-005 (REQ-006) / 互換: UNIT-002, UNIT-004
     """
     input_key = _rel_path(root, input_path) if input_path is not None else ""
     return json.dumps(
@@ -396,6 +397,7 @@ def _build_cache_key(
             "focus_changed": bool(focus_changed),
             "baseline": baseline or "",
             "skip_regression": bool(skip_regression),
+            "include_report": bool(include_report),
         },
         ensure_ascii=False,
         sort_keys=True,
@@ -512,12 +514,13 @@ def run_verification(
     raw_input: Optional[str] = None,
     profile: str = "general",
     decision1: str = "auto",
-    reuse_cache: bool = False,
+    reuse_cache: bool = True,
     no_report: bool = False,
     changed_ids: Optional[List[str]] = None,
     focus_changed: bool = False,
     baseline: Optional[str] = None,
     skip_regression: bool = False,
+    include_report: bool = False,
 ) -> Dict[str, Any]:
     """
     関数名：run_verification
@@ -560,6 +563,7 @@ def run_verification(
         changed_ids=changed_ids, focus_changed=focus_changed,
         baseline=baseline, skip_regression=skip_regression,
         api_key_configured=api_key_configured,
+        include_report=include_report,
     )
     cache_file = root / VERIFY_CACHE_REL
     scope_label = f"phase={phase}" + (f",input={_rel_path(root, input_path)}" if input_path else "")
@@ -716,6 +720,8 @@ def run_verification(
     if phase in ("4", "all"):
         dada_sections.append(dada_check.check_code(root, docs))
     dada_sections.append(dada_check.check_status(root))
+    if include_report:
+        dada_sections.append(dada_check.check_report(root, docs))
 
     for sec in dada_sections:
         for n in sec.notes:
@@ -1050,7 +1056,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--reuse-cache",
         action="store_true",
-        help="docs/process/.verify_cache.json のSHA-256キャッシュを再利用する",
+        help="docs/process/.verify_cache.json のSHA-256キャッシュを再利用する（既定有効、後方互換維持）",
+    )
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="SHA-256キャッシュを利用せず強制的に全検証を再実行する（cache=OFF）",
+    )
+    parser.add_argument(
+        "--include-report",
+        action="store_true",
+        help="SWP6 5〜6章（dada_check.py report 相当）の総合テスト報告書検証も同時に実行する",
     )
     parser.add_argument(
         "--changed-ids",
@@ -1133,7 +1149,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
             return 2
 
-    # 4. 統合検証の実行
+    # 4. 統合検証の実行（既定でキャッシュ有効、--no-cache 指定時のみ無効）
+    use_cache = not bool(args.no_cache)
     try:
         result = run_verification(
             root=root,
@@ -1142,12 +1159,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             raw_input=args.input,
             profile=args.profile,
             decision1=args.decision1,
-            reuse_cache=args.reuse_cache,
+            reuse_cache=use_cache,
             no_report=args.no_report,
             changed_ids=args.changed_ids,
             focus_changed=args.focus_changed,
             baseline=args.baseline,
             skip_regression=args.skip_regression,
+            include_report=args.include_report,
         )
     except (asdoq_lint.InputDocumentError, asdoq_lint.DictionaryValidationError, ValueError, RuntimeError) as exc:
         print(f"[ERROR] 検証実行エラー: {exc}", file=sys.stderr)

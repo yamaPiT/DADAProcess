@@ -10,7 +10,7 @@
     推移閉包抽出・凍結違反検知・不在起点IDエラー・循環依存停止・5,000行/200ファイル性能・
     外部通信不在を検証する単体テストスイート。
 対応機能ID（トレーサビリティ）：
-    UNIT-002 (REQ-003, REQ-008) / TC-009, TC-010, TC-011, TC-012, TC-036, TC-038
+    UNIT-002, UNIT-007 (REQ-003, REQ-006, REQ-008) / TC-009, TC-010, TC-011, TC-012, TC-036, TC-038
 """
 
 from __future__ import annotations
@@ -218,6 +218,64 @@ class TestDadaImpactUnit002(unittest.TestCase):
         self.assertEqual(rc, 0, msg=out_buf.getvalue())
         self.assertLess(elapsed, 5.0)
         self.assertIn("DADA-IMPACT: OK", out_buf.getvalue())
+
+    def test_tc011_extract_ids_with_impact_docs_filter_and_errors(self) -> None:
+        """TC-011 (UNIT-007 / REQ-006): dada_impact extract --ids 抽出・--with-impact・不在ID終了コード2・性能を検証する。"""
+        # Arrange (準備): REQ-001〜REQ-003, UNIT-001〜UNIT-004, TC-001〜TC-003, EV-001 入り文書を構築する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            _build_impact_repo(root)
+            swp6 = root / "docs" / "artifacts" / "SWP6_テスト.md"
+            swp6.write_text(
+                swp6.read_text(encoding="utf-8")
+                + "\n### 4.3 評価セット定義\n"
+                "| 評価ID | 対応TC | 入力プロンプト | 必須要素 | 禁止要素 | 判定方法 | 試行回数 | 合格基準 |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| EV-001 | TC-002 | test | a | b | check | 5回 | 4回 |\n",
+                encoding="utf-8",
+            )
+            sw205 = root / "docs" / "artifacts" / "SW205_設計.md"
+            sw205.write_text(
+                sw205.read_text(encoding="utf-8")
+                + "\n## 5. 機能ユニット詳細\n### 5.1 UNIT-002 のACI\n| 項目 | 内容 |\n| :--- | :--- |\n| 対応UNIT-ID | UNIT-002 |\n",
+                encoding="utf-8",
+            )
+
+            # Act (実行): (1) REQ-002 のみ抽出 (2) --with-impact JSON抽出 (3) --docs 限定 (4) 不在ID/不正ID
+            out_single = io.StringIO()
+            with redirect_stdout(out_single):
+                rc_single = dada_impact.main(["extract", "--ids", "REQ-002", "--root", str(root)])
+
+            out_imp = io.StringIO()
+            with redirect_stdout(out_imp):
+                rc_imp = dada_impact.main(["extract", "--ids", "REQ-002", "--root", str(root), "--with-impact", "--format", "json"])
+            imp_data = json.loads(out_imp.getvalue())
+
+            out_sum = io.StringIO()
+            with redirect_stdout(out_sum):
+                rc_sum = dada_impact.main(["extract", "--ids", "REQ-002", "--root", str(root), "--docs", "SW105", "--summary"])
+
+            err_missing = io.StringIO()
+            with redirect_stderr(err_missing):
+                rc_missing = dada_impact.main(["extract", "--ids", "REQ-999", "--root", str(root)])
+
+            err_bad = io.StringIO()
+            with redirect_stderr(err_bad):
+                rc_bad = dada_impact.main(["extract", "--ids", "BAD-ID", "--root", str(root)])
+
+        # Assert (検証): 単体抽出では凍結REQ-001を含まず、--with-impactで関連IDを展開し、不在/不正IDは終了コード2
+        self.assertEqual(rc_single, 0)
+        self.assertIn("REQ-002", out_single.getvalue())
+        self.assertNotIn("REQ-001", out_single.getvalue())
+        self.assertEqual(rc_imp, 0)
+        self.assertIn("UNIT-002", imp_data["resolved_ids"])
+        self.assertIn("TC-002", imp_data["resolved_ids"])
+        self.assertIn("EV-001", imp_data["resolved_ids"])
+        self.assertEqual(rc_sum, 0)
+        self.assertIn("DADA-IMPACT-EXTRACT: OK", out_sum.getvalue())
+        self.assertEqual(rc_missing, 2)
+        self.assertIn("REQ-999", err_missing.getvalue())
+        self.assertEqual(rc_bad, 2)
 
 
 if __name__ == "__main__":

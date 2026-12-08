@@ -9,7 +9,7 @@
     統合機械検証CLI（tools/dada_verify.py / UNIT-008）および意味保持検証（style_check.py）・
     既存4CLI後方互換性を検証する単体テストスイート（TC-008, TC-009, TC-012, TC-013, TC-014）。
 対応機能ID（トレーサビリティ）：
-    UNIT-008 (REQ-003, REQ-004, REQ-008) / TC-008, TC-009, TC-012, TC-013, TC-014
+    UNIT-005, UNIT-008 (REQ-003, REQ-004, REQ-006, REQ-008) / TC-008, TC-009, TC-010, TC-012, TC-013, TC-014
 """
 
 from __future__ import annotations
@@ -366,6 +366,86 @@ class TestDadaVerifyUnit008(unittest.TestCase):
         self.assertIn("変更ID優先表示: REQ-002", out_focus.getvalue())
         self.assertIn("文書デグレード検証", out_focus.getvalue())
         self.assertIn("[優先:変更範囲]", out_focus.getvalue())
+
+    def test_tc010_default_cache_on_no_cache_and_include_report(self) -> None:
+        """TC-010 (UNIT-005 / REQ-006): キャッシュ既定ON・--no-cache・--reuse-cache互換・--include-report統合検証を検証する。"""
+        # Arrange (準備): SW105 / SWP6(1〜4章のみ) / SW205 の最小リポジトリを構築する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            art = root / "docs" / "artifacts"
+            art.mkdir(parents=True, exist_ok=True)
+            (art / "SW105_仕様.md").write_text(
+                "# 1. 概要\n目的は検証である。読み手は開発者とする。適用範囲は対象内とする。\n"
+                "#### REQ-001: 機能A\n- **概要**: 10件を出力する。\n"
+                "- **入力 / 処理 / 出力**: 入力を受け取り出力する。\n- **異常系**: 停止する。\n"
+                "- **検証条件 (Acceptance Criteria)**: 終了コード0。\n- **優先度**: Must\n",
+                encoding="utf-8",
+            )
+            swp6 = art / "SWP6_テスト.md"
+            swp6.write_text(
+                "# SWP6\n## 4. 計画\n"
+                "| テストID | 対象要件 | シナリオ | 前提条件 | 入力データ | 期待される出力 | 実行区分 |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| TC-001 | REQ-001 | normal | なし | a | 0 | 手動 |\n",
+                encoding="utf-8",
+            )
+            (art / "SW205_設計.md").write_text(
+                "# SW205\n#### UNIT-001: モジュールA\n"
+                "- **責務**: 処理する。\n- **対応要求**: REQ-001\n"
+                "- **公開インターフェース**: 関数 `run()` を提供し、エラー時は 1 を返す。\n"
+                "- **依存先**: なし\n- **検証条件**: 終了コード 0 を返すこと。\n",
+                encoding="utf-8",
+            )
+            (root / "src").mkdir()
+            (root / "src" / "a.py").write_text("# UNIT-001\n", encoding="utf-8")
+
+            # Act (実行): (1) 既定実行1回目(MISS) -> (2) 2回目(HIT) -> (3) --no-cache(OFF) -> (4) --reuse-cache(HIT)
+            # (5) --phase 4 --include-report（5〜6章未作成でNG=1、記入後OK=0、キャッシュキー分離確認）
+            outs = []
+            for argv in (
+                ["--root", str(root), "--phase", "1", "--input", str(art / "SW105_仕様.md"), "--profile", "sw105", "--decision1", "off", "--summary"],
+                ["--root", str(root), "--phase", "1", "--input", str(art / "SW105_仕様.md"), "--profile", "sw105", "--decision1", "off", "--summary"],
+                ["--root", str(root), "--phase", "1", "--input", str(art / "SW105_仕様.md"), "--profile", "sw105", "--decision1", "off", "--no-cache", "--summary"],
+                ["--root", str(root), "--phase", "1", "--input", str(art / "SW105_仕様.md"), "--profile", "sw105", "--decision1", "off", "--reuse-cache", "--summary"],
+            ):
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    rc = dada_verify.main(argv)
+                outs.append((rc, buf.getvalue()))
+
+            # Phase 4 通常検証（報告書チェックなし -> 0）と --include-report（報告書未記入 -> 1）
+            buf_no_rep = io.StringIO()
+            with redirect_stdout(buf_no_rep):
+                rc_no_rep = dada_verify.main(["--root", str(root), "--phase", "4", "--decision1", "off", "--summary"])
+
+            buf_rep_ng = io.StringIO()
+            with redirect_stdout(buf_rep_ng):
+                rc_rep_ng = dada_verify.main(["--root", str(root), "--phase", "4", "--include-report", "--decision1", "off", "--summary"])
+
+            # 5〜6章を追記して --include-report 再実行 -> MISS かつ 0
+            swp6.write_text(
+                swp6.read_text(encoding="utf-8")
+                + "\n## 5. テスト実行結果\n### 5.2 結果詳細\n"
+                "| テストID | 実行日時 | 検査結果 | 実際の出力・エラー | 備考 |\n"
+                "| :--- | :--- | :--- | :--- | :--- |\n"
+                "| TC-001 | 2026-12-08 | Pass | 0 | なし |\n"
+                "\n## 6. 総合判定と不具合報告\n### 6.2 総合判定\n**判定: Pass**\n",
+                encoding="utf-8",
+            )
+            buf_rep_ok = io.StringIO()
+            with redirect_stdout(buf_rep_ok):
+                rc_rep_ok = dada_verify.main(["--root", str(root), "--phase", "4", "--include-report", "--decision1", "off", "--summary"])
+
+        # Assert (検証): 既定キャッシュHIT/MISS/OFFおよび --include-report のキャッシュ分離と報告書検証を確認
+        self.assertIn("cache=MISS", outs[0][1])
+        self.assertIn("cache=HIT", outs[1][1])
+        self.assertIn("cache=OFF", outs[2][1])
+        self.assertIn("cache=HIT", outs[3][1])
+        self.assertEqual(rc_no_rep, 0, msg=buf_no_rep.getvalue())
+        self.assertEqual(rc_rep_ng, 1, msg=buf_rep_ng.getvalue())
+        self.assertIn("cache=MISS", buf_rep_ng.getvalue())
+        self.assertEqual(rc_rep_ok, 0, msg=buf_rep_ok.getvalue())
+        self.assertIn("cache=MISS", buf_rep_ok.getvalue())
 
 
 if __name__ == "__main__":

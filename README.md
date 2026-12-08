@@ -1,3 +1,4 @@
+<!-- UNIT-006 / REQ-003, REQ-004, REQ-005, REQ-006 -->
 # DADA Process — 開発文書を中心に置いたAI駆動開発プロセステンプレート
 
 ![GitHub release (latest by date)](https://img.shields.io/github/v/release/yamaPiT/DADAProcess?label=最新バージョン)
@@ -29,7 +30,7 @@
 
 | 章 | 分かること |
 | :--- | :--- |
-| [📝 開発文書の品質と効率を高める7つの工夫](#開発文書の品質と効率を高める7つの工夫) | Office変換、会社標準カスタマイズ、AI-Slop除去、ASDoQ品質モデル、3層ハイブリッド検証、`/swarm`、**v7.2.1 `--decision1 auto` 既定化・v7.2.3 Office変換修正／`tests_template/` 分離／`package_release.py`／省クオータ段階実行・Phase 5 軽量文書修正** |
+| [📝 開発文書の品質と効率を高める7つの工夫](#開発文書の品質と効率を高める7つの工夫) | Office変換、会社標準カスタマイズ、AI-Slop除去、ASDoQ品質モデル、3層ハイブリッド検証、`/swarm`、**v7.2.1 `--decision1 auto` 既定化・v7.2.3 Office変換修正／`tests_template/` 分離／`package_release.py`／省クオータ段階実行・Phase 5 軽量文書修正・v7.2.4 `--map`/`--config`/`--preset end-user`／マルチクライアント配布入口／個人情報保護／アップグレード手順／キャッシュ既定ON・高速化** |
 | [📄 文書品質・Officeスキルを単独で使う方法（＋4つのスキルセットの切り出し）](#office文書や日本語推敲スキルだけを使う方法と3つのスキルセット) | 開発工程を回さずに「Office編集」「日本語推敲」「ASDoQレビュー」だけを使う方法と切り出しコマンド |
 
 ### 【パート3：仕組み・応用・他ツール移植編】構造理解と他環境対応
@@ -52,7 +53,7 @@
 
 - **作れるもの（2種類）**: 「従来型プログラム（Python / TS / C 等）」と「エージェント定義（スキル・ルール・支援ツール）」
 - **進め方（2種類）**: 区切りごとに人が文書を承認する **承認ゲート型（既定）** と、AI が自己校正＋機械検証を通しながらプログラムの完成（テスト完了）まで完走する **自律型**
-- **改訂に強く読みやすい開発文書（v7.2.0〜v7.2.3）**: 要求追加時は変更規模を4分岐で自動判定し凍結範囲を機械保護するとともに、長大段落の自動分割・サブ箇条書き展開と、`--decision1 auto` 既定自動有効化（未設定・課金切れ時はローカルへ自動切替）および Worktree 運用案内を組み込んでいます。さらに **v7.2.3** では `office_io.py` の DOCX/PDF/PPTX 変換修正、`tests_template/` 分離による案件 `README.md` 非衝突、汎用配布 ZIP 生成 CLI（`tools/package_release.py`）、省クオータ段階実行・Phase 5 軽量文書修正ガイドを整備しました。
+- **改訂に強く読みやすい開発文書（v7.2.0〜v7.2.4）**: 要求追加時は変更規模を4分岐で自動判定し凍結範囲を機械保護するとともに、長大段落の自動分割・サブ箇条書き展開と、`--decision1 auto` 既定自動有効化（未設定・課金切れ時はローカルへ自動切替）および Worktree 運用案内を組み込んでいます。さらに **v7.2.3** では `office_io.py` の DOCX/PDF/PPTX 変換修正、`tests_template/` 分離による案件 `README.md` 非衝突、汎用配布 ZIP 生成 CLI（`tools/package_release.py`）、省クオータ段階実行・Phase 5 軽量文書修正ガイドを整備しました。最新の **v7.2.4** では、`package_release.py` の Worktree `.git` ファイル誤同梱防止と `--map` / `--config` / `--preset end-user` 対応、`docs/templates/dist/` マルチクライアント配布入口、クラウド AI 個人情報保護基準、[`docs/guidelines/upgrade_guide.md`](docs/guidelines/upgrade_guide.md)、および `dada_verify.py` キャッシュ既定 ON・`--include-report`・`dada_impact.py extract --ids`・`dada_check.py status --open-only`・直接 `import` 高速テスト規約による省コスト高速化を追加しています。
 - **文書品質と単体再利用**: ASDoQ文書品質モデルと、AI特有の文体を人間にとって読みやすく整える `JP-Humanizer` を組み込みました。文書スキル群だけを切り出して単独利用もできます（MIT License 公開）。
 
 > [!NOTE]
@@ -195,13 +196,14 @@ Phase 5 の人間評価で完成を確認したら、作業ブランチ上で次
 1. **`README.md` と `LICENSE` を整備してコミットする（2 系統管理と人間レビューの手順）**:
    本テンプレート直下の `README.md` と `LICENSE` は DADAProcess 本体の説明です。開発したプログラムやエージェント定義に合わせて、**開発用（ルート直下）** と **配布用（`docs/dist/` 配下）** の 2 系統を作成・更新してください。
    - **テスト衝突なし**: DADAProcess テンプレート自身の `README.md` を検証するテストは [`tests_template/`](tests_template/) へ分離されているため、ルート `README.md` を案件用へ書き換えた後も `python -m unittest discover -s tests` は衝突・スキップなしでそのまま完走します。
-   - **エンドユーザー配布 ZIP 用の 2 系統管理（推奨）**: 開発用リポジトリの `README.md` / `LICENSE` とは別に、利用者向け配布 ZIP へ同梱する `docs/dist/README_DIST.md` と `docs/dist/LICENSE_DIST.txt` を用意し、配布 ZIP 作成時に ZIP 直下の `README.md` / `LICENSE` へリネーム同梱する運用が標準です（手順・自動生成コマンドは [📦 開発成果の配布と利用方法](#開発成果の配布と利用方法) を参照）。
+   - **エンドユーザー配布 ZIP 用の 2 系統管理＋マルチクライアント入口（推奨）**: 開発用リポジトリの `README.md` / `LICENSE` とは別に、利用者向け配布 ZIP へ同梱する `docs/dist/README_DIST.md` と `docs/dist/LICENSE_DIST.txt` を用意し、配布 ZIP 作成時に ZIP 直下の `README.md` / `LICENSE` へリネーム同梱する運用が標準です（手順・自動生成コマンドは [📦 開発成果の配布と利用方法](#開発成果の配布と利用方法) を参照）。さらにエージェント定義を Codex / Claude Code / Grok Build でも解凍直後から自動起動させたい場合は、[`docs/templates/dist/`](docs/templates/dist/README.md) の薄い入口テンプレート（`AGENTS_DIST.md` / `CLAUDE_DIST.md` / `cursor_rules.mdc`）と `release_config.example.json` を `docs/dist/` へコピーして調整し、配布 ZIP 生成時のみ所定位置へリネーム配置します（開発ルート直下に `AGENTS.md` / `CLAUDE.md` を常置すると `.agents/AGENTS.md` と競合するため `docs/dist/` に隔離します）。
+   - **クラウド AI 利用時の個人情報・機密データ取り扱い確認（必須）**: 実務では「Git にコミットしない」だけでは不十分であり、**配布版フォルダでチャット AI へ実在の顧客氏名・住所・原本データを入力すると AI サーバーへ送信されるリスク**があります。配布用 `README_DIST.md` および入口テンプレートには、①契約プランの学習利用オフ設定（Zero Data Retention 等）の確認、②実在顧客データ・原本の直接入力禁止、③クラウド AI への入力は匿名化・マスキングまたは集計済み数値のみにとどめ、生ファイル処理はローカルツール側で完結させる使い分け、④`.env` / `.env.local` の除外を必ず明記してください。
    - **実践ノウハウ（AI 初稿 → 人間確認 → 改訂 → コミット）**:
      AI に一発でコミットまで任せず、次の流れで仕上げると実用に耐える文書になります（なお、コード・テスト・仕様数値を変えない文面の微修正は Phase 5 の軽量運用として `BUG101` 起票なしで素早く直せます）。
      1. **AI に初稿を作らせる（この時点ではコミットさせない）**: 系統①（開発用）と系統②（配布用）の役割を分けて初稿を作成させ、人間が確認すべき箇所を報告させます。
      2. **人間がそれぞれの視点で読み直す**:
         - **系統①（開発用）**: 対象環境・セットアップ・テスト手順・構成図に事実誤認がないか、ライセンス種別・著作権者表記（年・氏名）・第三者著作物表示が合っているかを確認します。
-        - **系統②（配布用）**: エンドユーザーが迷わず使える平易な表現になっているか、開発者向けの専門用語（`SW105` / `SW205` / `DADA` / `tests/` 等）が紛れ込んでいないか、利用条件・免責事項が意図どおりかを確認します。
+        - **系統②（配布用）**: エンドユーザーが迷わず使える平易な表現になっているか、開発者向けの専門用語（`SW105` / `SW205` / `DADA` / `tests/` 等）が紛れ込んでいないか、**クラウド AI 利用時の個人情報・機密データ取り扱い注意事項（学習オフ確認・匿名化・ローカルツール分離）**が分かりやすく明記されているか、利用条件・免責事項が意図どおりかを確認します。
      3. **さらなる改訂を行う（AI に追加指示、または自分で直接修正）**: 直したい点が見つかったら、具体的な修正指示を AI へ出すか、エディタで自分が直接書き換えます。納得できたら最後に作業ブランチへコミットします。
    - **系統別：AI へのチャット指示文例**:
      - **系統① 開発用（GitHub 表示・開発者向け：ルート `README.md` / `LICENSE`）の初稿作成**:
@@ -209,10 +211,11 @@ Phase 5 の人間評価で完成を確認したら、作業ブランチ上で次
        今回の開発内容（SW105 / SW205 / 実装コード）に合わせて、GitHub 表示用・開発者向けのルート直下 README.md と LICENSE の初稿を作成・更新してください。
        概要・環境要件・セットアップ・使い方・テスト実行方法・ライセンス（著作権者・第三者表示含む）を含め、まだコミットはせずに人間が確認すべき箇所を報告してください。
        ```
-     - **系統② 配布用（エンドユーザー ZIP 同梱：`docs/dist/README_DIST.md` / `docs/dist/LICENSE_DIST.txt`）の初稿作成**:
+     - **系統②（配布用：エンドユーザー ZIP 同梱 `docs/dist/README_DIST.md` / `LICENSE_DIST.txt`＋入口テンプレート）の初稿作成**:
        ```text
        エンドユーザー向けの配布 ZIP に同梱するため、docs/dist/README_DIST.md と docs/dist/LICENSE_DIST.txt を作成してください。
-       開発工程の専門用語（DADA・SW105・SW205・テスト詳細など）は省き、利用者が導入から基本操作・注意事項・ライセンスまで迷わず読める表現にして、まだコミットはせず確認要点を報告してください。
+       マルチクライアント（Codex / Claude Code / Grok Build）対応が必要な場合は、docs/templates/dist/ を参考に docs/dist/AGENTS_DIST.md / CLAUDE_DIST.md / cursor_rules.mdc / release_config.json も用意してください（開発ルート直下には置かないこと）。
+       開発工程の専門用語（DADA・SW105・SW205・テスト詳細など）は省き、導入・基本操作・クラウドAI利用時の個人情報/機密データ注意（学習オフ確認、実在顧客データ・原本の未送信、匿名化・数値のみ入力とローカル実行の使い分け）・ライセンスまで迷わず読める表現にし、まだコミットはせず確認要点を報告してください。
        ```
      - **人間確認後の追加改訂の指示例（自分で直接編集しても可）**:
        ```text
@@ -677,7 +680,7 @@ DADA では、AI が Phase 1〜4 を進める **内側の開発** と、Phase 5 
 | **④** | **ASDoQ 6大品質特性の三層ロード＋反証駆動レビュー・図表規則** | [`.agents/skills/asdoq-reviewer/`](.agents/skills/asdoq-reviewer/SKILL.md) ＋ [`docs/guidelines/`](docs/guidelines/asdoq_checklist.md) |
 | **⑤** | **3層ハイブリッド検証（統合CLI＋形態素解析＋`gemini-decision-1`）** | [`tools/dada_verify.py`](tools/dada_verify.py) ＋ [`tools/asdoq_lint.py`](tools/asdoq_lint.py) ＋ [`tools/dada_check.py`](tools/dada_check.py) ＋ [`tools/dada_benchmark.py`](tools/dada_benchmark.py) |
 | **⑥** | **ポータブルコア層と Antigravity 最適化アダプター層の分離** | [`docs/guidelines/antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md) |
-| **⑦** | **v7.2.0〜v7.2.3 マイナ改訂最適化・計測基盤・段落分割・`auto` 既定化・配布標準化** | [`docs/guidelines/revision_guide.md`](docs/guidelines/revision_guide.md) ＋ [`tools/dada_metrics.py`](tools/dada_metrics.py) ＋ [`tools/dada_impact.py`](tools/dada_impact.py) ＋ [`tools/dada_regression.py`](tools/dada_regression.py) ＋ [`tools/package_release.py`](tools/package_release.py) |
+| **⑦** | **v7.2.0〜v7.2.4 マイナ改訂最適化・計測基盤・段落分割・`auto` 既定化・配布標準化・省コスト高速化** | [`docs/guidelines/revision_guide.md`](docs/guidelines/revision_guide.md) ＋ [`tools/dada_metrics.py`](tools/dada_metrics.py) ＋ [`tools/dada_impact.py`](tools/dada_impact.py) ＋ [`tools/dada_regression.py`](tools/dada_regression.py) ＋ [`tools/package_release.py`](tools/package_release.py) |
 
 ### 工夫①：デフォルトは Markdown（`.md`）、指示で Office 文書・PDF へ変換
 
@@ -713,14 +716,14 @@ DADA では、AI が Phase 1〜4 を進める **内側の開発** と、Phase 5 
 #### なぜ前段で形態素解析（`janome`）を動かすのか？
 いきなり LLM や `gemini-decision-1` に文書全文を投げてしまうと、専門用語や固有名詞の言い回し・表記ゆれを文脈ごとに一から判定しなければならず、入力トークンとノイズが膨らみます。そこで先に Layer 0 で形態素解析を実行して**「意味の単位となる複合名詞や技術用語（例：表記が揺れている名詞句）」を機械的に切り出しておく**ことで、問題候補の抽出精度を高めると同時に、後段の `gemini-decision-1` やメイン LLM が判断すべき情報量を極小化しています。
 
-- Layer 0 の SHA-256 キャッシュ（`--reuse-cache`）により未変更文書の再走査を省略でき、レビュー2周目は差分のみを再検証してファイル保存＋要約報告（二重出力禁止）を徹底します。
+- Layer 0 の SHA-256 キャッシュ（既定 ON、強制フル再検証時は `--no-cache`、後方互換で `--reuse-cache` も維持）により未変更文書の再走査を省略でき、レビュー2周目は差分のみを再検証してファイル保存＋要約報告（二重出力禁止）を徹底します。
 - 性能比較や `.env.local`／OS 環境変数の設定、自動フォールバック仕様の詳細は [パート1 6節](#gemini-decisions-apigemini-decision-1のapiキー設定推奨) を参照してください。
 
 ### 工夫⑥：ポータブルコア層と Antigravity アダプター層の分離
 
 `.agents/skills/` はツール非依存に保ち、Antigravity 固有の並列化や `/swarm` 方針は [`docs/guidelines/antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md) に分離しています。通常は単一セッションまたは `invoke_subagent` で省クォータ動作し、ユーザーが明示的に `/swarm` を指示したときのみ全6特性並列監査や複数 `UNIT` 並列実装を起動します。
 
-### 工夫⑦：マイナ改訂コスト最適化・計測基盤・段落分割と検証精度強化（v7.2.0〜v7.2.3）
+### 工夫⑦：マイナ改訂コスト最適化・計測基盤・段落分割と検証精度強化（v7.2.0〜v7.2.4）
 
 初版完成後に人が実動作を確認して行う変更の多くは、既存資産を再利用できる **マイナ改訂** です。v7.1.0 の改訂計測・多層デグレード防止を基盤に、**v7.2.0** では段落分割（1段落1トピック・3〜4文目安・サブ箇条書き展開）、パーサ堅牢化（サブ箇条書き結合・表内 `\|` 対応）、偽陽性削減、Phase 3 環境事前棚卸しおよび `context-reset` フェーズ限定検証を追加しました。
 
@@ -750,6 +753,10 @@ DADA では、AI が Phase 1〜4 を進める **内側の開発** と、Phase 5 
    - DADAProcess 本体文書・ガイドの保守テストを `tests_template/` へ分離し、案件リポジトリでルート `README.md` を差し替えても `python -m unittest discover -s tests` が衝突・スキップ 0 件で完走する構成にしました。
    - 開発用ルート `README.md` / `LICENSE` と配布用 `docs/dist/README_DIST.md` / `docs/dist/LICENSE_DIST.txt` の 2 系統管理を標準化し、DADA 開発用資産を自動除外してクリーンな配布 ZIP を生成する [`tools/package_release.py`](tools/package_release.py) を追加しました。
    - [`docs/guidelines/antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md) / [`docs/guidelines/agent_def_phase_addon.md`](docs/guidelines/agent_def_phase_addon.md) に大規模 Phase 4 向けの 3〜5 ユニット段階実行・最小読み込み再開手順を、[`docs/guidelines/revision_guide.md`](docs/guidelines/revision_guide.md) に Phase 5 ドキュメント系 Hotfix 軽量運用ルールを追記しました。
+8. **v7.2.4 実戦配布・個人情報保護・アップグレード・省コスト高速化**:
+   - [`tools/package_release.py`](tools/package_release.py) の Git Worktree `.git` ファイル誤同梱防止を修正し、`--map SRC:DST`（任意リネーム配置）、`--config`（既定 `docs/dist/release_config.json` 自動読込）、`--preset end-user`（`.gitignore`・`.env.example`・`tests/`・`docs/artifacts/` 除外）を追加しました。
+   - [`docs/templates/dist/`](docs/templates/dist/README.md)（`AGENTS_DIST.md` / `CLAUDE_DIST.md` / `cursor_rules.mdc` / `release_config.example.json`）およびクラウド AI 利用時の個人情報保護基準（`phase1_agent_requirements_template.md` 6.4 節・Step 6）、既存案件向けアップグレード手順（[`docs/guidelines/upgrade_guide.md`](docs/guidelines/upgrade_guide.md)）を標準化しました。
+   - [`tools/dada_verify.py`](tools/dada_verify.py) のキャッシュ既定 ON（`--no-cache` で強制再検証）と `--include-report`、[`tools/dada_impact.py`](tools/dada_impact.py) の `extract --ids`、[`tools/dada_check.py`](tools/dada_check.py) の `status --open-only`、[`docs/guidelines/coding_guidelines.md`](docs/guidelines/coding_guidelines.md) の直接 `import` 高速テスト規約、および `docs/templates/agent/examples_reference.md` 分離による軽量化を実装しました。
 
 ---
 
@@ -845,8 +852,8 @@ AI と長い対話を続けると、コンテキストの制約で過去の決�
 | :--- | :--- | :--- |
 | [`.agents/AGENTS.md`](.agents/AGENTS.md) | **ワークスペース憲法** | 常時読込ルール（実測 `11,257 bytes` <= `12,288B`）。4原則・不変条件・Phase 0 判定・停止条件・オンデマンド参照表 |
 | [`.agents/skills/`](.agents/skills/) | **Agent Skills** | オーケストレーター、各工程作成・レビュー役、基盤スキル一式（下表） |
-| [`docs/guidelines/`](docs/guidelines/README.md) | **作業ガイドライン** | 標準目次、ASDoQ 基準、コーディング規約、`revision_guide.md`、エージェント定義原則、`antigravity_adapter.md` |
-| [`docs/templates/`](docs/templates/README.md) | **ひな形一式** | `IEEE29148_2018_SRS.md`、[`agent/`](docs/templates/agent/README.md)、[`office/`](docs/templates/office/README.md) |
+| [`docs/guidelines/`](docs/guidelines/README.md) | **作業ガイドライン** | 標準目次、ASDoQ 基準、コーディング規約、`revision_guide.md`、`upgrade_guide.md`、エージェント定義原則、`antigravity_adapter.md` |
+| [`docs/templates/`](docs/templates/README.md) | **ひな形一式** | `IEEE29148_2018_SRS.md`、[`agent/`](docs/templates/agent/README.md)、[`dist/`](docs/templates/dist/README.md)、[`office/`](docs/templates/office/README.md) |
 | [`docs/examples/`](docs/examples/README.md) | **プロンプト見本** | [`prompts_usage.md`](docs/examples/prompts_usage.md)（4パターン・壁打ち・マイナ改訂・用語集） |
 | [`docs/process/`](docs/process/README.md) | **状態・計測・評価記録** | `last_phase_summary.md`、`impl_progress.md`、検証レポート、`phase_metrics.jsonl`、`revision_benchmark_report.md`、`eval_report.md`、[`phase5_evaluation_guide.md`](docs/process/phase5_evaluation_guide.md) |
 | [`docs/artifacts/`](docs/artifacts/) | **開発成果物・帳票** | `SW105` / `SWP6` / `SW205` / `REV101_*` / `BUG101` |
@@ -879,10 +886,10 @@ AI と長い対話を続けると、コンテキストの制約で過去の決�
 | `asdoq-reviewer/` / `JP-Humanizer/` / `office-document/` | ASDoQ 反証駆動レビュー・意味保持日本語推敲・Office/PDF 入出力（単体利用可） |
 | `context-reset/` / `dada-check/` / `unit-test-generator/` / `document-writer/` / `context7-mcp/` | コンテキスト洗浄・機械検証委譲・単体テスト生成・文書書き出し・外部仕様参照 |
 
-### トークン最適化と安定動作の設計原則（v7.0 → v7.2.3）
+### トークン最適化と安定動作の設計原則（v7.0 → v7.2.4）
 
 - **憲法圧縮＋オンデマンド分離**: `.agents/AGENTS.md` を 12,288B 以下（実測 `11,257 bytes`）に保ち、詳細手順（`agent_def_phase_addon.md`・`revision_guide.md`）は必要時のみ読み込みます。
-- **統合検証とキャッシュ・差分実行**: `dada_verify.py` が複数ツールを 1 プロセスで実行し、`--reuse-cache` と `--changed-ids --focus-changed` で無駄な再走査と読込バイト数を抑えます。
+- **統合検証とキャッシュ・ID 抽出・差分実行**: `dada_verify.py` が複数ツールを 1 プロセスで実行して SHA-256 キャッシュ既定 ON（強制再検証時は `--no-cache`）と `--include-report`・`--changed-ids --focus-changed` で再走査を抑え、さらに `dada_impact.py extract --ids` による ID スライス抽出と `dada_check.py status --open-only` による未解決行抽出で読込バイト数を最小化します。
 - **モデル性能に依存しない構造**: ID 照合・曖昧語走査・意味保持検査をスクリプトへ外出しし、スケルトン記入・`❌`/`✅` 例示・ループ上限（自己校正 2 周・同テスト失敗 5 回で停止）で低コストモデルでも品質の下限を保証します。
 - **不変条件と手順の分離**: 原則・ゲート・ID 体系・機械検証（不変条件）は常に絶対とし、作業ステップ（手順）は性能の高いモデルや `Autonomous` 指示時に統合・最適化できる構造です。
 
@@ -909,7 +916,9 @@ DADA プロセスで開発を進めると、1つのフォルダ内に **「DADA 
 ### 開発成果だけを取り出す方法（配布 ZIP 生成）
 
 #### 方法A（最も確実・おすすめ）：汎用配布スクリプト `tools/package_release.py` でクリーンな配布 ZIP を生成する
-[`tools/package_release.py`](tools/package_release.py) を使うと、DADA 本体の開発用資産（`.agents/AGENTS.md`・DADA 標準スキル 17 本・DADA 標準ツール 14 ファイル・`docs/{guidelines,templates,examples,process}`・`tests_template/`・`scratch/`・`.env.local`・`.git/`）を自動除外し、`docs/dist/README_DIST.md` と `docs/dist/LICENSE_DIST.txt` を ZIP 直下 `README.md` / `LICENSE` へリネーム同梱したクリーンな配布 ZIP を生成できます。
+[`tools/package_release.py`](tools/package_release.py) を使うと、DADA 本体の開発用資産（`.agents/AGENTS.md`・DADA 標準スキル 17 本・DADA 標準ツール 14 ファイル・`docs/{guidelines,templates,examples,process}`・`tests_template/`・`scratch/`・`.env.local`・`.git/` ディレクトリおよび Git Worktree の `.git` ファイル）を自動除外し、`docs/dist/README_DIST.md` と `docs/dist/LICENSE_DIST.txt` を ZIP 直下 `README.md` / `LICENSE` へリネーム同梱したクリーンな配布 ZIP を生成できます。
+
+さらに v7.2.4 からは、**`--map SRC:DST`**（マルチクライアント入口ファイル等の任意リネーム配置）、**`--config`**（既定 `docs/dist/release_config.json` 自動読込、`--no-config` で抑止）、および **`--preset end-user`**（`.gitignore`・`.env.example`・`tests/`・`docs/artifacts/` 等を追加除外し、`--include` で必要ファイルのみ復帰）に対応しています。
 
 **事前準備**: リポジトリ内に `docs/dist/README_DIST.md` と `docs/dist/LICENSE_DIST.txt` を用意します。そのうえで、**配布対象に合わせてパターン A またはパターン B のどちらか一方だけを選び**、各パターンの **Step 1（一覧確認）→ Step 2（ZIP 生成）** の順に実行してください（A と B の両方を実行する必要はありません）。
 
@@ -955,16 +964,33 @@ python tools/package_release.py --root . --output dist/my_agent_release.zip --in
 python tools/package_release.py --root . --output dist/my_agent_release.zip --include .agents/skills/office-document --include tools/office_io.py --exclude "*.log"
 ```
 
+- **パターン C（マルチクライアント配布＋再現設定 `release_config.json`：エージェント定義配布の標準）**:
+  - [`docs/templates/dist/`](docs/templates/dist/README.md) から `AGENTS_DIST.md`・`CLAUDE_DIST.md`・`cursor_rules.mdc`・`release_config.example.json` を案件の `docs/dist/` 配下へコピーし、`release_config.json` として保存します。
+  - 開発リポジトリ直下に `AGENTS.md` / `CLAUDE.md` を置かずに済むため、DADA 本体の `.agents/AGENTS.md` と競合しません。`--config` 省略時も `docs/dist/release_config.json` が自動読込されます。
+
+```bash
+# [パターン C / Step 1] docs/dist/release_config.json を使って同梱一覧を確認（--preset end-user + --map 適用）
+python tools/package_release.py --root . --dry-run
+
+# [パターン C / Step 2] 問題なければ本番 ZIP を生成（CLI 引数で --output 等を上書き可）
+python tools/package_release.py --root . --output dist/my_agent_release.zip
+
+# ※ 設定ファイルを使わず単発で --map / --preset を指定する例
+python tools/package_release.py --root . --output dist/my_agent_release.zip --preset end-user --map docs/dist/AGENTS_DIST.md:AGENTS.md --map docs/dist/CLAUDE_DIST.md:CLAUDE.md --map docs/dist/cursor_rules.mdc:.cursor/rules/app.mdc --include docs/artifacts/manual.pdf
+```
+
 - **生成後のイメージ（`dist/my_release.zip` / `dist/my_agent_release.zip` を解凍した直下）**:
-  - 実行後にコンソールへ `PACKAGE-RELEASE: OK | mode=build | included=... | excluded=... | output=.../dist/my_release.zip` の 1 行が表示されます。解凍すると直下に配布用 `README.md`・`LICENSE` と開発成果物だけが並び、`.agents/AGENTS.md` や `docs/guidelines/` などは含まれません。
+  - 実行後にコンソールへ `PACKAGE-RELEASE: OK | mode=build | included=... | excluded=... | output=.../dist/my_release.zip` の 1 行が表示されます。解凍すると直下に配布用 `README.md`・`LICENSE`、マルチクライアント入口（パターン C 時）と開発成果物だけが並び、`.agents/AGENTS.md` や `docs/guidelines/`、`.git` ファイルなどは含まれません。
 
 ```text
-my_release.zip（解凍後のフォルダ直下）
+my_agent_release.zip（解凍後のフォルダ直下）
 ├── README.md                  <- docs/dist/README_DIST.md から自動リネーム配置
 ├── LICENSE                    <- docs/dist/LICENSE_DIST.txt から自動リネーム配置
-├── src/（または .agents/skills/<作成したスキル>/ など開発成果物）
-├── tests/                     <- 案件用テスト一式（tests_template/ は除外済）
-└── docs/artifacts/            <- 必要な開発文書（office/ 配下含む）
+├── AGENTS.md                  <- docs/dist/AGENTS_DIST.md から --map 配置（Codex / Copilot / Antigravity 用）
+├── CLAUDE.md                  <- docs/dist/CLAUDE_DIST.md から --map 配置（Claude Code 用）
+├── .cursor/rules/app.mdc      <- docs/dist/cursor_rules.mdc から --map 配置（Grok Build 用）
+├── .agents/skills/<作成スキル>/ <- 正本スキル（入口からはここを参照）
+└── docs/artifacts/manual.pdf  <- end-user プリセット時は --include 指定分のみ同梱
 ```
 
 #### 方法B：AI に `SW205` の成果物パス一覧から取り出させる（フォルダコピー）
@@ -1024,7 +1050,7 @@ Antigravity CLI（`agy`）や Codex CLI、Claude Code CLI、GitHub Copilot CLI �
 1. **起動指示とテンプレート指定**: 要件が曖昧なときは「壁打ちから始める」、規格準拠なら「`IEEE29148_2018` に従って」と伝えます（見本集: [`docs/examples/prompts_usage.md`](docs/examples/prompts_usage.md)）。
 2. **帳票による非同期コラボ**: 修正要望はチャットだけでなく `docs/artifacts/REV101_*.md` へ直接書いても伝わります。運用中のバグは `BUG101_バグ管理表.md` に書くと Phase 4 へ戻って修正します。
 3. **トレーサビリティ・マトリクス（推奨）**: Phase 末に「`TM101` も更新して」と頼むと `REQ` ↔ `UNIT` ↔ `TC` の対応を一覧できます。
-4. **手元での機械検証と改訂効果の計測**: `python tools/dada_verify.py --phase <1..4> --summary`（Phase 4 は `dada_check.py report` も実行）で品質を確認できます。改訂時は `dada_impact.py` / `dada_regression.py` でデグレードを防ぎ、`dada_metrics.py report` や `dada_benchmark.py --compare-logs` で時間・コスト削減率を数値で確認できます（詳細: [`tools/README.md`](tools/README.md)）。
+4. **手元での機械検証と改訂効果の計測**: `python tools/dada_verify.py --phase <1..4> --summary`（Phase 4 は `--include-report` または `dada_check.py report` も実行）で品質を確認できます。改訂時は `dada_impact.py` / `dada_regression.py` でデグレードを防ぎ、`dada_metrics.py report` や `dada_benchmark.py --compare-logs` で時間・コスト削減率を数値で確認できます（詳細: [`tools/README.md`](tools/README.md)）。
 5. **長い Phase 4 の中断耐性と省クオータ段階実行**: 実装進捗は `docs/process/impl_progress.md` に記録されるため、会話が切れても「実装進捗台帳の続きから再開して」で続行できます。複数ユニットの段階実行や最小読込再開の運用手順は [`docs/guidelines/antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md) 第 4 節を参照してください。
 6. **厳密な ASDoQ 校正**: 通常は軽量チェックリストで高速に走りますが、「**ASDoQ文書品質モデルに基づき厳密にレビューして**」と指定するとフル版で徹底監査します。
 7. **マイナ改訂のスケール判定とデグレード防止**: `Hotfix` / `Minor(設計無変更)` / `Minor(軽微設計差分)` / `Major` の 4 分岐を自動判定し、`Minor` 時のみ **Phase 1+2 統合ゲート（オプション）** を選択できます。凍結範囲（変更セット外 ID・ファイル）と全自動テストは機械的に保護されます。
@@ -1040,6 +1066,18 @@ Antigravity CLI（`agy`）や Codex CLI、Claude Code CLI、GitHub Copilot CLI �
     * 思考深度（`low` / `medium` / `high` / `xhigh` 等）を切り替えられるモデルでは、作業の重さに応じて調整できます。定型チェックは `low`〜`medium`、要件整理・設計・反証駆動レビュー（Layer 2）は `high`〜`xhigh` が目安です（参考: [Thinking Levels in Google Antigravity](https://antigravity.google/blog/gemini-4-hydrogen-in-google-antigravity/) / [Google Blog](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-hydrogen/)）。
 17. **Antigravity `/swarm` の明示利用とクオータ管理**:
     * 既定では単一セッションまたは `invoke_subagent` で省クォータ動作し、ユーザーが「`/swarm` で」「並列スウォームで」と明示したときのみ並列ワーカーを起動します。クォータ消費が大きくなるため大規模監査などに絞って使ってください（参考: [Native Swarm in Google Antigravity](https://antigravity.google/blog/gemini-4-carbon-in-google-antigravity)）。
+
+---
+
+<a id="既存案件へのアップグレード手順"></a>
+### 🔄 既存案件リポジトリへ新しい版の DADA プロセスを取り込む（アップグレード手順）
+
+すでに開発が進んでいる・完了している既存案件リポジトリへ新しい版の DADA プロセスを取り込む場合は、案件固有資産の上書きを防ぐため [`docs/guidelines/upgrade_guide.md`](docs/guidelines/upgrade_guide.md) の手順と保護対象リストに従ってください。
+
+- **上書きしてよい資産（DADA 本体）**: `.agents/AGENTS.md`、DADA 標準スキル 17 本、DADA 標準ツール 14 ファイル、`docs/{guidelines,templates,examples}/`、`tests/` 内の DADA 共通テスト 12 本
+- **保護すべき案件資産（上書き禁止）**: ルート `README.md` / `LICENSE`、案件ソースコード・独自スキル・独自ツール・独自テスト、`docs/artifacts/`、`docs/manual/`、`docs/dist/`、`.env.local`、`docs/process/` 状態記録
+- **取り込まないフォルダ**: `tests_template/` と `scratch/` は DADAProcess 本体専用の保守スイートのため、既存案件リポジトリへは取り込みません。
+- **取り込み後の確認コマンド**: 作業ブランチ上で `python -m unittest discover -s tests`、`python tools/dada_verify.py --phase 4 --summary`、`python tools/agent_def_check.py all --summary`、`python tools/dada_benchmark.py --summary` の 4 本を実行します。
 
 ---
 
@@ -1133,6 +1171,6 @@ DADAプロセス（ワークスペースルール・スキル定義・改訂ガ�
   - 情報処理推進機構（IPA）『[ESPR Ver.2.0：組込みソフトウェア向け開発プロセスガイド](https://www.ipa.go.jp/archive/publish/secbooks20071119.html)』
   - Anthropic『[Building Effective Agents](https://www.anthropic.com/research/building-effective-agents)』（`docs/guidelines/agent_design_principles.md`）
   - IEEE Std 29148-2018（`docs/templates/IEEE29148_2018_SRS.md` は独自記述ひな形）
-- **同梱なしの外部パッケージ／API**: `tools/*.py`（`dada_metrics.py`, `dada_impact.py`, `dada_regression.py`, `dada_verify.py`, `dada_benchmark.py`, `package_release.py` 等）、`tests/*.py`、および `tests_template/*.py`（標準 `unittest`）は、v7.2.3 改訂でも新規の外部パッケージ同梱を追加せず Python 3.8+ 標準ライブラリのみで基本動作します（既定 `--decision1 auto` は `GEMINI_API_KEY` 設定時のみ `gemini-decision-1` を呼び出し、未設定・課金切れ・失敗時は標準ライブラリ構成のローカルモードへ自動切替し、`package_release.py` も標準ライブラリのみで外部通信を行いません）。任意導入する `janome` や Office ライブラリ、API（`gemini-decision-1`, `context7`）には各提供元の規約が適用されます。
+- **同梱なしの外部パッケージ／API**: `tools/*.py`（`dada_metrics.py`, `dada_impact.py`, `dada_regression.py`, `dada_verify.py`, `dada_benchmark.py`, `package_release.py` 等）、`tests/*.py`、および `tests_template/*.py`（標準 `unittest`）は、v7.2.4 改訂でも新規の外部パッケージ同梱を追加せず Python 3.8+ 標準ライブラリのみで基本動作します（`package_release.py` の `--map` / `--config` / `--preset`、および `dada_verify.py` のキャッシュ制御、`dada_impact.py extract`、`dada_check.py status --open-only` を含め標準ライブラリのみで動作します。既定 `--decision1 auto` は `GEMINI_API_KEY` 設定時のみ `gemini-decision-1` を呼び出し、未設定・課金切れ・失敗時は標準ライブラリ構成のローカルモードへ自動切替し、`package_release.py`・`dada_impact.py`・`dada_check.py` も外部通信を行いません）。任意導入する `janome` や Office ライブラリ、API（`gemini-decision-1`, `context7`）には各提供元の規約が適用されます。
 
 <!-- UNIT-006 / REQ-004, REQ-005 -->

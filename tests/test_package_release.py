@@ -11,12 +11,13 @@
     自己巻き込み防止、ドライラン・追加同梱/除外、異常系終了コード 1/2・原子的置換、
     500 ファイル 5 秒以内性能、および BOM/cp932/UTF-8 互換）を検証する単体テストスイート。
 対応機能ID（トレーサビリティ）：
-    UNIT-003 (REQ-003) / TC-008, TC-009, TC-010, TC-014
+    UNIT-001, UNIT-003 (REQ-001, REQ-002, REQ-003) / TC-001, TC-002, TC-003, TC-008, TC-009, TC-010, TC-014
 """
 
 from __future__ import annotations
 
 import io
+import json
 import os
 import sys
 import tempfile
@@ -329,6 +330,176 @@ class TestPackageReleaseUnit003(unittest.TestCase):
             self.assertIn("PACKAGE-RELEASE: OK | mode=build |", utf8_decoded)
             with zipfile.ZipFile(str(out_zip), "r") as zf:
                 self.assertIn("# 配布タイトル", zf.read("README.md").decode("utf-8-sig"))
+
+    def test_tc001_worktree_git_file_excluded_and_forbidden(self) -> None:
+        """TC-001 (UNIT-001 / REQ-001): Worktree .git ファイル（ルート/サブフォルダ）除外と強制拒否を検証する。"""
+        # Arrange (準備): .git ディレクトリを消してルートおよび submod 配下に .git ポインタファイルを配置する
+        import shutil
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir) / "wt_proj"
+            root.mkdir()
+            _create_mock_project(root)
+            shutil.rmtree(root / ".git")
+            (root / ".git").write_text("gitdir: C:/main/.git/worktrees/wt_proj\n", encoding="utf-8")
+            (root / "submod").mkdir()
+            (root / "submod" / "lib.py").write_text("x = 1\n", encoding="utf-8")
+            (root / "submod" / ".git").write_text("gitdir: ../../.git/modules/submod\n", encoding="utf-8")
+            out_zip = Path(tmpdir) / "wt.zip"
+
+            # Act (実行): --dry-run および通常ビルド、ならびに禁止指定 4 ケースを実行する
+            dry_out = io.StringIO()
+            with redirect_stdout(dry_out):
+                rc_dry = package_release.main(["--root", str(root), "--output", str(out_zip), "--dry-run"])
+            build_out = io.StringIO()
+            with redirect_stdout(build_out):
+                rc_build = package_release.main(["--root", str(root), "--output", str(out_zip)])
+
+            bad_results = []
+            bad_zip = Path(tmpdir) / "bad.zip"
+            for argv in (
+                ["--root", str(root), "--output", str(bad_zip), "--include", ".git"],
+                ["--root", str(root), "--output", str(bad_zip), "--include", "submod/.git"],
+                ["--root", str(root), "--output", str(bad_zip), "--map", ".git:git_copy.txt"],
+                ["--root", str(root), "--output", str(bad_zip), "--map", "submod/.git:sub_git.txt"],
+            ):
+                err = io.StringIO()
+                with redirect_stderr(err), redirect_stdout(io.StringIO()):
+                    rc_bad = package_release.main(argv)
+                bad_results.append((rc_bad, err.getvalue()))
+
+            # Assert (検証): 通常時は .git が完全除外され、明示指定時はすべて終了コード 1 で拒否されること
+            self.assertEqual(rc_dry, 0)
+            self.assertNotIn("INCLUDE: .git", dry_out.getvalue())
+            self.assertNotIn("submod/.git", dry_out.getvalue())
+            self.assertEqual(rc_build, 0)
+            with zipfile.ZipFile(str(out_zip), "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn("submod/lib.py", names)
+                self.assertNotIn(".git", names)
+                self.assertNotIn("submod/.git", names)
+            for rc_bad, err_txt in bad_results:
+                self.assertEqual(rc_bad, 1, msg=err_txt)
+                self.assertTrue(err_txt.strip())
+            self.assertFalse(bad_zip.exists())
+
+    def test_tc002_map_rename_and_collision_validation(self) -> None:
+        """TC-002 (UNIT-001 / REQ-002): --map 複数リネーム配置と書式不正/衝突/トラバーサル拒否を検証する。"""
+        # Arrange (準備): 配布用マルチクライアント入口文書を持つ模擬プロジェクトを作成する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir) / "map_proj"
+            root.mkdir()
+            _create_mock_project(root)
+            (root / "docs" / "dist" / "AGENTS_DIST.md").write_text("# Agents\n", encoding="utf-8")
+            (root / "docs" / "dist" / "cursor_rules.mdc").write_text("---\nalwaysApply: true\n---\n", encoding="utf-8")
+            ok_zip = Path(tmpdir) / "mapped.zip"
+            bad_zip = Path(tmpdir) / "bad_map.zip"
+
+            # Act (実行): 正常複数 --map 実行と、異常系 9 ケースを実行する
+            out_ok = io.StringIO()
+            with redirect_stdout(out_ok):
+                rc_ok = package_release.main([
+                    "--root", str(root),
+                    "--output", str(ok_zip),
+                    "--map", "docs/dist/AGENTS_DIST.md:AGENTS.md",
+                    "--map", "docs/dist/cursor_rules.mdc:.cursor/rules/app.mdc",
+                ])
+
+            bad_cases = [
+                (["--map", "invalid_no_colon"], "no_colon"),
+                (["--map", ":AGENTS.md"], "empty_src"),
+                (["--map", "docs/dist/AGENTS_DIST.md:"], "empty_dst"),
+                (["--map", "../secret.txt:AGENTS.md"], "src_traversal"),
+                (["--map", "docs/dist/AGENTS_DIST.md:../AGENTS.md"], "dst_traversal"),
+                (["--map", "docs/dist/AGENTS_DIST.md:README.md"], "readme_collision"),
+                (["--map", "docs/dist/AGENTS_DIST.md:AGENTS.md", "--map", "docs/dist/cursor_rules.mdc:AGENTS.md"], "dup_dst"),
+                (["--map", "docs/dist/AGENTS_DIST.md:src/main.py"], "existing_collision"),
+                (["--map", "docs/dist/missing.md:AGENTS.md"], "missing_src"),
+            ]
+            bad_outcomes = []
+            for extra_args, label in bad_cases:
+                err = io.StringIO()
+                with redirect_stderr(err), redirect_stdout(io.StringIO()):
+                    rc_b = package_release.main(["--root", str(root), "--output", str(bad_zip), *extra_args])
+                bad_outcomes.append((label, rc_b, err.getvalue()))
+
+            # Assert (検証): 正常時は配置先パスのみ格納・元パス非混入、異常時はすべて終了コード 1・ZIP 未生成
+            self.assertEqual(rc_ok, 0)
+            with zipfile.ZipFile(str(ok_zip), "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn("AGENTS.md", names)
+                self.assertIn(".cursor/rules/app.mdc", names)
+                self.assertNotIn("docs/dist/AGENTS_DIST.md", names)
+                self.assertNotIn("docs/dist/cursor_rules.mdc", names)
+            for label, rc_b, err_txt in bad_outcomes:
+                self.assertEqual(rc_b, 1, msg=f"{label}: err={err_txt}")
+                self.assertTrue(err_txt.strip(), msg=label)
+            self.assertFalse(bad_zip.exists())
+
+    def test_tc003_config_autoload_override_no_config_and_end_user_preset(self) -> None:
+        """TC-003 (UNIT-001 / REQ-002): release_config.json 自動読込・--no-config・--preset end-user を検証する。"""
+        # Arrange (準備): docs/dist/release_config.json、.gitignore、.env.example 等を持つ模擬案件を用意する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir) / "cfg_proj"
+            root.mkdir()
+            _create_mock_project(root)
+            (root / ".gitignore").write_text("*.pyc\n", encoding="utf-8")
+            (root / ".env.example").write_text("GEMINI_API_KEY=\n", encoding="utf-8")
+            (root / "docs" / "dist" / "AGENTS_DIST.md").write_text("# Agents\n", encoding="utf-8")
+            cfg_path = root / "docs" / "dist" / "release_config.json"
+            cfg_path.write_text(
+                json.dumps({
+                    "preset": "end-user",
+                    "output": "dist/from_config.zip",
+                    "include": ["docs/artifacts/manual.pdf"],
+                    "map": {"docs/dist/AGENTS_DIST.md": "AGENTS.md"},
+                }, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            broken_cfg = Path(tmpdir) / "broken.json"
+            broken_cfg.write_text("{bad json", encoding="utf-8")
+            unknown_cfg = Path(tmpdir) / "unknown_key.json"
+            unknown_cfg.write_text(json.dumps({"unknown_field": 1}), encoding="utf-8")
+
+            # Act (実行): (1) 自動読込 (2) CLI上書き (3) --no-config (4) 破損/不在/未知キー設定
+            with redirect_stdout(io.StringIO()):
+                rc_auto = package_release.main(["--root", str(root)])
+            override_zip = Path(tmpdir) / "override.zip"
+            with redirect_stdout(io.StringIO()):
+                rc_ovr = package_release.main(["--root", str(root), "--output", str(override_zip), "--preset", "standard"])
+            nocfg_zip = Path(tmpdir) / "nocfg.zip"
+            with redirect_stdout(io.StringIO()):
+                rc_nocfg = package_release.main(["--root", str(root), "--output", str(nocfg_zip), "--no-config"])
+
+            err_codes = []
+            for c_arg in (str(Path(tmpdir) / "missing.json"), str(broken_cfg), str(unknown_cfg)):
+                with redirect_stderr(io.StringIO()):
+                    err_codes.append(package_release.main(["--root", str(root), "--config", c_arg]))
+
+            # Assert (検証): 自動読込+end-user除外+include復帰、上書き、--no-config無効化、設定エラー終了コード2を確認
+            self.assertEqual(rc_auto, 0)
+            auto_zip = root / "dist" / "from_config.zip"
+            self.assertTrue(auto_zip.is_file())
+            with zipfile.ZipFile(str(auto_zip), "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn("AGENTS.md", names)
+                self.assertIn("docs/artifacts/manual.pdf", names)
+                self.assertNotIn(".gitignore", names)
+                self.assertNotIn(".env.example", names)
+                self.assertNotIn("tests/test_custom.py", names)
+
+            self.assertEqual(rc_ovr, 0)
+            with zipfile.ZipFile(str(override_zip), "r") as zf:
+                names_ovr = set(zf.namelist())
+                self.assertIn("tests/test_custom.py", names_ovr)
+                self.assertIn(".gitignore", names_ovr)
+
+            self.assertEqual(rc_nocfg, 0)
+            with zipfile.ZipFile(str(nocfg_zip), "r") as zf:
+                names_nc = set(zf.namelist())
+                self.assertNotIn("AGENTS.md", names_nc)
+                self.assertIn("tests/test_custom.py", names_nc)
+
+            self.assertEqual(err_codes, [2, 2, 2])
 
 
 if __name__ == "__main__":
