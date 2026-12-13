@@ -3,7 +3,7 @@ name: context-reset
 description: 【必須発動】DADAプロセスのフェーズ移行時や承認ゲート／自律ゲート通過時に、過去の不確実な推測を洗浄するためのリセットスキルです。フェーズサマリーをファイルに書き出し、次フェーズをクリーンなコンテキストで開始します。
 ---
 
-<!-- UNIT-009 / REQ-006, REQ-008 -->
+<!-- UNIT-012 (既存: UNIT-009) / REQ-002, REQ-006, REQ-008 -->
 
 # コンテキスト・リセット (Context Reset)
 
@@ -13,7 +13,7 @@ description: 【必須発動】DADAプロセスのフェーズ移行時や承認
 ## 2. 実行手順
 
 ### Step 1: サマリーの保存（全方式共通）
-書き出し前に `python tools/dada_verify.py --phase <完了Phase番号> --summary`（完了 Phase 番号を `1` / `2` / `3` / `4` で指定。補助確認時は `python tools/dada_check.py all --summary`、Phase 4 完了時は `python tools/dada_check.py report --summary`）を実行し要約行を得る。その後 `docs/process/last_phase_summary.md` を以下の形式で上書きする（`SWP6` 状態は `未作成` / `計画承認済` / `報告書承認済` の3値のみ）。
+書き出し前に、Phase 4 完了ゲートでは `python tools/dada_regression.py snapshot --version <X.Y> --summary` で前版ベースラインを更新したうえで、`python tools/dada_verify.py --phase <完了Phase番号> --summary`（完了 Phase 番号を `1` / `2` / `3` / `4` で指定。補助確認時は `python tools/dada_check.py all --summary`、Phase 4 完了時は `python tools/dada_check.py report --summary`）を実行し要約行を得る。その後 `docs/process/last_phase_summary.md` を以下の形式で上書きする（`SWP6` 状態は `未作成` / `計画承認済` / `報告書承認済` の3値のみ）。
 
 ```markdown
 # フェーズ移行サマリー (Last Phase Summary)
@@ -60,7 +60,7 @@ description: 【必須発動】DADAプロセスのフェーズ移行時や承認
 | 不可（IDE / 非対応環境） | 自律型 | **方式C（論理リセット連続実行）** |
 
 - **方式A**: 「未確定な議論を破棄し、次フェーズをクリーンなコンテキストで開始します」と宣言し新規サブエージェントを起動する。渡すのは **(1) 適用スキルパス (2) `docs/process/last_phase_summary.md` 読込指示 (3) 承認済み文書と出力先パス (4) PO指示原文** のみ。
-- **方式B**: 「未確定な議論をメモリから消去します」と宣言し、Product Owner に新規チャットでの再開を依頼して終了する。
+- **方式B**: 「未確定な議論をメモリから消去します」と宣言し、Product Owner に新規チャットでの再開を依頼して終了する。なお動的モデル切替に非対応な環境（`docs/guidelines/model_allocation_guide.md` パターン B）では、この新規チャット切替のタイミングで人間が手動で上位推論層／軽量・高速層（または推論強度）を切り替える運用を案内する。
 - **方式C**: 「[論理リセット] 会話履歴の議論・推測を除外し、`docs/process/last_phase_summary.md`・承認済み文書・PO指示原文のみを参照します」と宣言して文書を読み直し次スキルへ移る。
 
 ## 3. 禁止事項・自己チェック

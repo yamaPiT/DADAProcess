@@ -108,6 +108,17 @@ def validate_template_readme(repo_root: Path) -> List[str]:
         if req_v724 not in text:
             errors.append(f"README.md に v7.2.4 必須記載 '{req_v724}' がありません")
 
+    # 2.6 v7.2.5 改訂分の他環境モデル切替可否・非対応時弊害・代替運用・ASDoQ対象外・.gitignore確認
+    for req_v725 in (
+        "docs/guidelines/model_allocation_guide.md",
+        "環境別のサブエージェント起動時モデル切替可否",
+        "爆増",
+        "ASDoQ 6 特性レビューおよび独立 `UNIT` 3 個以下の小規模 Phase 4 は `/swarm` 対象外",
+        "docs/process/.verify_cache.json",
+    ):
+        if req_v725 not in text:
+            errors.append(f"README.md に v7.2.5 必須記載 '{req_v725}' がありません")
+
     # 3. README.md 内部アンカーおよび相対リンク整合チェック
     anchors = set(re.findall(r'<a\s+id="([^"]+)"', text))
     for heading in re.findall(r"^#{1,6}\s+(.+)$", text, re.MULTILINE):
@@ -169,7 +180,7 @@ def validate_template_readme(repo_root: Path) -> List[str]:
         errors.append("docs/guidelines/upgrade_guide.md が存在しません")
     else:
         up_txt = up_path.read_text(encoding="utf-8")
-        for kw in ("上書き対象", "案件保護対象", "tests_template/", "dada_verify.py", "agent_def_check.py", "dada_benchmark.py"):
+        for kw in ("上書き対象", "案件保護対象", "tests_template/", "dada_verify.py", "agent_def_check.py", "dada_benchmark.py", "docs/process/.verify_cache.json"):
             if kw not in up_txt:
                 errors.append(f"upgrade_guide.md に必須語句 '{kw}' がありません")
 
@@ -198,12 +209,25 @@ def validate_template_guides(repo_root: Path) -> List[str]:
         errors.append(f"antigravity_adapter.md が存在しません: {adapter_path}")
     else:
         ad_txt = adapter_path.read_text(encoding="utf-8")
-        for kw in ("ステージ分割", "3〜5", "impl_progress.md", "最小", "台帳更新漏れ"):
+        for kw in ("ステージ分割", "3〜5", "impl_progress.md", "最小", "台帳更新漏れ", "model_allocation_guide.md", "適用対象外"):
             if kw not in ad_txt:
                 errors.append(f"antigravity_adapter.md に必須語句 '{kw}' がありません")
         m_model = FORBIDDEN_MODEL_ID_PATTERN.search(ad_txt)
         if m_model:
             errors.append(f"antigravity_adapter.md に特定モデル名 '{m_model.group(0)}' が混入しています")
+
+    # 1.5 docs/guidelines/model_allocation_guide.md の全環境共通モデル配分・ASDoQ対象外・禁止モデル名非混入チェック
+    ma_path = repo_root / "docs" / "guidelines" / "model_allocation_guide.md"
+    if not ma_path.is_file():
+        errors.append(f"model_allocation_guide.md が存在しません: {ma_path}")
+    else:
+        ma_txt = ma_path.read_text(encoding="utf-8")
+        for kw in ("上位推論層", "軽量・高速層", "2 回連続", "ASDoQ", "パターン A", "パターン B", "パターン C"):
+            if kw not in ma_txt:
+                errors.append(f"model_allocation_guide.md に必須語句 '{kw}' がありません")
+        m_model = FORBIDDEN_MODEL_ID_PATTERN.search(ma_txt)
+        if m_model:
+            errors.append(f"model_allocation_guide.md に特定モデル名 '{m_model.group(0)}' が混入しています")
 
     # 2. docs/guidelines/agent_def_phase_addon.md のステージ評価・制約維持チェック
     addon_path = repo_root / "docs" / "guidelines" / "agent_def_phase_addon.md"
@@ -283,7 +307,7 @@ def validate_template_guides(repo_root: Path) -> List[str]:
         errors.append("docs/guidelines/upgrade_guide.md が存在しません")
     else:
         up_txt = up_path.read_text(encoding="utf-8")
-        for kw in ("上書き対象", "案件保護対象", "tests_template/", "dada_verify.py", "agent_def_check.py", "dada_benchmark.py"):
+        for kw in ("上書き対象", "案件保護対象", "tests_template/", "dada_verify.py", "agent_def_check.py", "dada_benchmark.py", "docs/process/.verify_cache.json"):
             if kw not in up_txt:
                 errors.append(f"upgrade_guide.md に必須語句 '{kw}' がありません")
 
@@ -479,6 +503,29 @@ class TestTemplateReadmeAndGuidesUnit002(unittest.TestCase):
         self.assertTrue(any("案件保護対象" in e for e in bad_guide_errs), msg=bad_guide_errs)
         self.assertTrue(any("学習利用オフ" in e for e in bad_guide_errs), msg=bad_guide_errs)
         self.assertTrue(any("AGENTS_DIST.md" in e for e in bad_guide_errs), msg=bad_guide_errs)
+
+    def test_tc003_and_tc005_v725_model_allocation_and_porting_checks(self) -> None:
+        """TC-003, TC-005 (UNIT-005〜UNIT-007, UNIT-014, UNIT-015): v7.2.5 モデル配分・他環境移植制約・.gitignore案内・禁止モデル名非混入を確認する。"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            broken_root = Path(tmpdir) / "broken_v725"
+            shutil.copytree(REPO_ROOT / "docs", broken_root / "docs")
+            shutil.copy2(REPO_ROOT / "README.md", broken_root / "README.md")
+            shutil.copytree(REPO_ROOT / "tools", broken_root / "tools")
+
+            ma_p = broken_root / "docs" / "guidelines" / "model_allocation_guide.md"
+            ma_p.write_text(ma_p.read_text(encoding="utf-8") + "\n禁止例: gpt-4 を使用する。\n", encoding="utf-8")
+            rm_p = broken_root / "README.md"
+            rm_p.write_text(rm_p.read_text(encoding="utf-8").replace("爆増", "増加"), encoding="utf-8")
+
+            ok_readme = validate_template_readme(REPO_ROOT)
+            ok_guides = validate_template_guides(REPO_ROOT)
+            bad_readme = validate_template_readme(broken_root)
+            bad_guides = validate_template_guides(broken_root)
+
+        self.assertEqual(ok_readme, [], msg="\n".join(ok_readme))
+        self.assertEqual(ok_guides, [], msg="\n".join(ok_guides))
+        self.assertTrue(any("爆増" in e for e in bad_readme), msg=bad_readme)
+        self.assertTrue(any("特定モデル名" in e for e in bad_guides), msg=bad_guides)
 
 
 if __name__ == "__main__":

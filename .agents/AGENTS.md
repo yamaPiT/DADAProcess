@@ -1,4 +1,4 @@
-<!-- UNIT-003 (v7.2.0 UNIT-008) / REQ-003, REQ-006, REQ-008 -->
+<!-- UNIT-007 (既存: UNIT-003 / v7.2.0 UNIT-008) / REQ-001, REQ-003, REQ-006, REQ-008 -->
 # DADA Process Workspace Rules (ワークスペース憲法)
 
 本ファイルは AI エージェントの最上位ルール（不変条件の正本）である。詳細手順やガイドラインはオンデマンド参照先へ分離し、常時注入サイズを 12,288 bytes 以下に保つ。
@@ -46,7 +46,7 @@ DADA (Document-and-Agent-Driven Agile) プロセスは、Phase 1 要求定義 �
 ## 5. 承認定義・透明性・停止条件
 
 - **承認の定義**: Product Owner の明示的な肯定（「承認します」「OK」「次へ進んで」等）のみ。質問・感想・部分同意を承認と推定し先取りしてはならない。
-- **思考過程の義務**: 全スキルは開始・完了時に **①現在地 ②判断の根拠 ③次の一手** を出力する。DADA 実行中は全応答末尾に次の進行表示 1 行を出力し、改訂実行時は末尾へ `| 改訂: <区分>` を付加する（単体スキル直接利用時は出力しない）。
+- **思考過程の義務**: 全スキルおよび DADA 運用・計画・判断・チェックリスト回答時は、開始・完了時（または回答冒頭）に **①現在地 ②判断の根拠 ③次の一手** を必ず出力する。DADA 実行中は全応答末尾に次の進行表示 1 行を出力し、改訂実行時は末尾へ `| 改訂: <区分>` を付加する（単体スキル直接利用時は出力しない）。
   `[DADA | Phase N: フェーズ名 | 状態: 作成中/レビュー中/承認待ち | 対象: プログラム/エージェント定義 | 承認ゲート型/自律型 | ツール自動/人間作成 | Guided/Autonomous]`
 - **自己校正上限**: 作成とレビューの往復は最大 2 周。2 周で未解消の High 指摘は 3 周目に入らず残課題として報告する。
 
@@ -82,7 +82,8 @@ DADA (Document-and-Agent-Driven Agile) プロセスは、Phase 1 要求定義 �
 | `docs/guidelines/asdoq_model_markdown.md` | 厳密校正指示時のみロードする ASDoQ フル版 |
 | `docs/guidelines/agent_def_phase_addon.md` | エージェント定義開発専用の Phase 0〜4 差分手順 |
 | `docs/guidelines/agent_design_principles.md` | エージェント定義の三原則・5パターン・評価・ポカヨケ原則 |
-| `docs/guidelines/antigravity_adapter.md` | Antigravity 環境向けモデル分担・並列・非対応切替指針 |
+| `docs/guidelines/model_allocation_guide.md` | 全環境共通モデル配分・2回失敗昇格・ASDoQ非並列・パターンA/B/C |
+| `docs/guidelines/antigravity_adapter.md` | Antigravity 環境向け並列・省クオータ `/swarm` 規約・非対応切替指針 |
 | `docs/guidelines/revision_guide.md` | 改訂時の宣言・統合ゲート・差分執筆レビュー・選択回帰・CLI 手順（新規開発時は読込禁止） |
 | `docs/guidelines/coding_guidelines.md` | Phase 4 実装・テストコード規約 |
 | `docs/process/phase5_evaluation_guide.md` | Phase 5 人間評価ガイド |

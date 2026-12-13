@@ -12,7 +12,7 @@
     変更ID内数値/否定語減少を検出する。verify-tests で自動テスト件数非減少・skip排除・
     Carry-over 厳格資格を検証する。UTF-8 BOM 読込許容／BOM なし書込・外部通信なし。
 対応機能ID（トレーサビリティ）：
-    UNIT-003 (REQ-004, REQ-005)
+    UNIT-001 (REQ-004, REQ-006) / 互換: UNIT-003 (REQ-004, REQ-005)
 """
 
 from __future__ import annotations
@@ -21,12 +21,13 @@ import argparse
 import datetime
 import hashlib
 import json
+import os
 import re
 import shlex
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 TOOLS_DIR = Path(__file__).resolve().parent
 if str(TOOLS_DIR) not in sys.path:
@@ -36,6 +37,18 @@ import dada_check  # noqa: E402
 
 
 DEFAULT_BASELINE_REL = "docs/process/.regression_baseline.json"
+HASH_EXCLUDED_DIRS = frozenset({
+    ".git", "node_modules", "__pycache__", ".venv", "venv",
+    "dist", "build", ".style_snapshots", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+})
+HASH_EXCLUDED_FILES = frozenset({".env", ".env.local", ".DS_Store"})
+HASH_EXCLUDED_SUFFIXES = frozenset({".pyc", ".pyo"})
+HASH_EXCLUDED_REL_PATHS = frozenset({
+    "docs/process/.verify_cache.json",
+    "docs/process/check_report.md",
+    "docs/process/agent_def_check_report.md",
+    DEFAULT_BASELINE_REL,
+})
 DEPRECATED_TAG_RE = re.compile(r"[（(\[]\s*廃止[^\])）]*[\])）]|\[廃止[^\]]*\]")
 OMISSION_PATTERNS = (
     re.compile(r"\.\.\.\s*省略\s*\.\.\."),
@@ -62,6 +75,59 @@ class RegressionError(Exception):
 
 def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _sha256_file(path: Path) -> str:
+    """ファイルの SHA-256 ハッシュを算出する（UNIT-001 / REQ-004）。"""
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _normalize_id_tokens(raw_ids: Optional[Sequence[str]]) -> List[str]:
+    """カンマ・スペース混在の ID トークン列を分割・重複排除（順序保持）して返す（UNIT-001 / REQ-004）。"""
+    normalized: List[str] = []
+    seen: Set[str] = set()
+    for raw in raw_ids or []:
+        for part in re.split(r"[,\s]+", str(raw).strip()):
+            tok = part.strip()
+            if tok and tok not in seen:
+                seen.add(tok)
+                normalized.append(tok)
+    return normalized
+
+
+def _collect_workspace_file_hashes(
+    root: Path,
+    extra_excluded_rel: Optional[Set[str]] = None,
+) -> Dict[str, str]:
+    """除外対象を省いたワークスペース内ファイルの相対パス→SHA-256辞書を返す（UNIT-001 / REQ-004）。"""
+    resolved_root = root.resolve()
+    excluded_rels = set(HASH_EXCLUDED_REL_PATHS)
+    if extra_excluded_rel:
+        excluded_rels.update(extra_excluded_rel)
+
+    file_hashes: Dict[str, str] = {}
+    for cur_dir, dirnames, filenames in os.walk(resolved_root):
+        dirnames[:] = sorted(d for d in dirnames if d not in HASH_EXCLUDED_DIRS)
+        cur_path = Path(cur_dir)
+        for fname in sorted(filenames):
+            if fname in HASH_EXCLUDED_FILES or Path(fname).suffix.lower() in HASH_EXCLUDED_SUFFIXES:
+                continue
+            fpath = cur_path / fname
+            try:
+                rel_p = fpath.relative_to(resolved_root).as_posix()
+            except ValueError:
+                continue
+            if rel_p in excluded_rels:
+                continue
+            try:
+                file_hashes[rel_p] = _sha256_file(fpath)
+            except OSError:
+                continue
+    return file_hashes
 
 
 def _normalize_title(heading_or_cell: str) -> Tuple[str, bool]:
@@ -350,7 +416,7 @@ def create_snapshot(
                 if eid not in passed_ev_ids:
                     passed_ev_ids.append(eid)
 
-    unit_test_ids: List[str] = list(test_ids or [])
+    unit_test_ids: List[str] = _normalize_id_tokens(test_ids)
     unit_test_count = len(unit_test_ids)
     if test_cmd:
         cmd_res = _run_local_test_cmd(root, test_cmd)
@@ -361,10 +427,19 @@ def create_snapshot(
     elif unit_test_count == 0:
         unit_test_count = len(auto_tc_ids)
 
+    out_path = baseline_out or (root / DEFAULT_BASELINE_REL)
+    extra_excl: Set[str] = set()
+    try:
+        extra_excl.add(out_path.resolve().relative_to(root.resolve()).as_posix())
+    except ValueError:
+        pass
+    workspace_files = _collect_workspace_file_hashes(root, extra_excluded_rel=extra_excl)
+
     payload: Dict[str, Any] = {
         "version": version,
         "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
         "docs": doc_snapshots,
+        "files": workspace_files,
         "tests": {
             "auto_tc_ids": auto_tc_ids,
             "auto_tc_count": len(auto_tc_ids),
@@ -379,7 +454,6 @@ def create_snapshot(
         },
     }
 
-    out_path = baseline_out or (root / DEFAULT_BASELINE_REL)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     # UTF-8 BOM なしで保存
     out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -414,7 +488,7 @@ def verify_docs(root: Path, baseline_arg: Optional[str], changed_ids: Optional[L
     if not docs:
         raise RegressionError("改訂後の開発文書が見つかりません")
 
-    allowed_ids = set(changed_ids or [])
+    allowed_ids = set(_normalize_id_tokens(changed_ids))
     findings: List[Dict[str, str]] = []
     warnings: List[Dict[str, str]] = []
 
@@ -561,8 +635,8 @@ def verify_tests(
 
     findings: List[Dict[str, str]] = []
     warnings: List[Dict[str, str]] = []
-    imp_tcs = set(impact_tcs or [])
-    imp_evs = set(impact_evs or [])
+    imp_tcs = set(_normalize_id_tokens(impact_tcs))
+    imp_evs = set(_normalize_id_tokens(impact_evs))
     smoke_tcs = set(tests_meta.get("smoke_tc_ids", []))
     passed_tcs_base = set(tests_meta.get("passed_tc_ids", []))
     passed_evs_base = set(tests_meta.get("passed_ev_ids", []))
