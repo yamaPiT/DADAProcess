@@ -12,7 +12,7 @@
     Layer 1 Google gemini-decision-1 API（既定 auto モード・課金切れ自動フォールバック）構造化判定・閾値フィルタリング・CLI制御、
     および6大品質特性別専門レビュアー定義の構造検証関数（UNIT-004検証支援）を提供する。
 対応機能ID（トレーサビリティ）：
-    UNIT-001 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003, UNIT-004 (REQ-003, REQ-004)
+    UNIT-004 (REQ-005) / UNIT-001 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003 (REQ-003, REQ-004)
 """
 
 from __future__ import annotations
@@ -784,6 +784,8 @@ def _extract_mermaid_blocks_and_checks(
         "classDiagram", "erDiagram", "subgraph", "end", "direction", "classDef",
         "style", "linkStyle", "click", "participant", "actor", "note", "Note",
         "loop", "alt", "else", "opt", "par", "and", "critical", "break", "rect",
+        "activate", "deactivate", "autonumber", "box", "over", "left", "right",
+        "of", "as", "title", "accTitle", "accDescr",
         "TD", "TB", "LR", "RL", "BT",
     }
 
@@ -791,6 +793,14 @@ def _extract_mermaid_blocks_and_checks(
 
     for blk in blocks:
         nodes_in_block = set()
+        is_sequence = False
+        for _ln_no, raw_ln in blk["body_lines"]:
+            first_s = raw_ln.strip()
+            if not first_s or first_s.startswith("%%"):
+                continue
+            is_sequence = bool(re.match(r"^sequenceDiagram\b", first_s))
+            break
+
         for lineno, ln in blk["body_lines"]:
             stripped = ln.strip()
             if not stripped or stripped.startswith("%%"):
@@ -821,8 +831,23 @@ def _extract_mermaid_blocks_and_checks(
                     nodes_in_block.add(parts[1])
                 continue
 
-            # シェイプ付きノード定義 ID[...] / ID(...) / ID{...}
-            for m_node in re.finditer(r"(?<![A-Za-z0-9_-])([A-Za-z][A-Za-z0-9_-]*)\s*(?:\[|\(|\{)", stripped):
+            if is_sequence:
+                # sequenceDiagram: Note行全体を除外し、メッセージ行の最初の ':' 以降を除外して矢印両端のみ抽出する
+                if re.match(r"^note\b", stripped, re.IGNORECASE):
+                    continue
+                seq_head = stripped.split(":", 1)[0]
+                for m_edge in re.finditer(
+                    r"\b([A-Za-z][A-Za-z0-9_-]*)\s*(?:--+>?|==+>?|-\.+->?|->>?|-->>?|<->)\s*([A-Za-z][A-Za-z0-9_-]*)\b",
+                    seq_head,
+                ):
+                    for nid in (m_edge.group(1), m_edge.group(2)):
+                        if nid not in ignored_keywords:
+                            nodes_in_block.add(nid)
+                continue
+
+            # シェイプ付きノード定義 ID[...] / ID(...) / ID{...}（引用ラベル "..." 内をマスクして誤加算を防ぐ）
+            shape_clean = re.sub(r'"[^"]*"', '""', stripped)
+            for m_node in re.finditer(r"(?<![A-Za-z0-9_-])([A-Za-z][A-Za-z0-9_-]*)\s*(?:\[|\(|\{)", shape_clean):
                 nid = m_node.group(1)
                 if nid not in ignored_keywords:
                     nodes_in_block.add(nid)

@@ -1,3 +1,4 @@
+<!-- UNIT-016 / REQ-003, REQ-004, REQ-005 -->
 # tools（決定論的検証・計測・回帰・変換ツール群）
 
 `tools/` には、DADAプロセスの開発文書・ソースコード・エージェント定義・改訂影響・Office文書を**決定論的に検証・計測・変換**するスクリプトを配置しています。
@@ -32,19 +33,19 @@
 
 ---
 
-## dada_verify.py（統合機械検証 CLI / v7.2.4）
+## dada_verify.py（統合機械検証 CLI / v7.2.5）
 
-1 回のコマンド実行で `dada_check`・`agent_def_check`・`asdoq_lint`・`style_check` を連結実行し、長大段落（`STRUCT-LONG-PARA`）・1行詰め込み（`STRUCT-DENSE-FIELD`）の直交重複排除にも対応します。`--decision1` の既定値は **`auto`**（`GEMINI_API_KEY` が設定されていれば `gemini-decision-1` を自動利用し、未設定時や課金切れ・利用不可時は警告を出してローカル判定へ自動切替、明示抑止したいときは `--decision1 off`）です。`context-reset` 時など特定 Phase 完了時は `--phase <1|2|3|4>` を指定して未着手フェーズの誤警報を防げます。`docs/process/.verify_cache.json` の SHA-256 キャッシュ再利用は**既定 ON**（未変更文書の再走査と再通信を省略、強制フル実行時は `--no-cache`、`--reuse-cache` も後方互換維持）であり、さらに `--include-report` で `SWP6` 5〜6 章（`dada_check.py report` 相当）も 1 コマンドで統合検証できます。ベースライン実在時は `dada_impact`・`dada_regression` も自動連動します。結果は標準出力と `docs/process/check_report.md` へ出力します。
+1 回のコマンド実行で `dada_check`・`agent_def_check`・`asdoq_lint`・`style_check` を連結実行し、長大段落（`STRUCT-LONG-PARA`）・1行詰め込み（`STRUCT-DENSE-FIELD`）の直交重複排除にも対応します。`--decision1` の既定値は **`auto`**（`GEMINI_API_KEY` が設定されていれば `gemini-decision-1` を自動利用し、未設定時や課金切れ・利用不可時は警告を出してローカル判定へ自動切替、明示抑止したいときは `--decision1 off`）です。`--target`（既定 `auto`、`program` / `agent` 指定可）により従来型プログラム案件では `agent_def_check` を自動スキップし、対象切替時もキャッシュ汚染を防ぎます。`--changed-ids` はカンマ・スペース混在指定と `REQ`/`UNIT`/`TC`/`EV` 混在を許容し、`dada_impact` の影響展開結果（関連 `UNIT`/`TC`/`EV`）を自動引き渡しして `DOC-DEGRADE` 誤検知を防ぎます。`context-reset` 時など特定 Phase 完了時は `--phase <1|2|3|4>` を指定して未着手フェーズの誤警報を防げます。`docs/process/.verify_cache.json` の SHA-256 キャッシュ再利用は**既定 ON**（未変更文書の再走査と再通信を省略、強制フル実行時は `--no-cache`、`--reuse-cache` も後方互換維持）であり、さらに `--include-report` で `SWP6` 5〜6 章（`dada_check.py report` 相当）も 1 コマンドで統合検証できます。結果は標準出力と `docs/process/check_report.md` へ出力します。
 
 ```bash
-# 基本実行（既定 --decision1 auto・キャッシュ ON、プロファイル: sw105 / swp6 / sw205 / general）
-python tools/dada_verify.py --phase 1 --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --decision1 auto
+# 基本実行（既定 --decision1 auto・--target auto・キャッシュ ON）
+python tools/dada_verify.py --phase 1 --target auto --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --decision1 auto
 
 # 強制フル実行・Phase 4 報告書統合検証・外部APIを使わない場合
 python tools/dada_verify.py --phase 4 --include-report --no-cache --summary --decision1 off
 
-# マイナ改訂時：変更IDの指摘を先頭へ優先表示
-python tools/dada_verify.py --phase 1 --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --changed-ids REQ-002 --focus-changed --decision1 auto
+# マイナ改訂時：変更ID（カンマ区切り可）の影響自動展開＋指摘優先表示
+python tools/dada_verify.py --phase 2 --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md --profile swp6 --changed-ids REQ-002,TC-002 --focus-changed --decision1 auto
 ```
 
 ---
@@ -103,16 +104,16 @@ python tools/dada_metrics.py report --baseline-type initial --target-type minor_
 マイナ改訂時に「どこまでが影響範囲か」を推移閉包で特定し、コードと開発文書双方のデグレードを終了コード `1`（High）で阻止します。
 
 ```bash
-# 変更起点 ID から関連 UNIT・ファイル・TC を抽出
+# 変更起点 ID（カンマ区切り可）から関連 UNIT・ファイル・TC を抽出（3色DFSで有向閉路のみ循環検知）
 python tools/dada_impact.py analyze --ids REQ-002 --summary
 
 # 指定 ID ブロックのみを SW105/SW205/SWP6 からスライス抽出（省トークン再開用）
 python tools/dada_impact.py extract --ids UNIT-001 --with-impact
 
-# 変更対象外の凍結ファイルが改変されていないか検査
+# 変更対象外の凍結ファイルが改変されていないか検査（Worktree 等で git 不可時は .regression_baseline.json へ自動フォールバック）
 python tools/dada_impact.py check --ids REQ-002 --git-diff --summary
 
-# リリース版のスナップショット保存（例: `docs/process/.regression_baseline.json` へ生成）
+# リリース版のスナップショット保存（docs/tests に加えてワークスペース files ハッシュも保存）
 python tools/dada_regression.py snapshot --version 1.0 --summary
 
 # 凍結IDブロック改変・省略マーカー混入・[廃止]欠番再利用・変更ID内条件脱落を検査

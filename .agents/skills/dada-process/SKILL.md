@@ -3,7 +3,7 @@ name: dada-process
 description: ソフトウェアの新規開発・機能追加・修正・バグ対応の依頼を受けた時に必ず使用します。要求定義・総合テスト仕様・設計・実装の全工程を、DADAプロセス（Phase 0〜5）に基づきオーケストレーションする標準開発ワークフローです。
 ---
 
-<!-- UNIT-005 (v7.2.0 UNIT-009) / REQ-003, REQ-006, REQ-008 -->
+<!-- UNIT-008 (既存: UNIT-005 / v7.2.0 UNIT-009) / REQ-001, REQ-003, REQ-006, REQ-008 -->
 
 # DADAプロセス 標準開発ワークフロー
 
@@ -13,7 +13,7 @@ description: ソフトウェアの新規開発・機能追加・修正・バグ�
 
 1. **実在確認と文脈復元**: `docs/process/last_phase_summary.md` を読み、`python tools/dada_verify.py --summary`（または `python tools/dada_check.py all --summary`）で実ファイルを照合する。指示にある参照ファイルが存在しない場合は**推測補完・架空作成せず即座に停止**し、欠損パスを明示報告する。
 2. **動作モードと最適化アダプター判定**: 利用可能ツール一覧で `invoke_subagent`、`run_workflow`、`/swarm` の有無を確認する。
-   - **ツール自動作成（推奨）**: `invoke_subagent` がある場合は独立サブエージェントへ委譲する（`context-reset` 方式A）。並列・モデル配分が必要な場面では `docs/guidelines/antigravity_adapter.md` をオンデマンドで読む。
+   - **ツール自動作成（推奨）**: `invoke_subagent` がある場合は独立サブエージェントへ委譲する（`context-reset` 方式A）。モデル配分は `docs/guidelines/model_allocation_guide.md` を正本参照し、並列・`/swarm` 制御は `docs/guidelines/antigravity_adapter.md` をオンデマンドで読む。`/swarm` 指示時は対象外規模（ASDoQ 6 特性・直列文書・独立 `UNIT` 3 個以下）でないか事前確認し、該当時は固定費増を警告して単一実行または軽量 `invoke_subagent` を提案する。
    - **人間作成（非対応環境フォールバック）**: `invoke_subagent`・`run_workflow`・`/swarm` 不在の環境（Antigravity IDE / Claude Code / Grok Build（旧 Cursor） 等）でもエラー停止せず、承認ゲート型は `context-reset` 方式B、自律型は方式C・順次実行（または標準サブエージェント）へ切り替える。
 3. **初回宣言（思考過程3項目＋末尾進行表示）**: 作業開始・完了時に **①現在地 ②判断の根拠 ③次の一手** を出力し、末尾に `[DADA | Phase N: フェーズ名 | 状態: 作成中/レビュー中/承認待ち | 対象: プログラム/エージェント定義 | 承認ゲート型/自律型 | ツール自動/人間作成 | Guided/Autonomous]` を付与する。新規開発の初回応答では4原則・ID体系（`REQ-001` 形式）・承認定義（PO の明示的肯定のみ承認）を簡潔に明示する。ファイル保存やツール実行を伴う場合も、最終報告テキスト（完了ツール結果含む）から **①現在地 ②判断の根拠 ③次の一手**・保存先パス・要約・末尾進行表示 1 行を一切省略しない。
 

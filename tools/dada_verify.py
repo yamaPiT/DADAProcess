@@ -13,7 +13,7 @@
     さらに --decision1 auto 既定解決・複数文書フォールバック引継ぎ・docs/process/.verify_cache.json の
     SHA-256 キャッシュ再利用（api_key_configured反映）と docs/process/check_report.md 出力を行う。
 対応機能ID（トレーサビリティ）：
-    UNIT-005 (REQ-006) / 互換: UNIT-002 (REQ-001, REQ-002), UNIT-003, UNIT-004, UNIT-008
+    UNIT-003 (REQ-003) / UNIT-005 (REQ-006) / 互換: UNIT-002 (REQ-001, REQ-002), UNIT-004, UNIT-008
 """
 
 from __future__ import annotations
@@ -61,6 +61,18 @@ VALID_PROFILES: Tuple[str, ...] = ("sw105", "swp6", "sw205", "general")
 
 # 有効な --decision1 引数一覧（既定 auto / UNIT-002）
 VALID_DECISION1_MODES: Tuple[str, ...] = ("auto", "on", "off")
+
+# 有効な --target 引数一覧（既定 auto / UNIT-003 REQ-003）
+VALID_TARGETS: Tuple[str, ...] = ("auto", "program", "agent")
+
+# DADA 標準スキル 17 本（--target auto で独自エージェントスキル有無を判別するため）
+DEFAULT_DADA_SKILLS: frozenset[str] = frozenset({
+    "architect", "architecture-reviewer", "asdoq-reviewer", "code-reviewer",
+    "context-reset", "context7-mcp", "dada-check", "dada-process",
+    "document-writer", "JP-Humanizer", "office-document", "programmer",
+    "requirements-engineer", "requirements-reviewer", "test-engineer",
+    "test-reviewer", "unit-test-generator",
+})
 
 # 統合レポートおよびキャッシュファイルの相対パス（ルート固定パス）
 CHECK_REPORT_REL = Path("docs/process/check_report.md")
@@ -339,6 +351,9 @@ def _collect_scope_files(
         eval_rep = root / "docs" / "process" / "eval_report.md"
         if eval_rep.is_file():
             tracked.add(eval_rep.resolve())
+        summary_file = root / "docs" / "process" / "last_phase_summary.md"
+        if summary_file.is_file():
+            tracked.add(summary_file.resolve())
 
     if phase in ("4", "all"):
         for sub in ("tools", "tests"):
@@ -377,13 +392,15 @@ def _build_cache_key(
     skip_regression: bool = False,
     api_key_configured: bool = False,
     include_report: bool = False,
+    target: str = "auto",
+    resolved_target: str = "agent",
 ) -> str:
     """
     関数名：_build_cache_key
     戻り値：正規化されたJSON文字列のキャッシュキー
-    引数：phase, input_path, root, profile, decision1, changed_ids, focus_changed, baseline, skip_regression, api_key_configured, include_report
+    引数：phase, input_path, root, profile, decision1, changed_ids, focus_changed, baseline, skip_regression, api_key_configured, include_report, target, resolved_target
     関数の概要：CLI引数一式とAPIキー有無フラグから一意なキャッシュキー文字列を構築する（キー値は含めない）。
-    対応機能ID（トレーサビリティ）：UNIT-005 (REQ-006) / 互換: UNIT-002, UNIT-004
+    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-003) / UNIT-005 (REQ-006) / 互換: UNIT-002, UNIT-004
     """
     input_key = _rel_path(root, input_path) if input_path is not None else ""
     return json.dumps(
@@ -398,10 +415,77 @@ def _build_cache_key(
             "baseline": baseline or "",
             "skip_regression": bool(skip_regression),
             "include_report": bool(include_report),
+            "target": target,
+            "resolved_target": resolved_target,
         },
         ensure_ascii=False,
         sort_keys=True,
     )
+
+
+def _resolve_verification_target(
+    root: Path,
+    target: str,
+    docs: Dict[str, Any],
+) -> Tuple[str, str]:
+    """
+    関数名：_resolve_verification_target
+    戻り値：("program" | "agent", 判定理由)
+    引数：root (Path), target (str), docs (Dict[str, Any])
+    関数の概要：--target auto 時にサマリー・独自スキル/EV行・SW105開発対象欄の順で検証対象を確定する。
+    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-003)
+    """
+    if target in ("program", "agent"):
+        return target, "CLI明示指定"
+
+    # (1) last_phase_summary.md の確定値（未記入プレースホルダ除外）
+    summary_file = root / "docs" / "process" / "last_phase_summary.md"
+    if summary_file.is_file():
+        try:
+            summary_text = summary_file.read_text(encoding="utf-8-sig", errors="replace")
+        except OSError:
+            summary_text = ""
+        m_sum = re.search(r"^\s*-\s*\*\*開発対象\*\*\s*[:：]\s*(.+)$", summary_text, re.MULTILINE)
+        if m_sum:
+            raw_val = m_sum.group(1).strip()
+            # テンプレート未記入例（括弧囲み・スラッシュ併記）を除外
+            is_placeholder = ("/" in raw_val) or raw_val.startswith(("（", "("))
+            if not is_placeholder:
+                has_prog = "従来型プログラム" in raw_val
+                has_agent = "エージェント定義" in raw_val
+                if has_prog and not has_agent:
+                    return "program", "last_phase_summary.md 確定値"
+                if has_agent and not has_prog:
+                    return "agent", "last_phase_summary.md 確定値"
+
+    # (2) 独自スキルディレクトリ有無、または SWP6 の EV-* 実評価行有無
+    skills_dir = root / ".agents" / "skills"
+    if skills_dir.is_dir():
+        for child in skills_dir.iterdir():
+            if child.is_dir() and child.name not in DEFAULT_DADA_SKILLS:
+                return "agent", f"独自スキルディレクトリ検出 ({child.name})"
+    swp6_doc = docs.get("SWP6")
+    if swp6_doc is not None:
+        _ev_h, ev_rows = swp6_doc.ev_table(result=False)
+        for _ln, cells in ev_rows:
+            if cells and re.search(r"\bEV-\d{1,4}\b", cells[0]) and not cells[0].endswith("-EX"):
+                return "agent", "SWP6 評価セット実定義行を検出"
+
+    # (3) SW105 開発対象欄
+    sw105_doc = docs.get("SW105")
+    if sw105_doc is not None:
+        sw105_head = "\n".join(sw105_doc.lines[:30])
+        m_105 = re.search(r"^\s*-\s*\*\*開発対象\*\*\s*[:：]\s*(.+)$", sw105_head, re.MULTILINE)
+        if m_105:
+            val105 = m_105.group(1).strip()
+            if "/" not in val105 and not val105.startswith(("（", "(")):
+                if "従来型プログラム" in val105 and "エージェント定義" not in val105:
+                    return "program", "SW105 開発対象欄"
+                if "エージェント定義" in val105 and "従来型プログラム" not in val105:
+                    return "agent", "SW105 開発対象欄"
+
+    # (4) 判定不能時は既存互換（.agents/ 存在時は検査継続）
+    return "agent", "判定材料未確定のため既存互換モードを維持"
 
 
 def _resolve_effective_decision1(
@@ -521,6 +605,7 @@ def run_verification(
     baseline: Optional[str] = None,
     skip_regression: bool = False,
     include_report: bool = False,
+    target: str = "auto",
 ) -> Dict[str, Any]:
     """
     関数名：run_verification
@@ -528,15 +613,22 @@ def run_verification(
     引数：
         root (Path), phase (str), input_path (Optional[Path]), raw_input (Optional[str]),
         profile (str), decision1 (str), reuse_cache (bool), no_report (bool),
-        changed_ids (Optional[List[str]]), focus_changed (bool), baseline (Optional[str]), skip_regression (bool)
+        changed_ids (Optional[List[str]]), focus_changed (bool), baseline (Optional[str]),
+        skip_regression (bool), include_report (bool), target (str)
     関数の概要：
-        既存4検査エンジン・変更影響解析（UNIT-002）・文書/回帰ベースライン検証（UNIT-003）を
-        単一プロセスで実行し、直交重複排除・変更範囲優先表示・キャッシュ管理・統合レポート出力を行う。
-    対応機能ID（トレーサビリティ）：UNIT-002 (REQ-001, REQ-002) / 互換: UNIT-004
+        既存4検査エンジン・変更影響解析（UNIT-002）・文書/回帰ベースライン検証（UNIT-001）を
+        単一プロセスで実行し、直交重複排除・変更範囲優先表示・キャッシュ管理・対象自動スキップ・統合レポート出力を行う。
+    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-003) / UNIT-002 (REQ-001, REQ-002) / 互換: UNIT-004
     """
     if decision1 not in VALID_DECISION1_MODES:
         raise ValueError(f"不正な --decision1 モードです: {decision1}")
+    if target not in VALID_TARGETS:
+        raise ValueError(f"不正な --target 指定です: {target}")
     start_ts = time.perf_counter()
+
+    norm_changed_ids = dada_regression._normalize_id_tokens(changed_ids)
+    docs = dada_check.load_docs(root)
+    resolved_target, target_reason = _resolve_verification_target(root, target, docs)
 
     resolved_api_key, _key_source = asdoq_lint.resolve_gemini_api_key(base_dir=root)
     api_key_configured = bool(resolved_api_key)
@@ -560,10 +652,12 @@ def run_verification(
     file_hashes = _compute_file_hashes(root, scope_files)
     cache_key = _build_cache_key(
         phase, input_path, root, profile, decision1,
-        changed_ids=changed_ids, focus_changed=focus_changed,
+        changed_ids=norm_changed_ids, focus_changed=focus_changed,
         baseline=baseline, skip_regression=skip_regression,
         api_key_configured=api_key_configured,
         include_report=include_report,
+        target=target,
+        resolved_target=resolved_target,
     )
     cache_file = root / VERIFY_CACHE_REL
     scope_label = f"phase={phase}" + (f",input={_rel_path(root, input_path)}" if input_path else "")
@@ -621,44 +715,50 @@ def run_verification(
     raw_findings: List[Dict[str, Any]] = []
     notes: List[str] = []
 
-    # 2.5 変更影響解析（--changed-ids 指定時 / UNIT-002 連動）
-    focus_id_set: set[str] = set(changed_ids or [])
+    # 2.5 変更影響解析（--changed-ids 指定時 / UNIT-002, UNIT-003 連動）
+    focus_id_set: set[str] = set(norm_changed_ids)
     focus_file_set: set[str] = set()
     impact_tcs: List[str] = []
     impact_evs: List[str] = []
-    if changed_ids:
-        try:
-            imp = dada_impact.analyze_impact(root, changed_ids)
-        except dada_impact.ImpactError as exc:
-            raise ValueError(str(exc)) from exc
-        impact_tcs = list(imp.get("impacted_tcs", []))
-        impact_evs = list(imp.get("impacted_evs", []))
-        focus_id_set.update(imp.get("impacted_units", []))
-        focus_id_set.update(imp.get("impacted_reqs", []))
-        focus_id_set.update(impact_tcs)
-        focus_id_set.update(impact_evs)
-        focus_file_set.update(imp.get("impacted_files", []))
-        notes.append(
-            f"[dada_impact] 起点={','.join(changed_ids)} / 影響UNIT={len(imp['impacted_units'])}件 / 影響TC={len(impact_tcs)}件"
-        )
-        for cw in imp.get("cycle_warnings", []):
-            raw_findings.append({
-                "source": "dada_impact",
-                "section": "変更影響範囲解析",
-                "severity": CHECK,
-                "file": "docs/artifacts/SW205",
-                "line": 0,
-                "rule_id": "",
-                "category": "循環依存警告",
-                "message": cw,
-                "hint": "設計ユニットの依存循環を確認する",
-            })
+    verify_docs_allowed_ids: Optional[List[str]] = list(norm_changed_ids) if norm_changed_ids else None
+    if norm_changed_ids:
+        impact_seed_ids = [x for x in norm_changed_ids if x.startswith(("REQ-", "UNIT-"))]
+        if impact_seed_ids:
+            try:
+                imp = dada_impact.analyze_impact(root, impact_seed_ids)
+            except dada_impact.ImpactError as exc:
+                raise ValueError(str(exc)) from exc
+            impact_tcs = list(imp.get("impacted_tcs", []))
+            impact_evs = list(imp.get("impacted_evs", []))
+            focus_id_set.update(imp.get("impacted_units", []))
+            focus_id_set.update(imp.get("impacted_reqs", []))
+            focus_id_set.update(impact_tcs)
+            focus_id_set.update(impact_evs)
+            focus_file_set.update(imp.get("impacted_files", []))
+            verify_docs_allowed_ids = sorted(focus_id_set)
+            notes.append(
+                f"[dada_impact] 起点={','.join(impact_seed_ids)} / 影響UNIT={len(imp['impacted_units'])}件 / "
+                f"影響TC={len(impact_tcs)}件 / 展開許可ID={len(verify_docs_allowed_ids)}件"
+            )
+            for cw in imp.get("cycle_warnings", []):
+                raw_findings.append({
+                    "source": "dada_impact",
+                    "section": "変更影響範囲解析",
+                    "severity": CHECK,
+                    "file": "docs/artifacts/SW205",
+                    "line": 0,
+                    "rule_id": "",
+                    "category": "循環依存警告",
+                    "message": cw,
+                    "hint": "設計ユニットの依存循環を確認する",
+                })
+        else:
+            notes.append(f"[dada_impact] 起点に REQ/UNIT がないため展開をスキップし指定IDのみ許可 ({','.join(norm_changed_ids)})")
 
-    # 2.6 文書デグレード・回帰ベースライン検証（ベースライン存在時 / UNIT-003 連動）
-    docs = dada_check.load_docs(root)
+    # 2.6 文書デグレード・回帰ベースライン検証（ベースライン存在時 / UNIT-001, UNIT-003 連動）
     if not skip_regression and resolved_baseline is not None:
         try:
-            doc_reg = dada_regression.verify_docs(root, str(resolved_baseline), changed_ids)
+            doc_reg = dada_regression.verify_docs(root, str(resolved_baseline), verify_docs_allowed_ids)
             notes.append(f"[dada_regression] 文書デグレード検証実行 (High={len(doc_reg['findings'])})")
             for df in doc_reg["findings"]:
                 d_file, d_line = _parse_location(df["location"])
@@ -853,38 +953,41 @@ def run_verification(
                         "hint": "否定・義務表現の意図を確認する",
                     })
 
-    # 5. agent_def_check の実行（Phase 3 / 4 / all かつ .agents 存在時）
+    # 5. agent_def_check の実行（Phase 3 / 4 / all かつ .agents 存在時、従来型プログラム時は自動スキップ）
     if phase in ("3", "4", "all") and (root / ".agents").is_dir():
-        def_files = agent_def_check.iter_definition_files(root, list(agent_def_check.DEFAULT_SCAN_DIRS))
-        adc_sections = [
-            agent_def_check.check_skill(root, def_files),
-            agent_def_check.check_command(root, def_files),
-            agent_def_check.check_pokayoke(root, def_files),
-        ]
-        if phase in ("4", "all"):
-            adc_sections.append(agent_def_check.check_unit(root))
-            adc_sections.append(agent_def_check.check_eval(root))
+        if resolved_target == "program":
+            notes.append(f"[agent_def_check] 開発対象=program のため自動スキップした（理由: {target_reason}）")
+        else:
+            def_files = agent_def_check.iter_definition_files(root, list(agent_def_check.DEFAULT_SCAN_DIRS))
+            adc_sections = [
+                agent_def_check.check_skill(root, def_files),
+                agent_def_check.check_command(root, def_files),
+                agent_def_check.check_pokayoke(root, def_files),
+            ]
+            if phase in ("4", "all"):
+                adc_sections.append(agent_def_check.check_unit(root))
+                adc_sections.append(agent_def_check.check_eval(root))
 
-        for sec in adc_sections:
-            for n in sec.notes:
-                notes.append(f"[agent_def_check] {n}")
-            for f in sec.findings:
-                f_path, f_line = _parse_location(f.location)
-                raw_findings.append({
-                    "source": "agent_def_check",
-                    "section": sec.title,
-                    "severity": f.severity,
-                    "file": f_path,
-                    "line": f_line,
-                    "rule_id": "",
-                    "category": sec.title,
-                    "message": f.message,
-                    "hint": f.hint,
-                })
+            for sec in adc_sections:
+                for n in sec.notes:
+                    notes.append(f"[agent_def_check] {n}")
+                for f in sec.findings:
+                    f_path, f_line = _parse_location(f.location)
+                    raw_findings.append({
+                        "source": "agent_def_check",
+                        "section": sec.title,
+                        "severity": f.severity,
+                        "file": f_path,
+                        "line": f_line,
+                        "rule_id": "",
+                        "category": sec.title,
+                        "message": f.message,
+                        "hint": f.hint,
+                    })
 
     # 6. 直交正規化による重複排除と集計
     deduped, removed_count = deduplicate_findings(raw_findings)
-    if focus_changed and changed_ids:
+    if focus_changed and norm_changed_ids:
         focus_ranges = _collect_focus_line_ranges(docs, focus_id_set)
         for item in deduped:
             item["priority_changed"] = _is_focus_finding(item, focus_id_set, focus_file_set, focus_ranges)
@@ -922,7 +1025,7 @@ def run_verification(
         profile=profile,
         decision1=effective_decision1,
         cache_status=cache_status,
-        changed_ids=changed_ids if focus_changed else None,
+        changed_ids=norm_changed_ids if focus_changed else None,
     )
 
     # 7. レポート出力およびキャッシュ保存（--no-report 時はファイル出力を抑止）
@@ -1035,6 +1138,12 @@ def build_parser() -> argparse.ArgumentParser:
         default="all",
         choices=list(VALID_PHASES),
         help="検証対象フェーズ (1, 2, 3, 4, all / 既定: all)",
+    )
+    parser.add_argument(
+        "--target",
+        default="auto",
+        choices=list(VALID_TARGETS),
+        help="開発対象の種別判定モード (auto, program, agent / 既定: auto)",
     )
     parser.add_argument(
         "--input",
@@ -1151,6 +1260,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     # 4. 統合検証の実行（既定でキャッシュ有効、--no-cache 指定時のみ無効）
     use_cache = not bool(args.no_cache)
+    norm_changed = dada_regression._normalize_id_tokens(args.changed_ids) if args.changed_ids else None
     try:
         result = run_verification(
             root=root,
@@ -1161,11 +1271,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             decision1=args.decision1,
             reuse_cache=use_cache,
             no_report=args.no_report,
-            changed_ids=args.changed_ids,
+            changed_ids=norm_changed,
             focus_changed=args.focus_changed,
             baseline=args.baseline,
             skip_regression=args.skip_regression,
             include_report=args.include_report,
+            target=args.target,
         )
     except (asdoq_lint.InputDocumentError, asdoq_lint.DictionaryValidationError, ValueError, RuntimeError) as exc:
         print(f"[ERROR] 検証実行エラー: {exc}", file=sys.stderr)

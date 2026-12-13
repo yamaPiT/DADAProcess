@@ -1,8 +1,8 @@
-<!-- UNIT-010 / REQ-002, REQ-006, REQ-007, REQ-008 | UNIT-006 / REQ-005 -->
+<!-- UNIT-013 (既存: UNIT-010) / REQ-002, REQ-003, REQ-004, REQ-006, REQ-007, REQ-008 | UNIT-006 / REQ-005 -->
 
 # DADA 改訂開発オンデマンドガイドライン (Revision Guide)
 
-本ガイドラインは、Phase 0 で **Hotfix / Minor / Major の改訂開発**と判定されたときのみオンデマンドで読み込む手順正本です（新規開発では一切読み込まない）。
+本ガイドラインは、Phase 0 で **Hotfix / Minor / Major の改訂開発**と判定されたときのみオンデマンドで読み込む手順正本です（新規開発では一切読み込まない）。改訂の実行および運用チェックリスト・計画回答時は、応答冒頭（開始・完了時）に思考過程 3 項目（**①現在地 ②判断の根拠 ③次の一手**）を明示する。
 
 ## 1. Phase 0 改訂スケール 4 分岐判定基準
 
@@ -40,15 +40,18 @@
 
 - **全自動テスト 100% 実行必須**: `全自動回帰`（自動区分）および単体テスト全件は毎回実行し、前版件数以上・失敗 0・`skip` 0 件を必須とする。
 - **選択回帰 (`Carry-over`) の適用資格**: 影響範囲外かつ `スモーク必須` 外の手動 `TC`、および影響範囲外の `EV-ID` に限り、前版 Pass 記録があるときのみ結果欄へ `Carry-over（vX.Y Pass / 影響なし）` と記載できる。書式欠落や自動区分・影響内・スモーク必須への適用は `High` とする。
+- **`Minor(設計無変更)` 時の `SW205` 表同期と完了時ベースライン更新（必須）**:
+  - `Minor(設計無変更)` で新規 `TC-ID` を追加したときは、Phase 4 完了時または次回 `SW205` 更新時に `SW205` のトレーサビリティ表へ当該 `TC-ID` を追記同期する。
+  - Phase 4 完了ゲート通過直前（`context-reset` 直前）に `python tools/dada_regression.py snapshot --version <X.Y> --summary` を実行し、`docs/process/.regression_baseline.json`（文書・テスト・ワークスペース `files` ハッシュ）を最新化する。
 
 ## 5. 改訂用 CLI コマンド一覧（5 章 ACI 一致）
 
-- 影響範囲解析: `python tools/dada_impact.py analyze --ids REQ-002 --summary`
-- 凍結範囲違反検査: `python tools/dada_impact.py check --ids REQ-002 --git-diff --summary`
-- ベースライン保存: `python tools/dada_regression.py snapshot --version 1.0 --summary`
-- 文書デグレード検査: `python tools/dada_regression.py verify-docs --changed-ids REQ-002 --summary`
-- 回帰・Carry-over検査: `python tools/dada_regression.py verify-tests --impact-tcs TC-002 --summary`
-- 変更範囲優先統合検証: `python tools/dada_verify.py --phase 1 --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --changed-ids REQ-002 --focus-changed --decision1 auto`（既定 `auto`、外部通信抑止時は `--decision1 off`）
+- 影響範囲解析（カンマ区切り可）: `python tools/dada_impact.py analyze --ids REQ-002 --summary`
+- 凍結範囲違反検査（Worktree 等で `git diff` 不可時は `.regression_baseline.json` へ自動フォールバック）: `python tools/dada_impact.py check --ids REQ-002 --git-diff --summary`
+- ベースライン保存（`files` ハッシュ含む）: `python tools/dada_regression.py snapshot --version 1.0 --summary`
+- 文書デグレード検査（カンマ区切り可）: `python tools/dada_regression.py verify-docs --changed-ids REQ-002 --summary`
+- 回帰・Carry-over検査（カンマ区切り可）: `python tools/dada_regression.py verify-tests --impact-tcs TC-002 --summary`
+- 変更範囲優先統合検証（`--target auto` で従来型時は `agent_def_check` 自動スキップ、`--changed-ids` 影響展開＋カンマ区切り対応）: `python tools/dada_verify.py --phase 1 --target auto --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --changed-ids REQ-002 --focus-changed --decision1 auto`（既定 `auto`、外部通信抑止時は `--decision1 off`）
 - フェーズ開始・終了計測:
   - `python tools/dada_metrics.py start --phase 1 --dev-type minor_no_design --exec-mode gate`
   - `python tools/dada_metrics.py end --phase 1 --status done --changed-ids-count 1 --cli-calls 1`

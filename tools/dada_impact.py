@@ -11,7 +11,7 @@
     該当実装・テストファイル、関連 TC/EV を抽出し、実変更ファイル一覧との照合で凍結範囲違反を検知する。
     循環依存を訪問済み集合で安全に打ち切り、5.0 秒以内で完了する（外部通信なし）。
 対応機能ID（トレーサビリティ）：
-    UNIT-007 (REQ-006) / 互換: UNIT-002 (REQ-003)
+    UNIT-002 (REQ-003, REQ-004) / 互換: UNIT-007 (REQ-006)
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 import dada_check  # noqa: E402
+import dada_regression  # noqa: E402
 
 
 ID_TOKEN_RE = re.compile(r"\b(?:REQ|UNIT)-\d{1,4}\b")
@@ -194,9 +195,10 @@ def analyze_impact(root: Path, start_ids: List[str]) -> Dict[str, Any]:
     戻り値：Dict[str, Any] - 影響UNIT・直接依存先・上位依存元・関連TC/EV・許可ファイル・循環警告の辞書
     引数：root (Path), start_ids (List[str])
     関数の概要：起点REQ/UNITからSW105・SW205・SWP6とコードコメントを走査し影響範囲一式を抽出する。
-    対応機能ID（トレーサビリティ）：UNIT-002 (REQ-003)
+    対応機能ID（トレーサビリティ）：UNIT-002 (REQ-003, REQ-004)
     """
-    if not start_ids:
+    norm_start_ids = dada_regression._normalize_id_tokens(start_ids)
+    if not norm_start_ids:
         raise ImpactError("起点 --ids を 1 つ以上指定してください")
 
     docs = dada_check.load_docs(root)
@@ -214,7 +216,7 @@ def analyze_impact(root: Path, start_ids: List[str]) -> Dict[str, Any]:
     invalid_ids = []
     seed_units: Set[str] = set()
     seed_reqs: Set[str] = set()
-    for sid in start_ids:
+    for sid in norm_start_ids:
         if sid.startswith("REQ-"):
             if sid not in known_reqs:
                 invalid_ids.append(sid)
@@ -232,55 +234,63 @@ def analyze_impact(root: Path, start_ids: List[str]) -> Dict[str, Any]:
     if invalid_ids:
         raise ImpactError(f"起点IDが対象文書に存在しません: {', '.join(invalid_ids)}")
 
-    # 順方向（依存先推移閉包 + 循環検知）
+    # 順方向（依存先推移閉包）
     direct_deps: Set[str] = set()
     for su in seed_units:
         direct_deps.update(graph["deps"].get(su, []))
 
     forward_closure: Set[str] = set()
-    cycle_warnings: List[str] = []
-    visited: Set[str] = set()
-    visiting: List[str] = []
-
-    def _dfs_forward(u: str) -> None:
-        if u in visiting:
-            idx = visiting.index(u)
-            cycle_path = " -> ".join(visiting[idx:] + [u])
-            msg = f"循環依存を検出しました: {cycle_path}"
-            if msg not in cycle_warnings:
-                cycle_warnings.append(msg)
-            return
-        if u in visited:
-            return
-        visited.add(u)
-        visiting.append(u)
-        for nxt in graph["deps"].get(u, []):
+    fwd_queue = sorted(seed_units)
+    fwd_seen = set(seed_units)
+    while fwd_queue:
+        curr = fwd_queue.pop(0)
+        for nxt in graph["deps"].get(curr, []):
             forward_closure.add(nxt)
-            _dfs_forward(nxt)
-        visiting.pop()
+            if nxt not in fwd_seen:
+                fwd_seen.add(nxt)
+                fwd_queue.append(nxt)
 
-    for su in sorted(seed_units):
-        _dfs_forward(su)
-
-    # 逆方向（上位依存元推移閉包）
+    # 逆方向（上位依存元推移閉包: DAG合流を循環誤検知しない純粋到達探索）
     reverse_closure: Set[str] = set()
     rev_queue = sorted(seed_units)
     rev_seen = set(seed_units)
     while rev_queue:
         curr = rev_queue.pop(0)
         for parent in sorted(graph["rev_deps"].get(curr, set())):
-            if parent in reverse_closure or parent == curr:
-                if parent in seed_units and parent != curr:
-                    msg = f"循環依存を検出しました: {curr} <-> {parent}"
-                    if msg not in cycle_warnings:
-                        cycle_warnings.append(msg)
-                continue
-            reverse_closure.add(parent)
+            if parent not in seed_units:
+                reverse_closure.add(parent)
             if parent not in rev_seen:
                 rev_seen.add(parent)
                 rev_queue.append(parent)
 
     impacted_units = sorted(seed_units | forward_closure | reverse_closure)
+
+    # 影響サブグラフ上の 3 色 DFS による真の有向閉路検知（0=未訪問, 1=訪問中/GRAY, 2=訪問済/BLACK）
+    cycle_warnings: List[str] = []
+    color: Dict[str, int] = {u: 0 for u in impacted_units}
+    stack: List[str] = []
+
+    def _dfs_cycle(u: str) -> None:
+        color[u] = 1
+        stack.append(u)
+        for nxt in graph["deps"].get(u, []):
+            if nxt not in color:
+                continue
+            st = color[nxt]
+            if st == 1:
+                idx = stack.index(nxt)
+                cycle_path = " -> ".join(stack[idx:] + [nxt])
+                msg = f"循環依存を検出しました: {cycle_path}"
+                if msg not in cycle_warnings:
+                    cycle_warnings.append(msg)
+            elif st == 0:
+                _dfs_cycle(nxt)
+        stack.pop()
+        color[u] = 2
+
+    for u in impacted_units:
+        if color[u] == 0:
+            _dfs_cycle(u)
 
     # 関連REQ / TC / EV 抽出
     impacted_reqs = set(seed_reqs)
@@ -329,7 +339,7 @@ def analyze_impact(root: Path, start_ids: List[str]) -> Dict[str, Any]:
             impacted_files.add(_norm_rel(p, root))
 
     return {
-        "start_ids": list(start_ids),
+        "start_ids": norm_start_ids,
         "seed_units": sorted(seed_units),
         "direct_dependencies": sorted(direct_deps),
         "transitive_dependencies": sorted(forward_closure),
@@ -379,6 +389,45 @@ def _git_changed_files(root: Path) -> List[str]:
     return [_norm_rel(line, root) for line in proc.stdout.splitlines() if line.strip()]
 
 
+def _baseline_changed_files(root: Path, baseline_arg: Optional[str] = None) -> Tuple[List[str], str]:
+    """
+    関数名：_baseline_changed_files
+    戻り値：(変更ファイル相対パス一覧, フォールバック注記)
+    引数：root (Path), baseline_arg (Optional[str])
+    関数の概要：git diff 失敗時に .regression_baseline.json の files（旧版は docs）ハッシュ比較で変更ファイルを特定する。
+    対応機能ID（トレーサビリティ）：UNIT-002 (REQ-004)
+    """
+    try:
+        bpath, baseline = dada_regression._load_baseline(root, baseline_arg)
+    except dada_regression.RegressionError as exc:
+        raise ImpactError(f"git diff 失敗かつベースライン比較も利用できません: {exc}") from exc
+
+    rel_bpath = _norm_rel(str(bpath), root)
+    base_files = baseline.get("files")
+    if isinstance(base_files, dict):
+        cur_files = dada_regression._collect_workspace_file_hashes(root, extra_excluded_rel={rel_bpath})
+        all_paths = set(base_files.keys()) | set(cur_files.keys())
+        changed = sorted(p for p in all_paths if base_files.get(p) != cur_files.get(p))
+        return changed, f"[フォールバック] git diff 不可のためベースライン ({rel_bpath}) の files ハッシュ比較を使用"
+
+    # 旧形式ベースライン互換フォールバック（docs の SHA-256 比較）
+    cur_docs = dada_check.load_docs(root)
+    cur_doc_hashes: Dict[str, str] = {}
+    for doc_id in ("SW105", "SWP6", "SW205"):
+        d = cur_docs.get(doc_id)
+        if d is not None:
+            cur_doc_hashes[d.rel] = dada_regression._extract_doc_snapshot(d, doc_id)["sha256"]
+    base_docs = baseline.get("docs", {})
+    changed_docs: List[str] = []
+    for rel_p, snap in base_docs.items():
+        if cur_doc_hashes.get(rel_p) != snap.get("sha256"):
+            changed_docs.append(rel_p)
+    for rel_p in cur_doc_hashes:
+        if rel_p not in base_docs:
+            changed_docs.append(rel_p)
+    return sorted(set(changed_docs)), f"[フォールバック] git diff 不可かつ files 未記録のため docs ハッシュ比較を使用 ({rel_bpath})"
+
+
 def check_frozen_violations(root: Path, analysis: Dict[str, Any], changed_files: List[str]) -> List[str]:
     """
     関数名：check_frozen_violations
@@ -399,7 +448,11 @@ def check_frozen_violations(root: Path, analysis: Dict[str, Any], changed_files:
     return sorted(set(violations))
 
 
-def _render_markdown(analysis: Dict[str, Any], violations: Optional[List[str]] = None) -> str:
+def _render_markdown(
+    analysis: Dict[str, Any],
+    violations: Optional[List[str]] = None,
+    fallback_note: Optional[str] = None,
+) -> str:
     lines = [
         "# DADA 変更影響範囲解析レポート (dada_impact.py)",
         "",
@@ -410,9 +463,13 @@ def _render_markdown(analysis: Dict[str, Any], violations: Optional[List[str]] =
         f"- 関連REQ: {', '.join(analysis['impacted_reqs']) or 'なし'}",
         f"- 関連TC: {', '.join(analysis['impacted_tcs']) or 'なし'}",
         f"- 関連EV: {', '.join(analysis['impacted_evs']) or 'なし'}",
+    ]
+    if fallback_note:
+        lines.append(f"- 差分取得方式: {fallback_note}")
+    lines.extend([
         "",
         "## 影響・許可ファイル一覧",
-    ]
+    ])
     if analysis["impacted_files"]:
         lines.extend(f"- `{p}`" for p in analysis["impacted_files"])
     else:
@@ -499,11 +556,12 @@ def extract_id_blocks(
     戻り値：Dict[str, Any] - 抽出ブロック一覧・解決済みID一覧・Markdown文字列・バイト数
     引数：root (Path), target_ids (List[str]), doc_filter (Optional[List[str]]), with_impact (bool)
     関数の概要：SW105 / SW205 / SWP6 の全体を読まず、指定された REQ/UNIT/TC/EV ブロックのみを抽出する。
-    対応機能ID（トレーサビリティ）：UNIT-007 (REQ-006)
+    対応機能ID（トレーサビリティ）：UNIT-007 (REQ-006) / UNIT-002 (REQ-004)
     """
-    if not target_ids:
+    norm_ids = dada_regression._normalize_id_tokens(target_ids)
+    if not norm_ids:
         raise ImpactError("extract では --ids を 1 つ以上指定してください")
-    for raw_id in target_ids:
+    for raw_id in norm_ids:
         if not EXTRACT_ID_RE.match(raw_id):
             raise ImpactError(f"不正な ID 書式です（REQ/UNIT/TC/EV-NNN 形式で指定してください）: {raw_id}")
 
@@ -512,9 +570,9 @@ def extract_id_blocks(
         raise ImpactError("docs/artifacts 配下に開発文書（SW105 / SW205 / SWP6）が見つかりません")
 
     active_docs = set(doc_filter) if doc_filter else {"SW105", "SW205", "SWP6"}
-    expanded_ids: Set[str] = set(target_ids)
+    expanded_ids: Set[str] = set(norm_ids)
     if with_impact:
-        seed_for_impact = [tid for tid in target_ids if tid.startswith(("REQ-", "UNIT-"))]
+        seed_for_impact = [tid for tid in norm_ids if tid.startswith(("REQ-", "UNIT-"))]
         if seed_for_impact:
             imp = analyze_impact(root, seed_for_impact)
             expanded_ids.update(imp.get("impacted_reqs", []))
@@ -622,7 +680,7 @@ def extract_id_blocks(
                         })
                         found_ids.add(evid)
 
-    missing_requested = [tid for tid in target_ids if tid not in found_ids]
+    missing_requested = [tid for tid in norm_ids if tid not in found_ids]
     if missing_requested:
         raise ImpactError(f"指定された ID が対象文書に見つかりません: {', '.join(missing_requested)}")
 
@@ -630,7 +688,7 @@ def extract_id_blocks(
     md_lines = [
         "# DADA ID ブロック抽出結果 (dada_impact.py extract)",
         "",
-        f"- 要求 ID: {', '.join(target_ids)}",
+        f"- 要求 ID: {', '.join(norm_ids)}",
         f"- 抽出 ID ({len(resolved_ids)} 件): {', '.join(resolved_ids)}",
         "",
     ]
@@ -641,7 +699,7 @@ def extract_id_blocks(
     rendered_md = "\n".join(md_lines).rstrip() + "\n"
 
     return {
-        "requested_ids": list(target_ids),
+        "requested_ids": list(norm_ids),
         "resolved_ids": resolved_ids,
         "with_impact": bool(with_impact),
         "blocks": blocks,
@@ -669,7 +727,8 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--summary", action="store_true")
         if cmd_name == "check":
             p.add_argument("--changed-files", nargs="+", default=None, help="変更済みファイル一覧")
-            p.add_argument("--git-diff", action="store_true", help="git diff --name-only から変更一覧を取得する")
+            p.add_argument("--git-diff", action="store_true", help="git diff --name-only（失敗時はベースラインハッシュ比較）から変更一覧を取得する")
+            p.add_argument("--baseline", default=None, help="git diff 失敗時フォールバック用のベースラインJSONパス")
 
     p_ext = sub.add_parser("extract")
     p_ext.add_argument("--ids", nargs="+", required=True, help="抽出対象 REQ-ID / UNIT-ID / TC-ID / EV-ID（複数指定可）")
@@ -733,10 +792,15 @@ def main(argv: Optional[List[str]] = None) -> int:
             raise ImpactError("check では --changed-files または --git-diff の少なくとも一方を指定してください")
         analysis = analyze_impact(root, args.ids)
         violations: Optional[List[str]] = None
+        fallback_note: Optional[str] = None
         if args.command == "check":
             changed = list(args.changed_files or [])
             if args.git_diff:
-                changed.extend(_git_changed_files(root))
+                try:
+                    changed.extend(_git_changed_files(root))
+                except ImpactError:
+                    fb_changed, fallback_note = _baseline_changed_files(root, args.baseline)
+                    changed.extend(fb_changed)
             violations = check_frozen_violations(root, analysis, changed)
     except ImpactError as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
@@ -748,6 +812,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         f"DADA-IMPACT: {status_label} | units={len(analysis['impacted_units'])} | "
         f"tcs={len(analysis['impacted_tcs'])} | files={len(analysis['impacted_files'])} | "
         f"violations={v_count} | cycles={len(analysis['cycle_warnings'])}"
+        + (" | fallback=baseline" if fallback_note else "")
     )
 
     if args.summary:
@@ -756,10 +821,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         payload = dict(analysis)
         if violations is not None:
             payload["violations"] = violations
+        if fallback_note:
+            payload["fallback_note"] = fallback_note
         payload["summary_line"] = summary_line
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
-        print(_render_markdown(analysis, violations))
+        print(_render_markdown(analysis, violations, fallback_note=fallback_note))
         print("\n" + summary_line)
 
     return 1 if v_count > 0 else 0
