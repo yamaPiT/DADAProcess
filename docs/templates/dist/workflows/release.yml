@@ -1,0 +1,89 @@
+# UNIT-012 / REQ-006
+# 配布用 GitHub Actions ワークフローテンプレート（.github/workflows/release.yml へコピーして利用）
+#
+# 【動作前提】
+# - DADA 標準ツール（agent_def_check.py / package_release.py / release_audit.py）は
+#   Python 標準ライブラリのみで動作するため、追加パッケージのインストールは不要です。
+# - 案件側のプログラムやテストで最小限の依存パッケージが必要な場合のみ、
+#   下記の「依存パッケージ導入（任意）」ステップのコメントを外して requirements.txt を利用してください。
+
+name: Release Package
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "公開タグ名（例: v1.0.0。未指定時は実行ブランチ参照名を使用）"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: リポジトリを取得
+        uses: actions/checkout@v4
+
+      - name: Python 環境を準備
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # 案件固有の外部ライブラリが必要な場合のみコメントを外して利用してください。
+      # - name: 最小限の依存パッケージを導入（任意）
+      #   run: |
+      #     if [ -f requirements.txt ]; then
+      #       pip install -r requirements.txt
+      #     fi
+
+      - name: エージェント定義の整合検証を実行
+        run: |
+          python tools/agent_def_check.py all --summary
+
+      - name: 配布タグと出力ファイル名を解決
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.release_tag }}" ]; then
+            TAG_NAME="${{ inputs.release_tag }}"
+          else
+            TAG_NAME="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG_NAME}" >> "${GITHUB_OUTPUT}"
+          echo "version_zip=dist/app_${TAG_NAME}.zip" >> "${GITHUB_OUTPUT}"
+          echo "fixed_zip=dist/app_latest.zip" >> "${GITHUB_OUTPUT}"
+          echo "manual_pdf=docs/dist/manual.pdf" >> "${GITHUB_OUTPUT}"
+
+      - name: 安全監査・マニュアルPDF必須検証・配布ZIP生成を実行
+        run: |
+          python tools/package_release.py \
+            --root . \
+            --output "${{ steps.meta.outputs.version_zip }}" \
+            --fixed-output "${{ steps.meta.outputs.fixed_zip }}" \
+            --map "${{ steps.meta.outputs.manual_pdf }}:manual.pdf" \
+            --require-manual \
+            --forbid-unsigned-scripts \
+            --audit \
+            --summary
+
+      - name: 配布アセット3点（固定名ZIP・バージョン付ZIP・マニュアルPDF）を公開
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG_NAME="${{ steps.meta.outputs.tag }}"
+          VERSION_ZIP="${{ steps.meta.outputs.version_zip }}"
+          FIXED_ZIP="${{ steps.meta.outputs.fixed_zip }}"
+          MANUAL_PDF="${{ steps.meta.outputs.manual_pdf }}"
+          gh release create "${TAG_NAME}" \
+            "${FIXED_ZIP}" \
+            "${VERSION_ZIP}" \
+            "${MANUAL_PDF}" \
+            --title "リリース ${TAG_NAME}" \
+            --notes "固定名ZIP・バージョン付ZIP・導入操作マニュアルPDFの配布アセット3点を公開しました。"

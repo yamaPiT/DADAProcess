@@ -1,28 +1,36 @@
-<!-- UNIT-002 / REQ-003 -->
+<!-- UNIT-012 / REQ-006 (既存: UNIT-002 / REQ-003) -->
 
-# docs/templates/dist/ ディレクトリについて（マルチクライアント配布入口テンプレート）
+# docs/templates/dist/ ディレクトリについて（配布テンプレート・非エンジニア配布標準一式）
 
-本ディレクトリには、開発したプログラムやエージェント定義を **エンドユーザー向け配布 ZIP** として届ける際に使用する、マルチクライアント（Codex / Claude Code / Grok Build / Antigravity / GitHub Copilot）自動起動用の **薄い入口テンプレート** と **配布設定見本** を格納します。
+本ディレクトリには、エンドユーザー（非エンジニア含む）向け配布パッケージで使うテンプレート一式を格納します。具体的には、マルチクライアント（Codex / Claude Code / Grok Build / Antigravity / GitHub Copilot）自動起動用の薄い入口テンプレートと配布設定見本です。あわせて GitHub Actions / Pages 自動公開テンプレート、日本語ダウンロードページ、および **利用者向けマニュアル雛形** も収録します。
+
+配布パターン（パターン P1：限定配布 vs パターン P2：一般公開）と安全監査基準は、[エージェント・開発成果の配布標準ガイド（agent_distribution_guide.md）](../../guidelines/agent_distribution_guide.md) に定義しています。Private → Public 切替前安全監査と、公開後の受け入れ検証手順もあわせて参照してください。
 
 ## なぜ `docs/templates/dist/`（案件では `docs/dist/`）に置くのか
 
 開発リポジトリのルート直下へ `AGENTS.md` や `CLAUDE.md` を常置すると、DADA プロセス本体のワークスペース憲法（`.agents/AGENTS.md`）と指示が競合します。
-そのため、案件リポジトリでは配布用ファイルを **`docs/dist/` 配下へ隔離して管理** し、配布 ZIP 生成時のみ [`tools/package_release.py`](../../../tools/package_release.py) の `--map` または `docs/dist/release_config.json`（`--config`）を使って ZIP 内の所定位置へリネーム配置します。
+
+そのため、案件リポジトリでは配布用ファイルを **`docs/dist/` 配下へ隔離して管理** します。配布 ZIP 生成時のみ [`tools/package_release.py`](../../../tools/package_release.py) の `--map` または `docs/dist/release_config.json`（`--config`）を使って ZIP 内の所定位置へリネーム配置します。
 
 ## 格納テンプレート一覧
 
-| テンプレートファイル | 案件側の配置元（推奨） | 配布 ZIP 内の配置先（`--map`） | 対象クライアント |
+| テンプレートファイル | 案件側の配置元 / 利用先（推奨） | 配布 ZIP 内 / 公開時の配置先 | 対象クライアント・用途 |
 | :--- | :--- | :--- | :--- |
-| `AGENTS_DIST.md` | `docs/dist/AGENTS_DIST.md` | `AGENTS.md` | Codex / Antigravity / Grok Build / GitHub Copilot |
-| `CLAUDE_DIST.md` | `docs/dist/CLAUDE_DIST.md` | `CLAUDE.md` | Claude Code |
-| `cursor_rules.mdc` | `docs/dist/cursor_rules.mdc` | `.cursor/rules/<project>.mdc` | Grok Build（旧 Cursor）互換ルール |
-| `release_config.example.json` | `docs/dist/release_config.json` | （ZIP 同梱対象外：`docs/dist/` 除外） | `tools/package_release.py` の再現用設定 |
+| `AGENTS_DIST.md` | `docs/dist/AGENTS_DIST.md` | `AGENTS.md`（`--map` 配置） | Codex / Antigravity / Grok Build / GitHub Copilot |
+| `CLAUDE_DIST.md` | `docs/dist/CLAUDE_DIST.md` | `CLAUDE.md`（`--map` 配置） | Claude Code |
+| `cursor_rules.mdc` | `docs/dist/cursor_rules.mdc` | `.cursor/rules/<project>.mdc`（`--map` 配置） | Grok Build（旧 Cursor）互換ルール |
+| `release_config.example.json` | `docs/dist/release_config.json` | （ZIP 同梱対象外：`docs/dist/` 除外） | `tools/package_release.py` の再現用設定（`fixed_output` 等対応） |
+| `USER_MANUAL_TEMPLATE.md` | `docs/dist/` で編集し PDF 出力（`docs/dist/manual.pdf`） | `manual.pdf`（ZIP 直下および公開ページ） | 非エンジニア向け標準 7 章＋管理者付録マニュアル雛形 |
+| `site/index.html` | `site/index.html` | GitHub Pages 公開ルート（`index.html`） | 開発用語を使わないシンプルな日本語ダウンロード案内ページ |
+| `workflows/release.yml` | `.github/workflows/release.yml` | （CI ワークフロー定義） | `v*` タグで検証＋アセット 3 点（ZIP×2・PDF）自動公開 |
+| `workflows/pages.yml` | `.github/workflows/pages.yml` | （CI ワークフロー定義） | `site/` と最新マニュアル PDF 限定の Pages 公開 |
 
-## 運用原則（SSOT：単一情報源）
+## 運用原則（SSOT：単一情報源・安全公開）
 
 1. **業務ルールやスキル手順を複製しない**: 入口ファイル（`AGENTS_DIST.md` / `CLAUDE_DIST.md` / `cursor_rules.mdc`）には初期起動案内と安全注意だけを残し、処理本体は必ず正本である **`.agents/skills/<作成スキル>/SKILL.md`** を参照させます。
 2. **DADA 本体資産を含めない**: 配布 ZIP に `.agents/AGENTS.md` や `dada-process/` を同梱しないでください（`package_release.py` が既定で自動除外します）。
-3. **配布利用時の個人情報・機密データ注意喚起**: 入口ファイルおよび `README_DIST.md` に、クラウド AI へ実在の顧客情報や原本を直接送信しない注意喚起を含めてください。
+3. **配布利用時の個人情報・機密データ注意喚起**: 入口ファイル・`README_DIST.md`・利用者向けマニュアルに、クラウド AI へ実在の顧客情報や原本を直接送信しない注意喚起（4 項目チェックリスト）を必ず含めてください。
+4. **`/docs` 丸ごと公開禁止・開発用語ゼロ**: GitHub Pages は必ず `workflows/pages.yml` で `site/` と最新マニュアル PDF のみを公開し、`site/index.html` には開発用語 8 語を 1 文字も入れないでください。
 
 ## 実行例（案件リポジトリでの配布 ZIP 生成）
 
@@ -30,6 +38,7 @@
 # 1. docs/dist/release_config.json（release_config.example.json をコピー・調整）を使って一覧確認
 python tools/package_release.py --root . --dry-run
 
-# 2. 問題なければ本番 ZIP を生成
-python tools/package_release.py --root .
+# 2. 安全監査・マニュアルPDF検証・未署名スクリプト阻止・固定名ZIP同時出力で本番 ZIP を生成
+python tools/package_release.py --root . --output dist/app_v1.0.0.zip \
+  --fixed-output dist/app_latest.zip --require-manual --forbid-unsigned-scripts --audit
 ```

@@ -2,18 +2,19 @@
 # -*- coding: utf-8 -*-
 """
 ファイル名：tools/dada_verify.py
-バージョン番号：1.0.0
+バージョン番号：1.1.0
 作成日：2026-11-24
 プログラマ名：DADA Programmer Agent
 ファイルの概要：
-    DADAプロセス v7.2.1 の統合機械検証CLI（UNIT-002 / 旧v7.1 UNIT-004）。
+    DADAプロセス v7.3.0 の統合機械検証CLI（UNIT-004 / 旧v7.1 UNIT-004, v7.2 UNIT-002）。
     単一プロセス内で既存の4検証モジュール（dada_check, asdoq_lint, style_check, agent_def_check）に加え、
     --changed-ids / --focus-changed による変更範囲優先表示、およびベースライン実在時の
     変更影響解析（dada_impact）・文書デグレード/回帰検証（dada_regression）を統合実行する。
-    さらに --decision1 auto 既定解決・複数文書フォールバック引継ぎ・docs/process/.verify_cache.json の
-    SHA-256 キャッシュ再利用（api_key_configured反映）と docs/process/check_report.md 出力を行う。
+    さらに --phase 4 時の report 既定包含（--skip-report で除外）、--decision auto / --decision-model 透過連携、
+    --input / --file 共通化、--target ファイル誤指定案内、docs/process/.verify_cache.json 統合キャッシュ、
+    および docs/process/check_report.md 出力を行う。
 対応機能ID（トレーサビリティ）：
-    UNIT-003 (REQ-003) / UNIT-005 (REQ-006) / 互換: UNIT-002 (REQ-001, REQ-002), UNIT-004, UNIT-008
+    UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003 (REQ-003), UNIT-005 (REQ-006), UNIT-008
 """
 
 from __future__ import annotations
@@ -59,8 +60,12 @@ VALID_PHASES: Tuple[str, ...] = ("1", "2", "3", "4", "all")
 # 有効な --profile 引数一覧（SW205 5.1節 表7準拠）
 VALID_PROFILES: Tuple[str, ...] = ("sw105", "swp6", "sw205", "general")
 
-# 有効な --decision1 引数一覧（既定 auto / UNIT-002）
+# 有効な --decision / --decision1 引数一覧（既定 auto / UNIT-004）
 VALID_DECISION1_MODES: Tuple[str, ...] = ("auto", "on", "off")
+
+# 有効な --decision-model 引数一覧および既定モデル（UNIT-001 / UNIT-004）
+VALID_DECISION_MODELS: Tuple[str, ...] = asdoq_lint.VALID_DECISION_MODELS
+DEFAULT_DECISION_MODEL: str = asdoq_lint.DECISIONS_MODEL_ID
 
 # 有効な --target 引数一覧（既定 auto / UNIT-003 REQ-003）
 VALID_TARGETS: Tuple[str, ...] = ("auto", "program", "agent")
@@ -394,13 +399,15 @@ def _build_cache_key(
     include_report: bool = False,
     target: str = "auto",
     resolved_target: str = "agent",
+    decision_model: str = DEFAULT_DECISION_MODEL,
+    skip_report: bool = False,
 ) -> str:
     """
     関数名：_build_cache_key
     戻り値：正規化されたJSON文字列のキャッシュキー
-    引数：phase, input_path, root, profile, decision1, changed_ids, focus_changed, baseline, skip_regression, api_key_configured, include_report, target, resolved_target
+    引数：phase, input_path, root, profile, decision1, changed_ids, focus_changed, baseline, skip_regression, api_key_configured, include_report, target, resolved_target, decision_model, skip_report
     関数の概要：CLI引数一式とAPIキー有無フラグから一意なキャッシュキー文字列を構築する（キー値は含めない）。
-    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-003) / UNIT-005 (REQ-006) / 互換: UNIT-002, UNIT-004
+    対応機能ID（トレーサビリティ）：UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003, UNIT-005
     """
     input_key = _rel_path(root, input_path) if input_path is not None else ""
     return json.dumps(
@@ -409,18 +416,43 @@ def _build_cache_key(
             "input": input_key,
             "profile": profile,
             "decision1": decision1,
+            "decision_model": decision_model,
             "api_key_configured": bool(api_key_configured),
             "changed_ids": list(changed_ids or []),
             "focus_changed": bool(focus_changed),
             "baseline": baseline or "",
             "skip_regression": bool(skip_regression),
             "include_report": bool(include_report),
+            "skip_report": bool(skip_report),
             "target": target,
             "resolved_target": resolved_target,
         },
         ensure_ascii=False,
         sort_keys=True,
     )
+
+
+def _is_target_file_misuse(raw_target: str, root: Path) -> bool:
+    """
+    関数名：_is_target_file_misuse
+    戻り値：--target へ誤ってファイルパスが指定された疑いがある場合 True
+    引数：raw_target (str) - --target へ渡された文字列, root (Path) - リポジトリルート
+    関数の概要：許可値（auto/program/agent）以外で .md・パス区切り・実在ファイルに該当するか判定する。
+    対応機能ID（トレーサビリティ）：UNIT-004 (REQ-002)
+    """
+    if raw_target in VALID_TARGETS:
+        return False
+    lowered = raw_target.lower()
+    if ".md" in lowered or "/" in raw_target or "\\" in raw_target:
+        return True
+    try:
+        if Path(raw_target).is_file():
+            return True
+        if root.is_dir() and (root / raw_target).is_file():
+            return True
+    except OSError:
+        return False
+    return False
 
 
 def _resolve_verification_target(
@@ -606,23 +638,36 @@ def run_verification(
     skip_regression: bool = False,
     include_report: bool = False,
     target: str = "auto",
+    decision_model: str = DEFAULT_DECISION_MODEL,
+    skip_report: bool = False,
 ) -> Dict[str, Any]:
     """
     関数名：run_verification
-    戻り値：検証結果辞書（findings, counts, verdict, cache_status, report_markdown, summary_line, exit_code）
+    戻り値：検証結果辞書（findings, counts, verdict, cache_status, report_markdown, summary_line, exit_code, decision_model）
     引数：
         root (Path), phase (str), input_path (Optional[Path]), raw_input (Optional[str]),
         profile (str), decision1 (str), reuse_cache (bool), no_report (bool),
         changed_ids (Optional[List[str]]), focus_changed (bool), baseline (Optional[str]),
-        skip_regression (bool), include_report (bool), target (str)
+        skip_regression (bool), include_report (bool), target (str),
+        decision_model (str), skip_report (bool)
     関数の概要：
-        既存4検査エンジン・変更影響解析（UNIT-002）・文書/回帰ベースライン検証（UNIT-001）を
-        単一プロセスで実行し、直交重複排除・変更範囲優先表示・キャッシュ管理・対象自動スキップ・統合レポート出力を行う。
-    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-003) / UNIT-002 (REQ-001, REQ-002) / 互換: UNIT-004
+        既存4検査エンジン・変更影響解析・文書/回帰ベースライン検証を単一プロセスで実行し、
+        Phase 4 報告書既定包含・Decision 2/キャッシュ透過連携・直交重複排除・変更範囲優先表示・
+        対象自動スキップ・統合レポート出力を行う。
+    対応機能ID（トレーサビリティ）：UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003
     """
     if decision1 not in VALID_DECISION1_MODES:
-        raise ValueError(f"不正な --decision1 モードです: {decision1}")
+        raise ValueError(f"不正な --decision / --decision1 モードです: {decision1}")
+    if decision_model not in VALID_DECISION_MODELS:
+        raise ValueError(
+            f"不正な --decision-model 指定です: {decision_model}（許可値: {', '.join(VALID_DECISION_MODELS)}）"
+        )
     if target not in VALID_TARGETS:
+        if _is_target_file_misuse(target, root):
+            raise ValueError(
+                f"--target にはファイルパスを指定できません（指定値: {target}）。"
+                "ファイル指定は --input を使用してください"
+            )
         raise ValueError(f"不正な --target 指定です: {target}")
     start_ts = time.perf_counter()
 
@@ -658,6 +703,8 @@ def run_verification(
         include_report=include_report,
         target=target,
         resolved_target=resolved_target,
+        decision_model=decision_model,
+        skip_report=skip_report,
     )
     cache_file = root / VERIFY_CACHE_REL
     scope_label = f"phase={phase}" + (f",input={_rel_path(root, input_path)}" if input_path else "")
@@ -671,7 +718,7 @@ def run_verification(
         except Exception:
             cache_data = {"entries": {}}
 
-    # 2. --reuse-cache 指定時にSHA-256ハッシュと引数キーを照合し、一致時は解析を省略する
+    # 2. キャッシュ有効時にSHA-256ハッシュと引数キーを照合し、一致時は解析を省略する
     if reuse_cache:
         entry = cache_data["entries"].get(cache_key)
         if isinstance(entry, dict) and entry.get("file_hashes") == file_hashes:
@@ -684,10 +731,11 @@ def run_verification(
                 entry.get("effective_decision1")
                 or _resolve_effective_decision1(decision1, api_key_configured, [])
             )
+            cached_model = str(entry.get("decision_model") or decision_model)
             summary_line = (
                 f"DADA-VERIFY: {verdict} | scope={scope_label} | "
                 f"High={high_c} / Mid={mid_c} / 要確認={chk_c} | "
-                f"cache=HIT | decision1={cached_eff_d1} | elapsed={elapsed}s"
+                f"cache=HIT | decision1={cached_eff_d1} | model={cached_model} | elapsed={elapsed}s"
             )
             report_md = str(entry.get("report_markdown", ""))
             if not report_md:
@@ -709,6 +757,7 @@ def run_verification(
                 "report_markdown": report_md,
                 "findings": entry.get("findings", []),
                 "deduplicated_count": int(entry.get("deduplicated_count", 0)),
+                "decision_model": cached_model,
             }
 
     cache_status = "MISS" if reuse_cache else "OFF"
@@ -820,7 +869,9 @@ def run_verification(
     if phase in ("4", "all"):
         dada_sections.append(dada_check.check_code(root, docs))
     dada_sections.append(dada_check.check_status(root))
-    if include_report:
+    # Phase 4 は --skip-report 指定時を除き自動で report 検査を包含し、他フェーズは --include-report 時のみ実行する（UNIT-004）
+    run_report = (not skip_report) if phase == "4" else bool(include_report)
+    if run_report:
         dada_sections.append(dada_check.check_report(root, docs))
 
     for sec in dada_sections:
@@ -873,6 +924,11 @@ def run_verification(
                     client=None,
                     document_excerpt=raw_doc[:120000],
                     base_dir=root,
+                    decision_model=decision_model,
+                    profile=target_prof,
+                    cache_path=cache_file,
+                    use_cache=reuse_cache,
+                    tokenizer_mode=layer0.get("tokenizer_mode"),
                 )
                 layer1["decision1_mode"] = "off (local_fallback_after_error)"
             else:
@@ -883,13 +939,19 @@ def run_verification(
                     client=l1_client,
                     document_excerpt=raw_doc[:120000],
                     base_dir=root,
+                    decision_model=decision_model,
+                    profile=target_prof,
+                    cache_path=cache_file,
+                    use_cache=reuse_cache,
+                    tokenizer_mode=layer0.get("tokenizer_mode"),
                 )
                 if layer1["decision1_mode"] == "off (local_fallback_after_error)":
                     l1_fell_back = True
             observed_d1_modes.append(str(layer1["decision1_mode"]))
             notes.append(
                 f"[asdoq_lint] {rel_target} (profile={target_prof}, "
-                f"decision1={layer1['decision1_mode']}, slices={len(layer0['candidate_slices'])})"
+                f"decision1={layer1['decision1_mode']}, model={layer1.get('model', decision_model)}, "
+                f"slices={len(layer0['candidate_slices'])}, cache_hits={layer1.get('cache_hits', 0)})"
             )
             for f in layer0["confirmed_findings"]:
                 raw_findings.append({
@@ -1011,7 +1073,7 @@ def run_verification(
     summary_line = (
         f"DADA-VERIFY: {verdict} | scope={scope_label} | "
         f"High={counts[HIGH]} / Mid={counts[MID]} / 要確認={counts[CHECK]} | "
-        f"cache={cache_status} | decision1={effective_decision1} | elapsed={elapsed}s"
+        f"cache={cache_status} | decision1={effective_decision1} | model={decision_model} | elapsed={elapsed}s"
     )
 
     report_md = render_verify_report(
@@ -1026,6 +1088,7 @@ def run_verification(
         decision1=effective_decision1,
         cache_status=cache_status,
         changed_ids=norm_changed_ids if focus_changed else None,
+        decision_model=decision_model,
     )
 
     # 7. レポート出力およびキャッシュ保存（--no-report 時はファイル出力を抑止）
@@ -1034,7 +1097,19 @@ def run_verification(
         out_report.parent.mkdir(parents=True, exist_ok=True)
         out_report.write_text(report_md, encoding="utf-8")
 
-        cache_data["entries"][cache_key] = {
+        # ステップ4で asdoq_lint が更新した slice_decision_cache を上書き消去しないよう再読込して追記する
+        latest_cache_data: Dict[str, Any] = {"entries": {}}
+        if cache_file.is_file():
+            try:
+                loaded_latest = json.loads(cache_file.read_text(encoding="utf-8"))
+                if isinstance(loaded_latest, dict):
+                    latest_cache_data = loaded_latest
+            except Exception:
+                latest_cache_data = {"entries": {}}
+        if not isinstance(latest_cache_data.get("entries"), dict):
+            latest_cache_data["entries"] = {}
+
+        latest_cache_data["entries"][cache_key] = {
             "file_hashes": file_hashes,
             "high": counts[HIGH],
             "mid": counts[MID],
@@ -1042,13 +1117,14 @@ def run_verification(
             "verdict": verdict,
             "scope": scope_label,
             "effective_decision1": effective_decision1,
+            "decision_model": decision_model,
             "deduplicated_count": removed_count,
             "findings": deduped[:MAX_RENDER_ITEMS],
             "report_markdown": report_md,
             "updated_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         }
         cache_file.parent.mkdir(parents=True, exist_ok=True)
-        cache_file.write_text(json.dumps(cache_data, ensure_ascii=False, indent=2), encoding="utf-8")
+        cache_file.write_text(json.dumps(latest_cache_data, ensure_ascii=False, indent=2), encoding="utf-8")
 
     return {
         "exit_code": 1 if counts[HIGH] > 0 else 0,
@@ -1059,6 +1135,7 @@ def run_verification(
         "report_markdown": report_md,
         "findings": deduped,
         "deduplicated_count": removed_count,
+        "decision_model": decision_model,
     }
 
 
@@ -1074,11 +1151,12 @@ def render_verify_report(
     decision1: str,
     cache_status: str,
     changed_ids: Optional[List[str]] = None,
+    decision_model: str = DEFAULT_DECISION_MODEL,
 ) -> str:
     """
     関数名：render_verify_report
     戻り値：Markdown形式の統合検証レポート文字列
-    引数：summary_line, verdict, counts, findings, notes, removed_count, phase, profile, decision1, cache_status, changed_ids
+    引数：summary_line, verdict, counts, findings, notes, removed_count, phase, profile, decision1, cache_status, changed_ids, decision_model
     関数の概要：統合機械検証の全指摘と直交重複排除結果を人間・AIが読みやすいMarkdownに整形する。
     対応機能ID（トレーサビリティ）：UNIT-004 (REQ-007)
     """
@@ -1086,7 +1164,7 @@ def render_verify_report(
         "# DADA 統合機械検証レポート (dada_verify.py)",
         "",
         f"- 実行日時: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
-        f"- 対象フェーズ: `{phase}` / プロファイル: `{profile}` / `--decision1`: `{decision1}` / キャッシュ: `{cache_status}`",
+        f"- 対象フェーズ: `{phase}` / プロファイル: `{profile}` / `--decision`: `{decision1}` / `--decision-model`: `{decision_model}` / キャッシュ: `{cache_status}`",
         f"- 判定: **{verdict}**（High {counts[HIGH]} / Mid {counts[MID]} / 要確認 {counts[CHECK]} / 重複統合 {removed_count} 件）",
         "",
         "## 1. 検査サマリ情報",
@@ -1127,11 +1205,11 @@ def build_parser() -> argparse.ArgumentParser:
     関数名：build_parser
     戻り値：設定済み ArgumentParser インスタンス
     引数：なし
-    関数の概要：SW205 5.1節 表7のACI仕様に準拠したCLI引数パーサを構築する。
-    対応機能ID（トレーサビリティ）：UNIT-008 (REQ-004)
+    関数の概要：SW205 表5-4のACI仕様に準拠したCLI引数パーサを構築する。
+    対応機能ID（トレーサビリティ）：UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-008
     """
     parser = argparse.ArgumentParser(
-        description="DADAプロセス v7.2.1 統合機械検証CLI (dada_verify.py)"
+        description="DADAプロセス v7.3.0 統合機械検証CLI (dada_verify.py)"
     )
     parser.add_argument(
         "--phase",
@@ -1139,16 +1217,24 @@ def build_parser() -> argparse.ArgumentParser:
         choices=list(VALID_PHASES),
         help="検証対象フェーズ (1, 2, 3, 4, all / 既定: all)",
     )
+    # --target はファイル誤指定時の案内メッセージを出力するため choices を外し main() で検証する（UNIT-004）
     parser.add_argument(
         "--target",
         default="auto",
-        choices=list(VALID_TARGETS),
-        help="開発対象の種別判定モード (auto, program, agent / 既定: auto)",
+        help="開発対象の種別判定モード (auto, program, agent / 既定: auto。ファイルパス指定不可)",
     )
-    parser.add_argument(
+    input_group = parser.add_mutually_exclusive_group()
+    input_group.add_argument(
         "--input",
+        dest="input",
         default=None,
         help="検査対象の個別Markdownファイルパス (.md / 任意)",
+    )
+    input_group.add_argument(
+        "--file",
+        dest="input",
+        default=None,
+        help="検査対象の個別Markdownファイルパス (.md / --input エイリアス)",
     )
     parser.add_argument(
         "--profile",
@@ -1157,10 +1243,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="ASDoQ文書種別プロファイル (sw105, swp6, sw205, general / 既定: general)",
     )
     parser.add_argument(
+        "--decision",
         "--decision1",
+        dest="decision1",
         default="auto",
         choices=list(VALID_DECISION1_MODES),
-        help="Google gemini-decision-1 連携モード (auto, on, off / 既定: auto)",
+        help="Google Decisions 連携モード (auto, on, off / 既定: auto、--decision1 後方互換)",
+    )
+    parser.add_argument(
+        "--decision-model",
+        dest="decision_model",
+        default=DEFAULT_DECISION_MODEL,
+        choices=list(VALID_DECISION_MODELS),
+        help="Google Decisions 使用モデル (gemini-decision-2, gemini-decision-1 / 既定: gemini-decision-2)",
     )
     parser.add_argument(
         "--reuse-cache",
@@ -1173,9 +1268,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="SHA-256キャッシュを利用せず強制的に全検証を再実行する（cache=OFF）",
     )
     parser.add_argument(
+        "--skip-report",
+        action="store_true",
+        help="Phase 4 検証時に SWP6 5〜6章（dada_check.py report 相当）の報告書検証を除外する",
+    )
+    parser.add_argument(
         "--include-report",
         action="store_true",
-        help="SWP6 5〜6章（dada_check.py report 相当）の総合テスト報告書検証も同時に実行する",
+        help="Phase 4 以外で SWP6 5〜6章（dada_check.py report 相当）の総合テスト報告書検証を実行する（後方互換）",
     )
     parser.add_argument(
         "--changed-ids",
@@ -1236,7 +1336,23 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"[ERROR] 指定されたルートディレクトリが存在しません: {root}", file=sys.stderr)
         return 2
 
-    # 2. --input ファイルの存在検証
+    # 1.5 --target 指定値の検証（ファイルパス誤指定時は --input 案内を出して終了コード 2）
+    raw_target = str(args.target)
+    if raw_target not in VALID_TARGETS:
+        if _is_target_file_misuse(raw_target, root):
+            print(
+                f"[ERROR] --target にはファイルパスを指定できません（指定値: {raw_target}）。"
+                "ファイル指定は --input を使用してください。",
+                file=sys.stderr,
+            )
+            return 2
+        print(
+            f"[ERROR] 不正な --target 指定です: {raw_target}（有効値: {', '.join(VALID_TARGETS)}）",
+            file=sys.stderr,
+        )
+        return 2
+
+    # 2. --input / --file ファイルの存在検証
     resolved_input: Optional[Path] = None
     if args.input is not None:
         cand = Path(args.input)
@@ -1247,13 +1363,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 2
         resolved_input = cand.resolve()
 
-    # 3. --decision1 on 時の GEMINI_API_KEY 事前検証（未設定時は外部通信・推測補完なしで終了コード2）
+    # 3. --decision on / --decision1 on 時の GEMINI_API_KEY 事前検証（未設定時は外部通信・推測補完なしで終了コード2）
     if args.decision1 == "on":
         api_key, _source = asdoq_lint.resolve_gemini_api_key(base_dir=root)
         if not api_key:
             print(
-                "[ERROR] --decision1 on が指定されましたが、GEMINI_API_KEY（環境変数 / .env.local / .env）"
-                "が設定されていません。既定の --decision1 auto または --decision1 off を使用するか APIキーを設定してください。",
+                "[ERROR] --decision on / --decision1 on が指定されましたが、GEMINI_API_KEY（環境変数 / .env.local / .env）"
+                "が設定されていません。既定の --decision auto または --decision off を使用するか APIキーを設定してください。",
                 file=sys.stderr,
             )
             return 2
@@ -1277,6 +1393,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             skip_regression=args.skip_regression,
             include_report=args.include_report,
             target=args.target,
+            decision_model=args.decision_model,
+            skip_report=args.skip_report,
         )
     except (asdoq_lint.InputDocumentError, asdoq_lint.DictionaryValidationError, ValueError, RuntimeError) as exc:
         print(f"[ERROR] 検証実行エラー: {exc}", file=sys.stderr)

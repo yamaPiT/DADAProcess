@@ -172,7 +172,7 @@ class TestDadaV725Enhancements(unittest.TestCase):
             out_prog = io.StringIO()
             with redirect_stdout(out_prog):
                 rc_prog = dada_verify.main([
-                    "--root", str(root), "--phase", "4", "--target", "auto", "--decision1", "off",
+                    "--root", str(root), "--phase", "4", "--skip-report", "--target", "auto", "--decision1", "off",
                 ])
 
             # 2. サマリーをエージェント定義へ確定変更（または --target agent）-> キャッシュ汚染せず実行切替されること
@@ -183,7 +183,7 @@ class TestDadaV725Enhancements(unittest.TestCase):
             out_agent = io.StringIO()
             with redirect_stdout(out_agent):
                 rc_agent = dada_verify.main([
-                    "--root", str(root), "--phase", "4", "--target", "auto", "--decision1", "off",
+                    "--root", str(root), "--phase", "4", "--skip-report", "--target", "auto", "--decision1", "off",
                 ])
 
             # 3. 凍結REQ-003 を無断改変 -> DOC-DEGRADE High 検出（終了コード 1）

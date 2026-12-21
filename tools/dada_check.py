@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-DADA Process 機械チェッカ (dada_check.py)
-対応ユニット: UNIT-008 (REQ-006) / 互換: UNIT-005 (REQ-005)
-
-目的:
-    AIエージェントが「推論」で行うと取りこぼしやすい機械的な検証を、
-    決定論的なスクリプトに委譲する。これにより
-      (1) 検証の抜け・幻覚（実在しないIDの照合完了報告）を防ぐ
-      (2) 全文をコンテキストに読み込まずに済むためトークンを節約する
-    の2つを同時に達成する。
+ファイル名：tools/dada_check.py
+バージョン番号：1.1.0
+作成日：2026-12-20
+プログラマ名：DADA Programmer Agent
+ファイルの概要：
+    DADA Process 機械チェッカ (dada_check.py)。
+    AIエージェントが推論で行うと取りこぼしやすい機械的な検証（ID対応、文書リント、
+    コード照合、Skip構文7種検知、REV101/BUG101 4形式ID・状態集合・High判定、
+    SWP6 総合テスト報告書および Conditional Pass 判定）を決定論的に実行する。
+対応機能ID（トレーサビリティ）：
+    UNIT-003 (REQ-002, REQ-003) / 既存: UNIT-008 (REQ-006), UNIT-005 (REQ-005)
 
 前提:
     Python 3.8 以降の標準ライブラリのみ。外部依存なし。
@@ -24,6 +26,7 @@ DADA Process 機械チェッカ (dada_check.py)
 
     オプション:
       --root <path>   リポジトリルート（既定: 本スクリプトの親ディレクトリの親）
+      --open-only     status 指定時に解決済み行を除外し未解決行のみを出力する
       --summary       サマリ1行のみ出力する
       --no-report     docs/process/check_report.md を書き出さない
 
@@ -100,13 +103,27 @@ SOURCE_EXCLUDE_DIRS = {
     "target", "coverage", ".pytest_cache", ".mypy_cache", "vendor",
 }
 
-# テスト改ざんの疑いがあるマーカー
+# 無許可時に High 扱いとする Python テスト Skip 構文 7 種（境界で skipIf/skipUnless/skipif の二重計上を防止）
+SKIP_TAMPER_PATTERNS = [
+    (re.compile(r"\bself\.skipTest\s*\("), "self.skipTest() によるスキップ"),
+    (re.compile(r"\bunittest\.skipIf\b"), "unittest.skipIf によるスキップ"),
+    (re.compile(r"\bunittest\.skipUnless\b"), "unittest.skipUnless によるスキップ"),
+    (re.compile(r"\bunittest\.skip\b"), "unittest.skip によるスキップ"),
+    (re.compile(r"\bpytest\.mark\.skipif\b"), "pytest.mark.skipif によるスキップ"),
+    (re.compile(r"\bpytest\.mark\.skip\b"), "pytest.mark.skip によるスキップ"),
+    (re.compile(r"\bpytest\.skip\s*\("), "pytest.skip() によるスキップ"),
+]
+# High 判定対象となる Skip パターンラベル集合
+SKIP_TAMPER_LABELS = {label for _, label in SKIP_TAMPER_PATTERNS}
+# 任意拡張依存テストに限り Skip を許容するコメント形式（理由文字列が非空であること）
+ALLOW_OPTIONAL_SKIP_RE = re.compile(r"#\s*dada:allow-optional-skip[ \t]+(\S+)")
+
+# テスト改ざんの疑いがあるマーカー（Python Skip 7種 + 他言語のテスト除外・無効化マーカー）
 TAMPER_PATTERNS = [
-    (re.compile(r"\.skip\s*\("), "skip されたテスト"),
+    *SKIP_TAMPER_PATTERNS,
+    (re.compile(r"(?<!\bpytest)(?<!\bunittest)\.skip\s*\("), "skip されたテスト"),
     (re.compile(r"\.only\s*\("), "only による他テストの除外"),
     (re.compile(r"\b(xit|xdescribe|xtest)\s*\("), "無効化されたテスト"),
-    (re.compile(r"pytest\.mark\.skip"), "skip されたテスト"),
-    (re.compile(r"@unittest\.skip"), "skip されたテスト"),
     (re.compile(r"@Ignore\b"), "無効化されたテスト"),
     (re.compile(r"\bt\.Skip\s*\("), "skip されたテスト"),
     (re.compile(r"\bit\.todo\s*\("), "未実装のまま残されたテスト"),
@@ -944,7 +961,9 @@ def declared_artifact_units(root: Path, sw205) -> list[dict]:
         declared = sw205.field_value(block, "成果物パス", "成果物ファイル").strip()
         if not declared:
             continue
-        for token in re.split(r"[、,\s]+", declared.strip("`")):
+        inline_tokens = [t.strip() for t in re.findall(r"`([^`\n]+)`", declared) if t.strip()]
+        candidates = inline_tokens if inline_tokens else re.split(r"[、,\s（(）)]+", declared.strip("`"))
+        for token in candidates:
             token = token.strip().strip("`").strip()
             if token:
                 result.append({"id": block["id"], "path": token})
@@ -1003,9 +1022,25 @@ def check_code(root: Path, docs: dict) -> Section:
             unit_hits.setdefault(uid, set()).add(location)
         for tid in collect_ids(text, "TC"):
             tc_hits.setdefault(tid, set()).add(location)
-        for lineno, line in enumerate(text.split("\n"), start=1):
+        src_lines = text.split("\n")
+        for idx, line in enumerate(src_lines):
+            lineno = idx + 1
             for pattern, label in TAMPER_PATTERNS:
                 if pattern.search(line):
+                    if label in SKIP_TAMPER_LABELS:
+                        # 当該行または直前行に理由非空の許可コメントがある場合は任意拡張テストとして許容する
+                        allowed = bool(ALLOW_OPTIONAL_SKIP_RE.search(line)) or (
+                            idx > 0 and bool(ALLOW_OPTIONAL_SKIP_RE.search(src_lines[idx - 1]))
+                        )
+                        if allowed:
+                            break
+                        sec.add(
+                            HIGH,
+                            "{}:{}".format(location, lineno),
+                            "{}（許可コメントなし）を検出".format(label),
+                            "前提欠落のSkipは禁止。Fail/Fatalへ修正するか、任意拡張不在に限り直前行または同行へ `# dada:allow-optional-skip <理由>` を明記する",
+                        )
+                        break
                     sec.add(CHECK, "{}:{}".format(location, lineno),
                             "{} の可能性がある記述を検出".format(label),
                             "意図的なら理由をコメントで明記する。テストを通すための無効化は禁止")
@@ -1078,19 +1113,58 @@ def check_code(root: Path, docs: dict) -> Section:
 # チェック: 帳票の未解決件数
 # ---------------------------------------------------------------------------
 
-def collect_open_status_rows(root: Path) -> list[dict]:
+# REV101 / BUG101 の4形式ID（B1〜5桁, BUG-1〜5桁, R1〜5桁, REV-1〜5桁）
+STATUS_ID_RE = re.compile(r"\b(?:BUG-\d{1,5}|REV-\d{1,5}|[RB]\d{1,5})\b")
+# クローズ扱いとするステータス集合（部分一致による誤認防止のため先に判定する）
+CLOSED_STATUS_TOKENS = ("Closed", "対象外", "解決済（承認済）", "解決済(承認済)")
+# 未解決扱いとするステータス集合
+OPEN_STATUS_TOKENS = ("対応中", "解決済（再確認待ち）", "解決済(再確認待ち)", "未")
+
+
+def _is_open_status(status: str) -> bool:
     """
-    関数名：collect_open_status_rows
-    戻り値：未解決行辞書（file, lineno, id, location_col, summary, status）のリスト
+    関数名：_is_open_status
+    戻り値：未解決ステータスであれば True（bool）
+    引数：status (str) - ステータス列の文字列
+    関数の概要：クローズ集合（Closed / 対象外 / 解決済（承認済））を除外したうえで未解決集合を判定する。
+    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-002)
+    """
+    s = (status or "").strip()
+    if not s:
+        return False
+    # クローズ集合に該当する場合は必ずクローズ扱いとする（部分一致誤認を防止）
+    if any(tok in s for tok in CLOSED_STATUS_TOKENS):
+        return False
+    if "open" in s.lower() or any(tok in s for tok in OPEN_STATUS_TOKENS):
+        return True
+    return False
+
+
+def _is_high_severity(severity: str) -> bool:
+    """
+    関数名：_is_high_severity
+    戻り値：重要度が High（大文字小文字無視）であれば True（bool）
+    引数：severity (str) - 重要度列の文字列
+    関数の概要：装飾記号を除いた重要度セルが High であるか判定する。
+    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-002)
+    """
+    cleaned = re.sub(r"[*`]+", "", severity or "").strip().lower()
+    return bool(re.match(r"^high(?:\b|（|\()", cleaned))
+
+
+def _scan_status_records(root: Path) -> tuple[list[Path], list[dict]]:
+    """
+    関数名：_scan_status_records
+    戻り値：(対象ファイルPath一覧, 抽出レコード辞書のリスト)
     引数：root (Path) - リポジトリルート
-    関数の概要：REV101*.md / BUG101*.md から記入例を除く未解決行（Open / 未 / 対応中）のみを抽出する。
-    対応機能ID（トレーサビリティ）：UNIT-008 (REQ-006)
+    関数の概要：REV101*.md / BUG101*.md から4形式IDと未解決/クローズ/重要度High判定を走査する。
+    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-002), UNIT-008 (REQ-006)
     """
     art = root / "docs" / "artifacts"
     if not art.is_dir():
-        return []
+        return [], []
     targets = sorted(list(art.glob("REV101*.md")) + list(art.glob("BUG101*.md")))
-    results: list[dict] = []
+    records: list[dict] = []
     for path in targets:
         rel_p = rel(root, path)
         lines = read_lines(path)
@@ -1099,6 +1173,7 @@ def collect_open_status_rows(root: Path) -> list[dict]:
             col_status = -1
             col_loc = -1
             col_desc = -1
+            col_sev = -1
             for idx, h in enumerate(header):
                 if "ステータス" in h or "状態" in h:
                     col_status = idx
@@ -1106,6 +1181,8 @@ def collect_open_status_rows(root: Path) -> list[dict]:
                     col_loc = idx
                 elif "指摘内容" in h or "期待値" in h:
                     col_desc = idx
+                elif "重要度" in h or "severity" in h.lower():
+                    col_sev = idx
             if col_status < 0:
                 continue
             for lineno, cells in rows:
@@ -1113,28 +1190,58 @@ def collect_open_status_rows(root: Path) -> list[dict]:
                     continue
                 status = cells[col_status].strip()
                 first = cells[0].strip() if cells else ""
-                m_id = re.search(r"\b[RB]\d{1,4}\b", first)
+                m_id = STATUS_ID_RE.search(first)
                 if not m_id:
                     continue
                 if any(c.startswith(("(例", "（例", "例:", "例：")) for c in cells):
                     continue
-                if status and ("Open" in status or "未" in status or "対応中" in status):
-                    loc_text = cells[col_loc].strip() if 0 <= col_loc < len(cells) else ""
-                    desc_text = cells[col_desc].strip() if 0 <= col_desc < len(cells) else ""
-                    if not desc_text and len(cells) > 3:
-                        desc_text = cells[3].strip()
-                    summary = re.sub(r"\s+", " ", desc_text)
-                    if len(summary) > 100:
-                        summary = summary[:97] + "..."
-                    results.append({
-                        "file": rel_p,
-                        "lineno": lineno,
-                        "id": m_id.group(0),
-                        "location_col": loc_text or "-",
-                        "summary": summary or "-",
-                        "status": status,
-                    })
-    return results
+                if not status:
+                    continue
+                loc_text = cells[col_loc].strip() if 0 <= col_loc < len(cells) else ""
+                desc_text = cells[col_desc].strip() if 0 <= col_desc < len(cells) else ""
+                if not desc_text and len(cells) > 3:
+                    desc_text = cells[3].strip()
+                sev_text = cells[col_sev].strip() if 0 <= col_sev < len(cells) else ""
+                summary = re.sub(r"\s+", " ", desc_text)
+                if len(summary) > 100:
+                    summary = summary[:97] + "..."
+                is_open = _is_open_status(status)
+                records.append({
+                    "file": rel_p,
+                    "lineno": lineno,
+                    "id": m_id.group(0),
+                    "location_col": loc_text or "-",
+                    "summary": summary or "-",
+                    "status": status,
+                    "severity": sev_text,
+                    "is_open": is_open,
+                    "is_high_open": is_open and _is_high_severity(sev_text),
+                })
+    return targets, records
+
+
+def collect_open_status_rows(root: Path) -> list[dict]:
+    """
+    関数名：collect_open_status_rows
+    戻り値：未解決行辞書（file, lineno, id, location_col, summary, status, severity）のリスト
+    引数：root (Path) - リポジトリルート
+    関数の概要：REV101*.md / BUG101*.md から記入例を除く未解決行（4形式ID・未解決集合）を抽出する。
+    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-002), UNIT-008 (REQ-006)
+    """
+    _, records = _scan_status_records(root)
+    return [
+        {
+            "file": r["file"],
+            "lineno": r["lineno"],
+            "id": r["id"],
+            "location_col": r["location_col"],
+            "summary": r["summary"],
+            "status": r["status"],
+            "severity": r["severity"],
+        }
+        for r in records
+        if r["is_open"]
+    ]
 
 
 def check_status(root: Path, open_only: bool = False) -> Section:
@@ -1142,8 +1249,8 @@ def check_status(root: Path, open_only: bool = False) -> Section:
     関数名：check_status
     戻り値：Section（REV101 / BUG101 の未解決状況）
     引数：root (Path) - リポジトリルート / open_only (bool) - True 時は未解決行のみコンパクト出力
-    関数の概要：REV101 / BUG101 帳票の未解決件数（または --open-only 時の未解決行詳細）を検査する。
-    対応機能ID（トレーサビリティ）：UNIT-008 (REQ-006) / 互換: UNIT-005 (REQ-005)
+    関数の概要：REV101 / BUG101 帳票の4形式ID抽出・未解決/クローズ集計・重要度High判定を検査する。
+    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-002), UNIT-008 (REQ-006) / 互換: UNIT-005 (REQ-005)
     """
     sec = Section("4. 帳票の未解決状況（REV101 / BUG101）")
     art = root / "docs" / "artifacts"
@@ -1151,56 +1258,70 @@ def check_status(root: Path, open_only: bool = False) -> Section:
         sec.note("docs/artifacts が存在しない。")
         return sec
 
-    targets = sorted(list(art.glob("REV101*.md")) + list(art.glob("BUG101*.md")))
+    targets, records = _scan_status_records(root)
     if not targets:
         sec.note("REV101 / BUG101 が見つからない。")
         return sec
 
     if open_only:
-        open_items = collect_open_status_rows(root)
+        open_items = [r for r in records if r["is_open"]]
         if not open_items:
             sec.note("未解決なし (open=0)")
             return sec
         sec.note("未解決行のみ抽出: {} 件".format(len(open_items)))
         for item in open_items:
+            sev = HIGH if item["is_high_open"] else CHECK
+            msg = "{} | {} | {} | {}".format(
+                item["id"], item["status"], item["location_col"], item["summary"]
+            )
+            if item["severity"]:
+                msg = "{} | 重要度:{} | {} | {} | {}".format(
+                    item["id"], item["severity"], item["status"], item["location_col"], item["summary"]
+                )
             sec.add(
-                CHECK,
+                sev,
                 "{}:{}".format(item["file"], item["lineno"]),
-                "{} | {} | {} | {}".format(
-                    item["id"], item["status"], item["location_col"], item["summary"]
-                ),
-                "対応後にステータスを 解決済 / Closed にする",
+                msg,
+                "対応後にステータスを Closed / 解決済（承認済） にする",
             )
         return sec
 
-    for path in targets:
-        lines = read_lines(path)
-        kinds = classify_lines(lines)
-        open_rows = []
-        for _, header, rows in iter_tables(lines, kinds):
-            col_status = -1
-            for idx, h in enumerate(header):
-                if "ステータス" in h or "状態" in h:
-                    col_status = idx
-            if col_status < 0:
-                continue
-            for lineno, cells in rows:
-                if col_status >= len(cells):
-                    continue
-                status = cells[col_status]
-                first = cells[0] if cells else ""
-                if not re.search(r"\b[RB]\d{1,4}\b", first):
-                    continue
-                if any(c.startswith(("(例", "（例", "例:", "例：")) for c in cells):
-                    continue  # 帳票テンプレートの記入例行は数えない
-                if status and ("Open" in status or "未" in status or "対応中" in status):
-                    open_rows.append("{}({})".format(first, lineno))
-        if open_rows:
-            sec.add(CHECK, rel(root, path),
-                    "未解決の行が {} 件ある: {}".format(len(open_rows), ", ".join(open_rows[:10])),
-                    "対応してステータスを Closed / 解決済 にする。残す場合は承認ゲート報告で残課題として明示する")
-        else:
-            sec.note("{}: 未解決なし".format(rel(root, path)))
+    # ファイル単位で集計し、重要度 High 未解決は HIGH、それ以外の未解決は要確認として計上する
+    by_file: dict[str, list[dict]] = {rel(root, p): [] for p in targets}
+    for r in records:
+        by_file.setdefault(r["file"], []).append(r)
+
+    for rel_p in sorted(by_file):
+        file_recs = by_file[rel_p]
+        high_open = [r for r in file_recs if r["is_high_open"]]
+        other_open = [r for r in file_recs if r["is_open"] and not r["is_high_open"]]
+        closed_recs = [r for r in file_recs if not r["is_open"]]
+
+        for r in high_open:
+            sec.add(
+                HIGH,
+                "{}:{} / {}".format(rel_p, r["lineno"], r["id"]),
+                "未解決の重要度 High 項目がある（ステータス: {}）".format(r["status"]),
+                "原因を解消し、レビュー役の確認後にステータスを Closed / 解決済（承認済） にする",
+            )
+        if other_open:
+            open_labels = ["{}({})".format(r["id"], r["lineno"]) for r in other_open]
+            sec.add(
+                CHECK,
+                rel_p,
+                "未解決の行が {} 件ある: {}".format(len(open_labels), ", ".join(open_labels[:10])),
+                "対応してステータスを Closed / 解決済（承認済） にする。残す場合は承認ゲート報告で残課題として明示する",
+            )
+        if not high_open and not other_open:
+            if file_recs:
+                all_ids = [r["id"] for r in file_recs]
+                sec.note(
+                    "{}: 未解決なし（抽出 {} 件 / クローズ {} 件: {}）".format(
+                        rel_p, len(file_recs), len(closed_recs), summarize_ids(all_ids)
+                    )
+                )
+            else:
+                sec.note("{}: 未解決なし".format(rel_p))
     return sec
 
 
@@ -1208,10 +1329,21 @@ def check_status(root: Path, open_only: bool = False) -> Section:
 # チェック: 総合テスト報告書（Phase 4専用。all には含めない）
 # ---------------------------------------------------------------------------
 
-JUDGE_RE = re.compile(r"判定\s*[:：]\s*\**\s*(Pass|Fail)\b", re.IGNORECASE)
+# 総合判定行（Pass / Fail / Conditional Pass / 条件付きPass）を抽出する正規表現
+JUDGE_RE = re.compile(
+    r"判定\**\s*[:：]\s*\**\s*(Conditional\s+Pass|条件付き\s*Pass|Pass|Fail)\b",
+    re.IGNORECASE,
+)
 RESULT_PASS_RE = re.compile(r"\bPass\b", re.IGNORECASE)
 RESULT_FAIL_RE = re.compile(r"\bFail\b", re.IGNORECASE)
 CARRYOVER_RE = re.compile(r"^Carry-over（v\d+(?:\.\d+)+\s+Pass\s*/\s*影響なし）$")
+# 6.2節付近の「残る条件」欄を抽出する正規表現
+REMAINING_COND_RE = re.compile(r"^(?:[-*+]\s*)?\*{0,2}残る条件\*{0,2}\s*[:：]\s*\*{0,2}\s*(.*)$")
+# 「残る条件」として空欄・未記入・無効とみなす値集合
+EMPTY_CONDITION_VALUES = {
+    "", "なし", "無し", "特になし", "該当なし", "対象外",
+    "-", "--", "---", "n/a", "none", "tbd", "未記入", "空欄",
+}
 
 
 def _cell_pass_fail(cell: str) -> str | None:
@@ -1243,12 +1375,95 @@ def _classify_report_result(cell: str, tc_kind: str) -> tuple[str | None, str | 
     return _cell_pass_fail(stripped), None
 
 
+def _extract_swp6_judge_lines(swp6: Document) -> list[tuple[int, str]]:
+    """
+    関数名：_extract_swp6_judge_lines
+    戻り値：(行番号, 行文字列) のリスト
+    引数：swp6 (Document) - SWP6 ドキュメントオブジェクト
+    関数の概要：SWP6 の 6.2 総合判定セクション（未見出し時は 6章または本文全体）の行を抽出する。
+    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-002)
+    """
+    for heading_pat in (r"^(#{1,6})\s*6\.2(?:\b|[\s　\.])", r"^(#{1,6})\s*6(?:\b|[\s　\.])"):
+        pat = re.compile(heading_pat)
+        collected: list[tuple[int, str]] = []
+        in_sec = False
+        sec_level = 0
+        for i, ln in enumerate(swp6.lines):
+            if swp6.kinds[i] != "text":
+                continue
+            if not in_sec:
+                hm = pat.match(ln)
+                if hm:
+                    in_sec = True
+                    sec_level = len(hm.group(1))
+                continue
+            sm = SECTION_RE.match(ln)
+            if sm and len(sm.group(1)) <= sec_level:
+                break
+            collected.append((i + 1, ln))
+        if in_sec:
+            return collected
+    return swp6.body_lines
+
+
+def _extract_remaining_conditions(judge_lines: list[tuple[int, str]]) -> str:
+    """
+    関数名：_extract_remaining_conditions
+    戻り値：抽出された「残る条件」テキスト（未記載時は空文字列）
+    引数：judge_lines (list[tuple[int, str]]) - 6.2節付近の行リスト
+    関数の概要：6.2節付近から「残る条件」の値（同一行・サブ箇条書き・表形式）を抽出する。
+    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-002)
+    """
+    for idx, (_lineno, ln) in enumerate(judge_lines):
+        m = REMAINING_COND_RE.match(ln.strip())
+        if m:
+            val = m.group(1).strip()
+            if val:
+                return val
+            # 同一行が空の場合、直後のインデント箇条書きを収集する
+            sub_vals = []
+            for _sub_no, sub_ln in judge_lines[idx + 1:]:
+                if REMAINING_COND_RE.match(sub_ln.strip()) or JUDGE_RE.search(sub_ln):
+                    break
+                sm = SUB_BULLET_RE.match(sub_ln)
+                if sm and sm.group(1).strip():
+                    sub_vals.append(sm.group(1).strip())
+                elif sub_ln.strip():
+                    break
+            return " ".join(sub_vals).strip()
+        if ln.strip().startswith("|") and not is_separator_row(ln):
+            cells = split_row(ln)
+            if len(cells) >= 2 and "残る条件" in cells[0]:
+                return cells[1].strip()
+    return ""
+
+
+def _is_valid_remaining_conditions(cond_text: str) -> bool:
+    """
+    関数名：_is_valid_remaining_conditions
+    戻り値：残る条件が有効な非空内容であれば True（bool）
+    引数：cond_text (str) - 抽出された残る条件文字列
+    関数の概要：残る条件が空欄・空白・「なし」・プレースホルダのみでないことを検証する。
+    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-002)
+    """
+    cleaned = re.sub(r"[*`]+", "", cond_text or "").strip()
+    if not cleaned:
+        return False
+    if cleaned.startswith(("(例", "（例", "例:", "例：")):
+        return False
+    normalized = cleaned.strip("（）()[]【】 ").lower()
+    if normalized in EMPTY_CONDITION_VALUES:
+        return False
+    return True
+
+
 def check_report(root: Path, docs: dict) -> Section:
     """SWP6の5〜6章が、4章の全TCについて記入されているかを見る。
 
     評価区分の試行回数・1回試行の禁止は `agent_def_check.py eval` が正である。
-    本チェックはSWP6内の転記欠落（5.3にEV-IDが無いこと）と 5.2 Carry-over 書式・自動禁止を見る。
-    対応機能ID（トレーサビリティ）：UNIT-005 (REQ-005)
+    本チェックはSWP6内の転記欠落（5.3にEV-IDが無いこと）、5.2 Carry-over 書式・自動禁止、
+    6.2 Conditional Pass 受理条件、および REV101/BUG101 未解決 High 項目を検証する。
+    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-002), UNIT-005 (REQ-005)
     """
     sec = Section("5. 総合テスト報告書の完成（Phase 4専用）")
     swp6 = docs.get("SWP6")
@@ -1297,56 +1512,37 @@ def check_report(root: Path, docs: dict) -> Section:
         sec.add(HIGH, swp6.rel, "5.2の結果表（検査結果列）が無い、またはTC-ID行が0件",
                 "Phase 4でAIが全TCの結果を5.2に記入する")
 
+    required_fail_or_missing = False
     for tc_id, lineno, _cells in plan_ids:
         loc = "{}:{} / {}".format(swp6.rel, lineno, tc_id)
+        tc_kind = plan_kind_map.get(tc_id, "")
+        is_required_kind = ("自動" in tc_kind) or ("評価" in tc_kind)
         if tc_id not in res_map:
+            if is_required_kind:
+                required_fail_or_missing = True
             sec.add(HIGH, loc, "4章のTC-IDが5.2の結果表に存在しない",
                     "AIが当該テストを実施し、5.2に1行追記する")
             continue
         _rl, pf = res_map[tc_id]
         if pf is None:
+            if is_required_kind:
+                required_fail_or_missing = True
             sec.add(HIGH, "{} / {}".format(swp6.rel, tc_id),
                     "5.2の検査結果が Pass または Fail（または正規 Carry-over）になっていない",
                     "プレースホルダ（Pass / Fail）のままにせず、実施結果を1つ書く")
+        elif is_required_kind and pf in ("Fail", "InvalidCarryOver"):
+            required_fail_or_missing = True
 
-    # 6.2 総合判定
-    judge = None
-    for i, ln in enumerate(swp6.lines):
-        if swp6.kinds[i] != "text":
-            continue
-        if RESULT_PASS_RE.search(ln) and RESULT_FAIL_RE.search(ln):
-            continue  # 「判定: Pass / Fail」のプレースホルダ
-        m = JUDGE_RE.search(ln)
-        if m:
-            judge = m.group(1).capitalize()
-    if judge is None:
-        sec.add(HIGH, "{} / 6.2".format(swp6.rel),
-                "6.2の総合判定（判定: Pass または 判定: Fail）が未記入",
-                "3.1の基準と5章の結果からAIが総合判定を書く")
-    else:
-        eval_fail = False
-        _eh, ev_rows = swp6.ev_table(result=True)
-        ev_judge_col = swp6.column(_eh, "判定") if _eh else -1
-        for _lineno, cells in ev_rows:
-            cell = cells[ev_judge_col] if 0 <= ev_judge_col < len(cells) else ""
-            if "不合格" in cell:
-                eval_fail = True
-        if (fail_found or eval_fail or invalid_carryover_found) and judge == "Pass":
-            sec.add(HIGH, "{} / 6.2".format(swp6.rel),
-                    "5章にFail・不正Carry-overまたは評価不合格があるのに総合判定がPassである",
-                    "3.1の基準に合わせて判定をFailにするか、原因を解消して再実施する")
-        if (not fail_found) and (not eval_fail) and (not invalid_carryover_found) and plan_ids and judge == "Fail":
-            # すべての5.2がPassまたは正規Carry-overで評価も不合格なし
-            all_pass = plan_ids and all(
-                res_map.get(tc_id, (0, None))[1] in ("Pass", "Carry-over") for tc_id, _, _ in plan_ids)
-            if all_pass:
-                sec.add(HIGH, "{} / 6.2".format(swp6.rel),
-                        "5章がすべてPass（または正規Carry-over）なのに総合判定がFailである",
-                        "3.1の基準と矛盾しない判定にする")
-
-    # 評価IDの転記（試行回数の正は agent_def_check.py eval）
+    # 評価IDの転記・合否確認（試行回数の正は agent_def_check.py eval）
+    eval_fail = False
     def_h, def_rows = swp6.ev_table(result=False)
     _res_h, ev_res_rows = swp6.ev_table(result=True)
+    ev_judge_col = swp6.column(_res_h, "判定") if _res_h else -1
+    for _lineno, cells in ev_res_rows:
+        cell = cells[ev_judge_col] if 0 <= ev_judge_col < len(cells) else ""
+        if "不合格" in cell or (0 <= ev_judge_col and "合格" not in cell):
+            eval_fail = True
+
     def_ids = []
     for lineno, cells in def_rows:
         m = re.search(r"\bEV-\d{1,4}\b", cells[0] or "")
@@ -1362,9 +1558,78 @@ def check_report(root: Path, docs: dict) -> Section:
                  "本チェックは5.3への転記欠落のみを見る。")
         for evid, lineno in def_ids:
             if evid not in res_ids:
+                eval_fail = True
                 sec.add(HIGH, "{}:{} / {}".format(swp6.rel, lineno, evid),
                         "4.3の評価IDが5.3の結果表に存在しない",
                         "eval_report.md の集計をSWP6の5.3へ転記する")
+
+    # REV101 / BUG101 の未解決 High 項目を報告書ゲートでも検証する
+    _targets, status_records = _scan_status_records(root)
+    if status_records:
+        high_open_cnt = 0
+        open_cnt = 0
+        closed_cnt = 0
+        for r in status_records:
+            if r["is_open"]:
+                open_cnt += 1
+                if r["is_high_open"]:
+                    high_open_cnt += 1
+                    sec.add(
+                        HIGH,
+                        "{}:{} / {}".format(r["file"], r["lineno"], r["id"]),
+                        "未解決の重要度 High 項目が残っている（ステータス: {}）".format(r["status"]),
+                        "原因を解消し、レビュー役の確認後にステータスを Closed / 解決済（承認済） にする",
+                    )
+            else:
+                closed_cnt += 1
+        sec.note(
+            "帳票（REV101/BUG101）照合: 抽出 {} 件 / クローズ {} 件 / 未解決 {} 件（うちHigh {} 件）".format(
+                len(status_records), closed_cnt, open_cnt, high_open_cnt
+            )
+        )
+
+    # 6.2 総合判定（Pass / Conditional Pass / 条件付きPass / Fail）
+    judge_lines = _extract_swp6_judge_lines(swp6)
+    judge = None
+    for _lineno, ln in judge_lines:
+        if RESULT_PASS_RE.search(ln) and RESULT_FAIL_RE.search(ln):
+            continue  # 「判定: Pass / Conditional Pass / Fail」のプレースホルダ
+        m = JUDGE_RE.search(ln)
+        if m:
+            norm = re.sub(r"\s+", " ", m.group(1)).strip().lower()
+            if norm in ("conditional pass", "条件付きpass", "条件付き pass"):
+                judge = "Conditional Pass"
+            elif norm == "pass":
+                judge = "Pass"
+            elif norm == "fail":
+                judge = "Fail"
+    if judge is None:
+        sec.add(HIGH, "{} / 6.2".format(swp6.rel),
+                "6.2の総合判定（判定: Pass / Conditional Pass / Fail）が未記入",
+                "3.1の基準と5章の結果からAIが総合判定を書く")
+    else:
+        if judge == "Conditional Pass":
+            cond_text = _extract_remaining_conditions(judge_lines)
+            if not _is_valid_remaining_conditions(cond_text):
+                sec.add(HIGH, "{} / 6.2".format(swp6.rel),
+                        "判定: Conditional Pass だが「残る条件」が未記入または空欄である",
+                        "6.2節付近に「残る条件: <実機確認待ち等の具体内容>」を非空で明記する")
+            if fail_found or eval_fail or invalid_carryover_found or required_fail_or_missing:
+                sec.add(HIGH, "{} / 6.2".format(swp6.rel),
+                        "必須テスト（自動/評価）または5章結果に Fail・未実施・不正Carry-overがあるため Conditional Pass を受理できない",
+                        "自動・評価の必須テストを全件 Pass にしてから再判定する")
+        elif (fail_found or eval_fail or invalid_carryover_found) and judge == "Pass":
+            sec.add(HIGH, "{} / 6.2".format(swp6.rel),
+                    "5章にFail・不正Carry-overまたは評価不合格があるのに総合判定がPassである",
+                    "3.1の基準に合わせて判定をFailにするか、原因を解消して再実施する")
+        if (not fail_found) and (not eval_fail) and (not invalid_carryover_found) and plan_ids and judge == "Fail":
+            # すべての5.2がPassまたは正規Carry-overで評価も不合格なし
+            all_pass = plan_ids and all(
+                res_map.get(tc_id, (0, None))[1] in ("Pass", "Carry-over") for tc_id, _, _ in plan_ids)
+            if all_pass:
+                sec.add(HIGH, "{} / 6.2".format(swp6.rel),
+                        "5章がすべてPass（または正規Carry-over）なのに総合判定がFailである",
+                        "3.1の基準と矛盾しない判定にする")
 
     if plan_ids:
         filled = sum(1 for tc_id, _, _ in plan_ids

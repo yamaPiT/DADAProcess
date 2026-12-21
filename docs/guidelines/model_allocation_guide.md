@@ -1,4 +1,4 @@
-<!-- UNIT-005 / REQ-001, REQ-002 -->
+<!-- UNIT-005 / REQ-001, REQ-002 | UNIT-011 / REQ-004, REQ-008 -->
 
 # 全環境共通 モデル配分ガイドライン (Model Allocation Guide)
 
@@ -63,3 +63,29 @@ DADA プロセスで上位推論層から **軽量・高速層** へ作業を委
 | **パターン A** | 親から別モデルのサブエージェントを自動起動できる環境（Antigravity App、Claude Code 等） | Phase 0〜3・レビュー・核心設計は上位推論層で実行し、Phase 4 の定型 `UNIT` 実装・探索・N 回試行・補助を **既定で軽量・高速層のサブエージェントへ委譲** する（2 回連続失敗時は上位へ昇格）。 |
 | **パターン B** | 実行中の動的モデル切替に非対応だが、チャット起動時・設定でモデルや推論強度を切り替えられる環境（Codex、一部 CLI 等） | **Phase 4 の無制限なサブエージェント並列や `/swarm` を控える**（親と同じ上位モデルが複製されトークンが急増するため）。代わりに `context-reset` 方式 B（新規チャット切替）の区切りで人間がモデルまたは推論強度を手動切替し、`python tools/dada_impact.py extract` で最小読込する。 |
 | **パターン C** | 単一モデル固定かつサブエージェント委譲も不在の環境 | エラー停止せず、`context-reset` 方式 B（承認ゲート型）または方式 C（自律型）へフォールバックする。3〜5 ユニットのステージ分割と `dada_impact.py extract` により 1 会話の履歴肥大化と読込バイト数を抑える。 |
+
+---
+
+## 6. プロンプトキャッシュ最適化と差分抽出指針
+
+トークン消費と応答遅延を抑えるため、全環境・全フェーズで以下の配置原則と差分抽出コマンドを適用します。
+
+1. **静的プレフィックス先頭固定原則**: プロンプトキャッシュのヒット率を高めるため、不変の憲法（`.agents/AGENTS.md`）・スキル手順・承認済み仕様スライス等の **静的プレフィックスを会話およびプロンプトの先頭に固定配置** し、実行ログ・作業差分・検証コマンド出力・試行ごとの生応答といった **動的情報は末尾へ配置** します（先頭の静的コンテキストを途中で書き換えないこと）。
+2. **通常開発 Phase 4・2 周目レビューでの積極抽出**: 中断復帰時や大規模開発だけでなく、通常の Phase 4 実装および自己校正 2 周目レビューでも `SW105` / `SW205` / `SWP6` 全文を再読込せず、以下の CLI で必要最小限の仕様スライスと未解決状態のみを取得します（`dada_verify.py` の SHA-256 スライスキャッシュと併用）。
+   - `python tools/dada_impact.py extract --ids <UNIT-ID>`
+   - `python tools/dada_check.py status --open-only --summary`
+
+---
+
+## 7. エージェント定義 多試行評価ハーネス 5 原則
+
+`EV-ID` の多試行評価（軽量・高速層での試行実行と上位推論層／`gemini-decision-2` による採点分担）では、`tools/eval_harness.py` に基づく以下 5 原則を遵守します（`docs/guidelines/agent_def_phase_addon.md`・`docs/guidelines/antigravity_adapter.md` と統一）。
+
+1. **`skip_existing` レジューム**: `--skip-existing` 指定時は既存の `eval_logs/` を保持し、正常採点済（`PASS` / `FAIL`）かつ定義ハッシュ一致の試行のみスキップします。`FAIL (harness_error)` と定義ハッシュ不一致の試行は自動再実行します。
+2. **EV 単位バッチ独立 Judge ＋ `gemini-decision-2` 0/1 ルーブリック 1 次採点（`ADR-002`）**: `--judge-mode decision2_first`（ほか `ev_batch` / `per_trial`）により、EV 単位の独立 Judge と `gemini-decision-2` による 0/1 ルーブリック 1 次採点を行います。`passed == 0` の観点が 1 件以上あれば即 `FAIL` を優先し、全観点合格かつ `score >= 0.85` で合格（`PASS`）、`score <= 0.15` で不合格（`FAIL`）、中間帯（`0.15 < score < 0.85`）のみ `needs_llm_judge` として上位推論層 Judge へ委譲します。
+3. **局所エラー保護 ＋ 最大 1 回リトライ**: ハーネス例外時はバッチ全体を中断せず、`--max-retries`（既定 `1`、範囲 `0〜1`）までリトライします。再失敗時は該当試行のみ `FAIL (harness_error)` として記録し、残試行を完走させます。
+4. **マルチターン長文連携**: `--max-output-chars` は既定 `16000`（最小 `8001`）とし、4,000 字前後での途中切断を禁止します。超過時は `--full-file-ref`（既定 `True`、超過時は自動切替で無効化不可）によりファイル全文参照へ自動切替します。
+5. **領域の物理分離**: `eval_logs/`（採点済み JSON 専用）と `eval_work/`（生応答・中間物専用）を必ず分離します（同一パス指定は終了コード `2` で停止、混入時は終了コード `1` で検知）。
+
+- **標準実行例（`SW205` 表 5-5 一致）**:
+  `python tools/eval_harness.py --cases docs/process/eval_cases.json --logs-dir eval_logs --work-dir eval_work --skip-existing --judge-mode decision2_first --summary`

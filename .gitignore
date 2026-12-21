@@ -18,6 +18,11 @@ docs/process/agent_def_check_report.md
 docs/process/.style_snapshots/
 docs/process/.verify_cache.json
 
+# 実案件データ・評価作業領域（UNIT-010 / REQ-005）
+work_private/
+docs/target/private/
+eval_work/
+
 # Python
 __pycache__/
 *.py[cod]

@@ -10,6 +10,7 @@
     正常達成・境界値未達・異常系（欠損パス・不在ルート）を検証する単体テストスイート。
 対応機能ID（トレーサビリティ）：
     UNIT-009 (REQ-001, REQ-007) / TC-021, TC-022, TC-023
+    UNIT-006 (REQ-008) / TC-029, TC-030
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ TOOLS_DIR = REPO_ROOT / "tools"
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
+import agent_def_check  # noqa: E402
 import dada_benchmark  # noqa: E402
 
 
@@ -238,6 +240,118 @@ class TestDadaBenchmarkUnit009(unittest.TestCase):
         self.assertEqual(rc_bad_deg, 1, msg=out_bad_deg.getvalue())
         self.assertEqual(rc_missing, 2)
         self.assertIn("missing_sample_log.jsonl", err_missing.getvalue())
+
+    def test_tc029_constitution_and_benchmark_pass_on_current_repo(self) -> None:
+        """TC-029 (UNIT-006 / REQ-008): 現行リポジトリの AGENTS.md サイズ・必須要素とベンチマーク7指標全合格を検証する。"""
+        # Arrange (準備): 現行リポジトリの .agents/AGENTS.md を読み込む
+        agents_path = REPO_ROOT / ".agents" / "AGENTS.md"
+        agents_size = agents_path.stat().st_size
+        agents_text = agents_path.read_text(encoding="utf-8")
+
+        # Act (実行): agent_def_check.py skill と dada_benchmark.py --summary を現行ルートで実行する
+        skill_out = io.StringIO()
+        with redirect_stdout(skill_out):
+            rc_skill = agent_def_check.main(["skill", "--root", str(REPO_ROOT), "--no-report", "--summary"])
+
+        bench_out = io.StringIO()
+        with redirect_stdout(bench_out):
+            rc_bench = dada_benchmark.main(["--root", str(REPO_ROOT), "--summary"])
+
+        # Assert (検証): 上限 12,288B 以下・必須要素保持・両コマンド終了コード0であること
+        self.assertLessEqual(agents_size, dada_benchmark.MAX_AGENTS_MD_BYTES)
+        for required_token in (
+            "ドキュメント絶対主義",
+            "承認ゲート",
+            "アテンション",
+            "役割の純化",
+            "REQ-001",
+            "TC-001",
+            "UNIT-001",
+            "承認の定義",
+            "自律ゲート 6 条件",
+            "必須停止条件",
+        ):
+            self.assertIn(required_token, agents_text)
+        self.assertEqual(rc_skill, 0, msg=skill_out.getvalue())
+        self.assertEqual(rc_bench, 0, msg=bench_out.getvalue())
+        self.assertTrue(bench_out.getvalue().strip().startswith("DADA-BENCHMARK: PASS"))
+
+    def test_tc030_constitution_violations_and_benchmark_failures(self) -> None:
+        """TC-030 (UNIT-006 / REQ-008): 12,289B超過・必須原則欠落・49%削減ベースライン・CLI 6回の4ケース検知を検証する。"""
+        # Arrange (準備): 憲法違反2種とベンチマーク未達2種の模擬環境を構築する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = Path(tmpdir)
+
+            # 1. 12,289 bytes 模擬憲法
+            root_over = base / "over_12289"
+            (root_over / ".agents").mkdir(parents=True, exist_ok=True)
+            header = "# 憲法\n- ドキュメント絶対主義\n- 承認ゲート\n- アテンション\n- 役割の純化\n".encode("utf-8")
+            (root_over / ".agents" / "AGENTS.md").write_bytes(header + b"a" * (12289 - len(header)))
+
+            # 2. 必須原則削除版（役割の純化を削除）
+            root_missing = base / "missing_principle"
+            (root_missing / ".agents").mkdir(parents=True, exist_ok=True)
+            (root_missing / ".agents" / "AGENTS.md").write_text(
+                "# 憲法\n- ドキュメント絶対主義\n- 承認ゲート\n- アテンション\n", encoding="utf-8"
+            )
+
+            # 3. 削減率 49% ベースラインJSON（phase1_prog_write のみ 10,200B / 20,000B -> 49.0% 削減）
+            root_red49 = base / "red_49"
+            _create_benchmark_fixture(root_red49, agents_bytes=4200, phase_file_bytes=1000)
+            baseline_49_path = base / "baseline_49.json"
+            baseline_49_path.write_text(
+                json.dumps(
+                    {
+                        "agents_md_bytes": 37876,
+                        "phase1_prog_write": 20000,
+                        "phase1_prog_review": 100000,
+                        "phase1_agent_write": 100000,
+                        "phase3_prog_write": 100000,
+                        "phase4_prog_write": 100000,
+                        "cli_checks_per_phase": 10,
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            # 4. CLI検証回数 6回（上限 5回超過）構成の一時ルート
+            root_cli6 = base / "cli_6"
+            _create_benchmark_fixture(
+                root_cli6, agents_bytes=8000, phase_file_bytes=2000, cli_lines_req_eng=4, cli_lines_req_rev=2
+            )
+
+            # Act (実行): 全4ケースを実行する
+            out_over = io.StringIO()
+            with redirect_stdout(out_over):
+                rc_over = agent_def_check.main(["skill", "--root", str(root_over), "--no-report"])
+
+            out_missing = io.StringIO()
+            with redirect_stdout(out_missing):
+                rc_missing = agent_def_check.main(["skill", "--root", str(root_missing), "--no-report"])
+
+            out_red49 = io.StringIO()
+            with redirect_stdout(out_red49):
+                rc_red49 = dada_benchmark.main(
+                    ["--root", str(root_red49), "--baseline", str(baseline_49_path), "--summary"]
+                )
+
+            out_cli6 = io.StringIO()
+            with redirect_stdout(out_cli6):
+                rc_cli6 = dada_benchmark.main(["--root", str(root_cli6), "--summary"])
+
+        # Assert (検証): 全4ケースで終了コード1となり、対応する検知内容が出力されること
+        self.assertEqual(rc_over, 1, msg=out_over.getvalue())
+        self.assertIn("12289", out_over.getvalue())
+
+        self.assertEqual(rc_missing, 1, msg=out_missing.getvalue())
+        self.assertIn("役割の純化", out_missing.getvalue())
+
+        self.assertEqual(rc_red49, 1, msg=out_red49.getvalue())
+        self.assertIn("phase1_prog_write", out_red49.getvalue())
+        self.assertIn("49.0%", out_red49.getvalue())
+
+        self.assertEqual(rc_cli6, 1, msg=out_cli6.getvalue())
+        self.assertIn("cli_checks_per_phase=6", out_cli6.getvalue())
 
 
 if __name__ == "__main__":

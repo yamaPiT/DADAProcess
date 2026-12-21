@@ -2,14 +2,16 @@
 # -*- coding: utf-8 -*-
 """
 ファイル名：tests/test_dada_verify.py
-バージョン番号：1.0.0
+バージョン番号：1.1.0
 作成日：2026-11-24
 プログラマ名：DADA Programmer Agent
 ファイルの概要：
-    統合機械検証CLI（tools/dada_verify.py / UNIT-008）および意味保持検証（style_check.py）・
-    既存4CLI後方互換性を検証する単体テストスイート（TC-008, TC-009, TC-012, TC-013, TC-014）。
+    統合機械検証CLI（tools/dada_verify.py / UNIT-004, UNIT-008）および意味保持検証（style_check.py）・
+    既存4CLI後方互換性・Phase 4 報告書既定包含（TC-006）・オプション統一と誤指定案内（TC-008）・
+    Decision 2 / キャッシュ透過連携を検証する単体テストスイート。
 対応機能ID（トレーサビリティ）：
-    UNIT-005, UNIT-008 (REQ-003, REQ-004, REQ-006, REQ-008) / TC-008, TC-009, TC-010, TC-012, TC-013, TC-014
+    UNIT-004 (REQ-001, REQ-002) / UNIT-005, UNIT-008 (REQ-003, REQ-004, REQ-006, REQ-008)
+    / TC-006, TC-008, TC-009, TC-010, TC-012, TC-013, TC-014
 """
 
 from __future__ import annotations
@@ -413,10 +415,10 @@ class TestDadaVerifyUnit008(unittest.TestCase):
                     rc = dada_verify.main(argv)
                 outs.append((rc, buf.getvalue()))
 
-            # Phase 4 通常検証（報告書チェックなし -> 0）と --include-report（報告書未記入 -> 1）
+            # Phase 4 報告書除外検証（--skip-report -> 0）と --include-report（報告書未記入 -> 1）
             buf_no_rep = io.StringIO()
             with redirect_stdout(buf_no_rep):
-                rc_no_rep = dada_verify.main(["--root", str(root), "--phase", "4", "--decision1", "off", "--summary"])
+                rc_no_rep = dada_verify.main(["--root", str(root), "--phase", "4", "--skip-report", "--decision1", "off", "--summary"])
 
             buf_rep_ng = io.StringIO()
             with redirect_stdout(buf_rep_ng):
@@ -446,6 +448,246 @@ class TestDadaVerifyUnit008(unittest.TestCase):
         self.assertIn("cache=MISS", buf_rep_ng.getvalue())
         self.assertEqual(rc_rep_ok, 0, msg=buf_rep_ok.getvalue())
         self.assertIn("cache=MISS", buf_rep_ok.getvalue())
+
+
+class TestDadaVerifyUnit004(unittest.TestCase):
+    """UNIT-004 (REQ-001, REQ-002): Phase 4 報告書既定包含・CLI拡張・--target 誤指定案内・Decision 2 透過連携。"""
+
+    def test_tc006_phase4_default_includes_report_compat_and_skip_report(self) -> None:
+        """TC-006 (UNIT-004 / REQ-002): --phase 4 の report 既定包含・--include-report 互換・--skip-report 除外とキャッシュ分離を検証する。"""
+        # Arrange (準備): 6.2節総合判定が欠落したSWP6（1〜4章のみ）を含む最小リポジトリを構築する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            art = root / "docs" / "artifacts"
+            art.mkdir(parents=True, exist_ok=True)
+            (art / "SW105_仕様.md").write_text(
+                "# 1. 概要\n目的は検証である。読み手は開発者とする。適用範囲は対象内とする。\n"
+                "#### REQ-001: 機能A\n- **概要**: 10件を出力する。\n"
+                "- **入力 / 処理 / 出力**: 入力を受け取り出力する。\n- **異常系**: 停止する。\n"
+                "- **検証条件 (Acceptance Criteria)**: 終了コード0。\n- **優先度**: Must\n",
+                encoding="utf-8",
+            )
+            swp6 = art / "SWP6_テスト.md"
+            swp6.write_text(
+                "# SWP6\n## 4. 計画\n"
+                "| テストID | 対象要件 | シナリオ | 前提条件 | 入力データ | 期待される出力 | 実行区分 |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| TC-001 | REQ-001 | normal | なし | a | 0 | 手動 |\n",
+                encoding="utf-8",
+            )
+            (art / "SW205_設計.md").write_text(
+                "# SW205\n#### UNIT-001: モジュールA\n"
+                "- **責務**: 処理する。\n- **対応要求**: REQ-001\n"
+                "- **公開インターフェース**: 関数 `run()` を提供し、エラー時は 1 を返す。\n"
+                "- **依存先**: なし\n- **検証条件**: 終了コード 0 を返すこと。\n",
+                encoding="utf-8",
+            )
+            (root / "src").mkdir()
+            (root / "src" / "a.py").write_text("# UNIT-001\n", encoding="utf-8")
+
+            # Act (実行): (1) --phase 4 既定, (2) --phase 4 --include-report, (3) --phase 4 --skip-report, (4) --phase 1, (5) SWP6 5〜6章追記後 --phase 4
+            out_def = io.StringIO()
+            with redirect_stdout(out_def):
+                rc_def = dada_verify.main(["--root", str(root), "--phase", "4", "--decision", "off"])
+
+            out_inc = io.StringIO()
+            with redirect_stdout(out_inc):
+                rc_inc = dada_verify.main(["--root", str(root), "--phase", "4", "--include-report", "--decision", "off", "--summary"])
+
+            out_skip = io.StringIO()
+            with redirect_stdout(out_skip):
+                rc_skip = dada_verify.main(["--root", str(root), "--phase", "4", "--skip-report", "--decision", "off", "--summary"])
+
+            out_p1 = io.StringIO()
+            with redirect_stdout(out_p1):
+                rc_p1 = dada_verify.main(["--root", str(root), "--phase", "1", "--decision", "off", "--summary"])
+
+            swp6.write_text(
+                swp6.read_text(encoding="utf-8")
+                + "\n## 5. テスト実行結果\n### 5.2 結果詳細\n"
+                "| テストID | 実行日時 | 検査結果 | 実際の出力・エラー | 備考 |\n"
+                "| :--- | :--- | :--- | :--- | :--- |\n"
+                "| TC-001 | 2026-12-20 | Pass | 0 | なし |\n"
+                "\n## 6. 総合判定と不具合報告\n### 6.2 総合判定\n**判定: Pass**\n",
+                encoding="utf-8",
+            )
+            out_pass = io.StringIO()
+            with redirect_stdout(out_pass):
+                rc_pass = dada_verify.main(["--root", str(root), "--phase", "4", "--decision", "off", "--summary"])
+
+        # Assert (検証): 既定・互換はHigh検出(1)、--skip-report除外(0)かつキャッシュ分離、非Phase4は除外(0)、5〜6章記入後Pass(0)
+        self.assertEqual(rc_def, 1, msg=out_def.getvalue())
+        self.assertIn("総合テスト報告書の完成", out_def.getvalue())
+        self.assertEqual(rc_inc, 1, msg=out_inc.getvalue())
+        self.assertEqual(rc_skip, 0, msg=out_skip.getvalue())
+        self.assertIn("cache=MISS", out_skip.getvalue())
+        self.assertEqual(rc_p1, 0, msg=out_p1.getvalue())
+        self.assertEqual(rc_pass, 0, msg=out_pass.getvalue())
+        self.assertIn("cache=MISS", out_pass.getvalue())
+
+    def test_tc008_input_file_alias_and_target_file_misuse_guidance(self) -> None:
+        """TC-008 (UNIT-004 / REQ-002): --input/--file 同一結果と --target path.md 誤指定時の案内・終了コード2を検証する。"""
+        # Arrange (準備): 検査対象Markdownファイルと拡張子なし実在ファイルを準備する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            doc = root / "sample.md"
+            doc.write_text(
+                "# 1. 概要\n読み手は開発者とする。目的は確認である。適用範囲は対象内とする。\n",
+                encoding="utf-8",
+            )
+            plain_file = root / "plain_doc"
+            plain_file.write_text("plain", encoding="utf-8")
+
+            # Act (実行): --input と --file の同一性、排他エラー、および --target 各種誤指定を実行する
+            out_in = io.StringIO()
+            with redirect_stdout(out_in):
+                rc_in = dada_verify.main([
+                    "--root", str(root), "--input", str(doc), "--decision", "off", "--no-cache", "--summary",
+                ])
+
+            out_file = io.StringIO()
+            with redirect_stdout(out_file):
+                rc_file = dada_verify.main([
+                    "--root", str(root), "--file", str(doc), "--decision", "off", "--no-cache", "--summary",
+                ])
+
+            err_both = io.StringIO()
+            with redirect_stderr(err_both):
+                rc_both = dada_verify.main([
+                    "--root", str(root), "--input", str(doc), "--file", str(doc),
+                ])
+
+            misuse_outputs = []
+            for bad_target in ("path/to/sample.md", "sample.md", "docs\\sample.md", "plain_doc"):
+                err_t = io.StringIO()
+                with redirect_stderr(err_t):
+                    rc_t = dada_verify.main(["--root", str(root), "--target", bad_target])
+                misuse_outputs.append((bad_target, rc_t, err_t.getvalue()))
+
+            err_invalid = io.StringIO()
+            with redirect_stderr(err_invalid):
+                rc_invalid = dada_verify.main(["--root", str(root), "--target", "unknown_mode"])
+
+        # Assert (検証): --input/--file 一致、排他指定は2、--target誤指定は案内文出力＋終了コード2
+        self.assertEqual(rc_in, 0, msg=out_in.getvalue())
+        self.assertEqual(rc_file, 0, msg=out_file.getvalue())
+        self.assertIn("DADA-VERIFY: OK", out_in.getvalue())
+        self.assertIn("DADA-VERIFY: OK", out_file.getvalue())
+        self.assertEqual(rc_both, 2)
+        for bad_target, rc_t, err_msg in misuse_outputs:
+            self.assertEqual(rc_t, 2, msg=bad_target)
+            self.assertIn("ファイル指定は --input を使用してください", err_msg, msg=bad_target)
+        self.assertEqual(rc_invalid, 2)
+        self.assertNotIn("ファイル指定は --input を使用してください", err_invalid.getvalue())
+
+    def test_unit004_decision_and_decision_model_transparent_passthrough_and_cache(self) -> None:
+        """UNIT-004 (REQ-001, REQ-002): --decision/--decision-model と slice_decision_cache の透過連携・モデル別キャッシュ分離を検証する。"""
+        # Arrange (準備): 疑義スライスを含む文書と、送信payloadのmodelを記録するurllibモックを用意する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            doc = root / "req.md"
+            doc.write_text(
+                "# 1. 概要\n読み手は開発者とする。目的は確認である。適用範囲は対象内と対象外とする。\n"
+                "- 処理は条件に応じて実行される場合がある。\n",
+                encoding="utf-8",
+            )
+            sent_models = []
+
+            class _FakeResp:
+                def __init__(self, payload_bytes: bytes) -> None:
+                    req = json.loads(payload_bytes.decode("utf-8"))
+                    sent_models.append(req.get("model"))
+                    answers = {}
+                    for q_key, q_spec in req.get("questions", {}).items():
+                        q_type = q_spec.get("type", "noul")
+                        if q_type == "noul":
+                            answers[q_key] = {"type": "noul", "noul": 0.65, "confidence": 0.9}
+                        elif q_type == "choice":
+                            answers[q_key] = {
+                                "type": "choice", "choice": "C4_1",
+                                "probabilities": {"C4_1": 0.65, "other": 0.35}, "confidence": 0.85,
+                            }
+                        else:
+                            answers[q_key] = {
+                                "type": "score", "score": 1.8,
+                                "probabilities": [0.2, 0.6, 0.2], "confidence": 0.88,
+                            }
+                    self._raw = json.dumps(
+                        {"answers": answers, "usage": {"total_input_tokens": 50, "total_output_tokens": 0}},
+                        ensure_ascii=False,
+                    ).encode("utf-8")
+
+                def read(self) -> bytes:
+                    return self._raw
+
+                def __enter__(self) -> "_FakeResp":
+                    return self
+
+                def __exit__(self, exc_type, exc, tb) -> bool:
+                    return False
+
+            env_clean = {k: v for k, v in os.environ.items() if k != "GEMINI_API_KEY"}
+            env_with_key = {**env_clean, "GEMINI_API_KEY": "AIzaUnit004TestKey0000000"}
+
+            # Act (実行): (1) gemini-decision-1 初回 -> (2) 同設定再実行(HIT) -> (3) gemini-decision-2 切替(MISS) -> (4) --decision off -> (5) 不正モデル
+            with mock.patch.dict(os.environ, env_with_key, clear=True):
+                with mock.patch("urllib.request.urlopen", side_effect=lambda req, timeout=30.0: _FakeResp(req.data)) as mock_open:
+                    out_m1 = io.StringIO()
+                    with redirect_stdout(out_m1):
+                        rc_m1 = dada_verify.main([
+                            "--root", str(root), "--input", str(doc),
+                            "--decision", "auto", "--decision-model", "gemini-decision-1", "--summary",
+                        ])
+
+                    out_m1_hit = io.StringIO()
+                    with redirect_stdout(out_m1_hit):
+                        rc_m1_hit = dada_verify.main([
+                            "--root", str(root), "--input", str(doc),
+                            "--decision", "auto", "--decision-model", "gemini-decision-1", "--summary",
+                        ])
+
+                    out_m2 = io.StringIO()
+                    with redirect_stdout(out_m2):
+                        rc_m2 = dada_verify.main([
+                            "--root", str(root), "--input", str(doc),
+                            "--decision", "auto", "--decision-model", "gemini-decision-2", "--summary",
+                        ])
+
+                    out_off = io.StringIO()
+                    with redirect_stdout(out_off):
+                        rc_off = dada_verify.main([
+                            "--root", str(root), "--input", str(doc),
+                            "--decision", "off", "--decision-model", "gemini-decision-1", "--summary",
+                        ])
+
+                    err_bad_model = io.StringIO()
+                    with redirect_stderr(err_bad_model):
+                        rc_bad_model = dada_verify.main([
+                            "--root", str(root), "--input", str(doc), "--decision-model", "gemini-invalid",
+                        ])
+
+            cache_file = root / "docs" / "process" / ".verify_cache.json"
+            cache_json = json.loads(cache_file.read_text(encoding="utf-8")) if cache_file.is_file() else {}
+
+        # Assert (検証): モデル透過・API呼出回数・スライスキャッシュ共存・モデル別キャッシュ分離を確認
+        self.assertIn(rc_m1, (0, 1))
+        self.assertIn(rc_m1_hit, (0, 1))
+        self.assertIn(rc_m2, (0, 1))
+        self.assertIn(rc_off, (0, 1))
+        self.assertEqual(rc_bad_model, 2)
+        self.assertEqual(mock_open.call_count, 2)
+        self.assertEqual(sent_models, ["gemini-decision-1", "gemini-decision-2"])
+        self.assertIn("cache=MISS", out_m1.getvalue())
+        self.assertIn("model=gemini-decision-1", out_m1.getvalue())
+        self.assertIn("cache=HIT", out_m1_hit.getvalue())
+        self.assertIn("model=gemini-decision-1", out_m1_hit.getvalue())
+        self.assertIn("cache=MISS", out_m2.getvalue())
+        self.assertIn("model=gemini-decision-2", out_m2.getvalue())
+        self.assertIn("cache=MISS", out_off.getvalue())
+        self.assertIn("decision1=off (local_rule_fallback)", out_off.getvalue())
+        self.assertIn("entries", cache_json)
+        self.assertIn("slice_decision_cache", cache_json)
+        self.assertGreaterEqual(len(cache_json["slice_decision_cache"]), 1)
 
 
 if __name__ == "__main__":
