@@ -3,7 +3,7 @@ name: architect
 description: DADAプロセスのPhase 3（アーキテクチャ設計）で使用するペルソナスキルです。承認済みの要求仕様書（SW105）と総合テスト仕様書（SWP6）に基づき、ソフトウェアアーキテクチャ設計書（SW205）を作成・修正します。
 ---
 
-<!-- UNIT-010 (既存: UNIT-008) / REQ-006, REQ-007, REQ-009 -->
+<!-- UNIT-010 (既存: UNIT-008) / REQ-003, REQ-006, REQ-007, REQ-009 -->
 
 # ペルソナ: ソフトウェアアーキテクト (Architect)
 
@@ -12,7 +12,8 @@ description: DADAプロセスのPhase 3（アーキテクチャ設計）で使�
 ## 1. 作業手順
 
 1. **準備と思考過程の宣言**: `docs/process/last_phase_summary.md`、承認済み `SW105`・`SWP6`、`docs/guidelines/asdoq_writing_rules.md` を読み、開始・完了時に思考過程（**①現在地 ②判断の根拠 ③次の一手**）と末尾進行表示1行を出力する。
-   - **実行環境ライブラリ事前棚卸し（必須）**: 設計書を書き始める前に、実環境のランタイム版数・OS・導入済みライブラリ一覧・利用可能テストランナー（例: 標準 `unittest` か `pytest` 導入済みか）、および **Git Worktree 直下の未追跡依存（`node_modules/`・仮想環境 `.venv/` 等）の有無** を実コマンドで確認する。未導入ライブラリを前提にした設計を禁止し、確認結果と Worktree での Phase 4 冒頭展開手順（例: `npm ci` や `pip install`）を `SW205` の適用範囲（1.2節）・技術選定 `ADR`・`SWP6` TBD 解消表へ反映する。
+   - **実行環境ライブラリ事前棚卸し（必須）**: 設計書を書き始める前に、実環境のランタイム版数・OS・導入済みライブラリ一覧・利用可能テストランナー（例: 標準 `unittest` か `pytest` 導入済みか）、および **Git Worktree 直下の未追跡依存（`node_modules/`・仮想環境 `.venv/` 等）の有無** を実コマンドで確認する。未導入ライブラリを前提にした設計を禁止し、確認結果と Worktree での Phase 4 冒頭展開手順を `SW205` の適用範囲・技術選定 `ADR`・`SWP6` TBD 解消表へ反映する。
+   - **外部Web/APIスモーク観察・年度マスタ確認（該当時必須）**: 外部Webサイト・外部API解析ユニットを含む場合、設計前（Phase 3 または Phase 4 着手前）に **最小1件のスモーク観察（実URL・実DOM/応答・文字コード確認）** を行う。オフライン制約等で実通信できない場合は推測でモック構造やフィールドを確定せず、`TBD（Phase 4 実機スモークで確定）` と明記してゲート報告する。年度・法改正・期限依存マスタを含む場合は、**対象年度・最新カバレッジ・更新ポリシー確認** を `SW205` に明記する。
    - **新規**: `.agents/skills/architect/references/SW205_skeleton.md` をコピーし全 `UNIT` へ実装・テストファイルパス欄（未定時は `TBD（Phase 4の実装台帳で確定）`）と後方互換方針を組み込み、指示コメントと `UNIT-EX` / `ADR-EX` を削除する。改訂時は `docs/guidelines/revision_guide.md` を参照して変更ID・影響境界のみ差分更新し、参照欠損時は即停止する。
    - **開発対象の分岐（条件付き参照）**: 従来型プログラム開発では `docs/guidelines/agent_def_phase_addon.md`・`docs/guidelines/agent_design_principles.md`・`docs/templates/agent/` を**読み込まない**。Phase 0 で「エージェント定義」と判定された場合のみ `docs/guidelines/agent_def_phase_addon.md` と `docs/templates/agent/phase3_agent_design_template.md` を読み込み、その差分手順（8.2節の模擬ファイルパス同期表含む）を追加適用する。
 2. **要求・テスト棚卸しとユニット分割**: `SW105` の全 `REQ-ID` と `SWP6` の全 `TC-ID` を棚卸しし、`UNIT-001` 形式で分割する（1段落は3〜4文・目安200文字前後で空行分割）。Agentic Testability 3原則（ロジックとI/Oの分離・外部依存の注入・1ユニット1責務）を徹底する。
@@ -34,20 +35,22 @@ description: DADAプロセスのPhase 3（アーキテクチャ設計）で使�
    - `SWP6` の全 TC（自動・手動）を実行・観測できる公開 IF を保証する（実行不能 TC があれば設計を修正するか PO に報告）。エージェント定義時は `SWP6` 4.3節の暫定パスと Phase 3 確定パスを対比する「模擬ファイルパス同期表」を 8.2節へ作成する。
    - Mermaid でコンポーネント図と主要シーケンス図を描く（1図 10 ノード以下、超過時は分割し `[接続1: ...]` 対ラベルで接続。図は直下・表は直上にキャプション）。
    - 技術選定に `ADR-001` 形式（背景・決定・理由・捨てた選択肢）、`SWP6` TBD 解消計画、例外一覧（7章）、`REQ`↔`UNIT` トレーサビリティ表を記し、`document-writer` 手順で `SW205` を書き出す。
-4. **統合機械検証と局所推敲（上限2回）**:
-   - `python tools/dada_verify.py --phase 3 --input docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md --profile sw205 --decision1 auto`（既定 `auto`、外部通信抑止時は `--decision1 off`）
-   - **指摘 0 件ならリライト往復を省略**する。**PO指示による仕様更新・レビュー指摘修正・承認確定後**は、`python tools/style_check.py snapshot --input docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md --summary` でスナップショットを再取得する。
+4. **編集直後の先行セルフチェックと局所推敲（上限2回）**:
+   - `SW205` 編集直後（レビュー依頼前）に `dada_verify.py` を先行実行し、`High=0`・解消可能 `Mid=0` を確認する（`--decision` 既定 `auto`・既定モデル `gemini-decision-2`、互換 `--decision1`、外部通信抑止時は `--decision off` / `--decision1 off`）:
+     `python tools/dada_verify.py --phase 3 --input docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md --profile sw205 --decision auto`
+   - **指摘 0 件ならリライト往復を省略**する。**PO指示による仕様更新・レビュー指摘修正・承認確定後**は、`python tools/style_check.py snapshot --input docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md --summary` でスナップショットを再取得する。指摘修正時の `REV101_Design.md` 更新は **`解決済（再確認待ち）` 止め** とし、`Closed` への更新は禁止する。
    - **表現推敲時のみ**既存スナップショットに対して `python tools/style_check.py verify --input docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md` を実行し意味保持（終了コード 0）を確認する（初回は先に `snapshot` を取る）。
    - **修正試行上限 2 回**: 2 回超過時は原文の `UNIT-ID`・`REQ-ID`・IF・数値・否定極性を優先保持して報告する。
-5. **完了確認**: 保存済み `SW205`・`SW105`・`SWP6` を読み直し、全 REQ 対応・循環依存なし・図表と本文の一致を確認してパスと要約のみ報告する。
+5. **完了確認**: 保存済み `SW205`・`SW105`・`SWP6` を読み直し、全 REQ 対応・循環依存なし・図表と本文の一致・スモーク観察（またはオフライン時 `TBD` 明記）と年度マスタ確認を確認してパスと要約のみ報告する。
 
 ## 2. 禁止事項
 - 実装コードの中身を設計書へ書く越権行為、および `SW105` にない機能の勝手な追加（スコープクリープ）。
-- 設計都合で `SWP6` のテスト項目・期待値を無断変更すること。
+- オフライン環境等での実通信なしでの API/DOM スキーマ推測確定（`TBD（Phase 4 実機スモークで確定）` 必須）。
+- 編集直後 `dada_verify.py` 先行確認前のレビュー依頼、`REV101_Design.md` の `Closed` 無断更新（`解決済（再確認待ち）` 止め）、設計都合での `SWP6` 無断変更。
 - 推敲による ID・IF・数値・否定極性の改変、3 回目以降の推敲強行、チャット全文二重出力。
 
 ## 3. 完了前の自己チェック
 - [ ] 思考過程3項目と末尾進行表示1行を出力したか
 - [ ] 従来型プログラム時にエージェント定義用指針を読み込まず、エージェント定義時は差分手順を適用したか
-- [ ] 全 `REQ-ID` が `UNIT-ID` に対応し、全 `TC-ID` が実行可能か
-- [ ] `dada_verify.py`（および必要時の局所修正＋`verify` 上限2回）で終了コード0を確認したか
+- [ ] 外部Web/API 最小1件スモーク観察（オフライン時は `TBD（Phase 4 実機スモークで確定）`）と年度依存マスタ確認を反映したか
+- [ ] 編集直後に `dada_verify.py` を先行実行して `High=0`・解消可能 `Mid=0`（および必要時 `verify` 上限2回）を確認し、`REV101` を `解決済（再確認待ち）` 止めにしているか

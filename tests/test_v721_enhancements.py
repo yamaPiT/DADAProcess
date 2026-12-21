@@ -143,8 +143,8 @@ class TestDecision1AutoAndFallbackUnit001Unit002(unittest.TestCase):
                     with redirect_stdout(out_dv):
                         rc_dv = dada_verify.main(["--root", str(root), "--input", str(doc), "--profile", "general", "--summary"])
 
-                # Assert (検証): 両CLIが on (api) で動作し終了コード 0/1 を返す
-                self.assertGreaterEqual(mock_open.call_count, 2)
+                # Assert (検証): 両CLIが on (api) で動作し終了コード 0/1 を返す（2回目はスライスキャッシュ命中によりAPI再呼出を省略可）
+                self.assertGreaterEqual(mock_open.call_count, 1)
                 self.assertIn(rc_lint, (0, 1))
                 self.assertIn("DECISION1_MODE=on (api)", out_lint.getvalue())
                 self.assertIn(rc_dv, (0, 1))

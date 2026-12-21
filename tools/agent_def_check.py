@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import json
 import re
 import sys
 from pathlib import Path
@@ -103,6 +104,27 @@ AGENTS_MD_REQUIRED_KEYWORDS = (
 )
 
 CARRYOVER_EV_RE = re.compile(r"^Carry-over（v\d+(?:\.\d+)+\s+Pass\s*/\s*影響なし）$")
+
+# ADR-002 準拠: eval_logs/*.json の必須12キー（UNIT-006 / REQ-004）
+EVAL_LOG_REQUIRED_KEYS = (
+    "ev_id",
+    "trial_index",
+    "definition_sha256",
+    "status",
+    "judge_source",
+    "score",
+    "needs_llm_judge",
+    "rubric_results",
+    "retries_used",
+    "output_chars",
+    "full_file_ref",
+    "error_summary",
+)
+
+# eval_logs/ 配下で禁止される作業中間ファイルの接尾辞・接頭辞（UNIT-006 / REQ-004）
+EVAL_WORK_TEMP_SUFFIXES = (".raw.txt", ".tmp.json", ".tmp")
+EVAL_WORK_TEMP_PREFIXES = ("prompt_",)
+EVAL_LOGS_ALLOWED_PLACEHOLDERS = (".gitkeep", ".keep")
 
 # 記入例・引用の行に現れるパスは、実在しないことが正常なので対象外とする
 EXAMPLE_LINE_HINTS = ("記入例", "例:", "例：", "（例", "(例")
@@ -554,9 +576,96 @@ def check_unit(root: Path) -> Section:
 # チェック4: 評価セットの記録
 # ---------------------------------------------------------------------------
 
+def _is_eval_work_artifact(filename: str) -> bool:
+    """
+    関数名：_is_eval_work_artifact
+    戻り値：作業中間ファイルまたは非JSON混入物に該当する場合は True、それ以外は False (bool)
+    引数：filename (str) - ファイル名（basename）
+    関数の概要：eval_logs/ へ混入してはならない作業中間ファイル（*.raw.txt, *.tmp.json, prompt_* 等）を判定する。
+    対応機能ID（トレーサビリティ）：UNIT-006 (REQ-004)
+    """
+    lowered = filename.lower()
+    if lowered in EVAL_LOGS_ALLOWED_PLACEHOLDERS:
+        return False
+    if lowered.startswith(EVAL_WORK_TEMP_PREFIXES):
+        return True
+    if lowered.endswith(EVAL_WORK_TEMP_SUFFIXES):
+        return True
+    if not lowered.endswith(".json"):
+        return True
+    return False
+
+
+def _check_eval_logs_dir(root: Path, sec: Section) -> None:
+    """
+    関数名：_check_eval_logs_dir
+    戻り値：なし
+    引数：root (Path) - リポジトリルート, sec (Section) - 指摘を追加する検査セクション
+    関数の概要：eval_logs/ ディレクトリ存在時に物理分離違反（中間作業ファイル混入・破損JSON・ADR-002必須12キー欠落）を検査する。
+    対応機能ID（トレーサビリティ）：UNIT-006 (REQ-004)
+    """
+    eval_logs_dir = root / "eval_logs"
+    if not eval_logs_dir.is_dir():
+        return
+
+    json_checked = 0
+    for path in sorted(eval_logs_dir.rglob("*")):
+        if not path.is_file():
+            continue
+        loc = rel(root, path)
+        name = path.name
+        if name.lower() in EVAL_LOGS_ALLOWED_PLACEHOLDERS:
+            continue
+
+        # 1. 作業中間ファイル（*.raw.txt, *.tmp.json, prompt_* 等）の混入検知
+        if _is_eval_work_artifact(name):
+            sec.add(
+                HIGH,
+                loc,
+                "eval_logs/ に作業中間ファイルまたは非JSONファイルが混入している: `{}`".format(name),
+                "生応答や中間ファイルは eval_work/ へ分離して移動し、eval_logs/ には採点済みJSONのみを残す",
+            )
+            continue
+
+        # 2. JSON 構文および ADR-002 必須12キーの検証
+        json_checked += 1
+        try:
+            raw_text = path.read_text(encoding="utf-8-sig")
+            parsed = json.loads(raw_text)
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            sec.add(
+                HIGH,
+                loc,
+                "eval_logs/ 配下のJSONファイルが構文破損している: {}".format(exc),
+                "破損したJSONを削除し、eval_harness.py --skip-existing で当該試行を再実行する",
+            )
+            continue
+
+        if not isinstance(parsed, dict):
+            sec.add(
+                HIGH,
+                loc,
+                "eval_logs/ 配下のJSONルートがオブジェクト（dict）ではない",
+                "ADR-002 準拠の12キーを持つ採点ログJSONへ修正または削除して再実行する",
+            )
+            continue
+
+        missing_keys = [k for k in EVAL_LOG_REQUIRED_KEYS if k not in parsed]
+        if missing_keys:
+            sec.add(
+                HIGH,
+                loc,
+                "eval_logs/ のJSONに ADR-002 必須12キーの欠落がある: {}".format(", ".join(missing_keys)),
+                "ADR-002 必須12キーをすべて記録するか、不正ファイルを削除し --skip-existing で再実行する",
+            )
+
+    sec.note("eval_logs/ 物理分離検査を実施（採点ログJSON {} 件を確認）。".format(json_checked))
+
+
 def check_eval(root: Path) -> Section:
-    """SWP6の評価IDと eval_report.md の記録・Carry-over 書式・1回試行禁止を検査する（UNIT-006 / REQ-005）。"""
+    """SWP6の評価IDと eval_report.md の記録・Carry-over 書式・1回試行禁止・eval_logs/ 物理分離を検査する（UNIT-006 / REQ-004, REQ-005）。"""
     sec = Section("4. 評価セット（Eval Dataset）の記録")
+    _check_eval_logs_dir(root, sec)
     swp6 = find_artifact(root, "SWP6")
     if swp6 is None:
         sec.note("SWP6 が未作成のためスキップした（Phase 2 開始前であれば正常）。")

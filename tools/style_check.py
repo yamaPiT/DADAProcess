@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 DADA Process 日本語推敲・AI-Slop検出・意味保持検証ツール (style_check.py)
-対応ユニット: UNIT-002 (REQ-001, REQ-003, REQ-006) / DADAプロセス v7.2.0
+対応ユニット: UNIT-002 (REQ-001, REQ-002, REQ-003, REQ-006) / DADAプロセス v7.2.0
 
 目的:
     1. AIエージェント特有の「AIっぽい不自然な日本語（AI-Slop）」や「構造的な読みにくさ」を
@@ -23,6 +23,7 @@ DADA Process 日本語推敲・AI-Slop検出・意味保持検証ツール (styl
     python tools/style_check.py lint --input <md_path> [--summary]
     python tools/style_check.py snapshot --input <md_path> [--summary]
     python tools/style_check.py verify --input <md_path> [--summary]
+    ※ --input は共通エイリアス --file / 互換エイリアス --target でも指定可能（同時指定不可）。
 
 終了コード:
     0 = 問題なし（または verify で意味保持を確認）
@@ -672,6 +673,20 @@ def verify_against_snapshot(md_path: Path) -> Tuple[List[str], List[str], str]:
 # CLI エントリポイント
 # ---------------------------------------------------------------------------
 
+def _add_input_alias_group(subparser: argparse.ArgumentParser, help_text: str) -> None:
+    """
+    関数名：_add_input_alias_group
+    戻り値：なし
+    引数：subparser (argparse.ArgumentParser) - サブコマンドパーサ, help_text (str) - --input のヘルプ文言
+    関数の概要：--input（正本）および互換エイリアス --file / --target を同時排他グループ（必須・dest='input'）で登録する。
+    対応機能ID（トレーサビリティ）：UNIT-002 (REQ-002)
+    """
+    group = subparser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--input", dest="input", help=help_text)
+    group.add_argument("--file", dest="input", help="共通エイリアス（--input と同義）")
+    group.add_argument("--target", dest="input", help="互換エイリアス（--input と同義）")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="DADA Process 日本語推敲・AI-Slop検出・意味保持検証ツール v7.2.0 (style_check.py)"
@@ -680,17 +695,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     # lint
     p_lint = sub.add_parser("lint", help="AIっぽい不自然な日本語（AI-Slop）や長文・冗長表現を機械検出する")
-    p_lint.add_argument("--input", required=True, help="検査対象Markdownファイルパス (.md)")
+    _add_input_alias_group(p_lint, "検査対象Markdownファイルパス (.md)")
     p_lint.add_argument("--summary", action="store_true", help="1行サマリのみ出力する")
 
     # snapshot
     p_snap = sub.add_parser("snapshot", help="推敲前の意味シグネチャ（ID・数値・見出し・表・否定極性）を保存する")
-    p_snap.add_argument("--input", required=True, help="対象Markdownファイルパス (.md)")
+    _add_input_alias_group(p_snap, "対象Markdownファイルパス (.md)")
     p_snap.add_argument("--summary", action="store_true", help="1行サマリのみ出力する")
 
     # verify
     p_ver = sub.add_parser("verify", help="推敲後の文書が推敲前の意味シグネチャを保持しているか検証する")
-    p_ver.add_argument("--input", required=True, help="推敲後のMarkdownファイルパス (.md)")
+    _add_input_alias_group(p_ver, "推敲後のMarkdownファイルパス (.md)")
     p_ver.add_argument("--summary", action="store_true", help="1行サマリのみ出力する")
 
     return parser

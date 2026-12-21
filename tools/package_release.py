@@ -2,18 +2,19 @@
 # -*- coding: utf-8 -*-
 """
 ファイル名：tools/package_release.py
-バージョン番号：1.1.0
+バージョン番号：1.2.0
 作成日：2026-12-06
-更新日：2026-12-08
+更新日：2026-12-20
 プログラマ名：DADA Programmer Agent
 ファイルの概要：
     DADAProcess 開発リポジトリから DADA 開発用資産・機密・一時ファイルおよび
     Git Worktree の .git ファイルを除外し、配布用案内文書（docs/dist/README_DIST.md）、
     ライセンス文書（docs/dist/LICENSE_DIST.txt）、および任意のマッピング指定（--map）・
-    設定ファイル（--config）・配布プリセット（--preset）を適用したクリーンな
-    エンドユーザー配布用 ZIP アーカイブを生成する汎用 CLI ツール。
+    設定ファイル（--config）・配布プリセット（--preset）・固定名ZIP出力（--fixed-output）・
+    直下マニュアルPDF検証（--require-manual）・未署名スクリプト阻止（--forbid-unsigned-scripts）・
+    事前安全監査連携（--audit）を適用したクリーンな配布用 ZIP アーカイブを生成する汎用 CLI ツール。
 対応機能ID（トレーサビリティ）：
-    UNIT-001 (REQ-001, REQ-002) / 互換: UNIT-003 (v7.2.3 REQ-003)
+    UNIT-001 (REQ-001, REQ-002) / UNIT-003 (v7.2.3 REQ-003) / UNIT-008 (REQ-006)
 
 終了コード：
     0 = 成功（ZIP 生成またはドライラン完了）
@@ -25,13 +26,23 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import hashlib
 import json
 import os
+import shutil
 import sys
 import uuid
 import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+try:
+    import release_audit
+except ImportError:
+    try:
+        from tools import release_audit  # type: ignore
+    except ImportError:
+        release_audit = None  # type: ignore
 
 
 # ---------------------------------------------------------------------------
@@ -59,7 +70,7 @@ DEFAULT_EXCLUDED_DADA_SKILLS = frozenset({
     "unit-test-generator",
 })
 
-# 既定で除外する DADA 標準ツール 14 ファイル（tools/<name>）
+# 既定で除外する DADA 標準ツール 17 ファイル（tools/<name>）
 DEFAULT_EXCLUDED_DADA_TOOLS = frozenset({
     "agent_def_check.py",
     "asdoq_dictionary.json",
@@ -70,9 +81,12 @@ DEFAULT_EXCLUDED_DADA_TOOLS = frozenset({
     "dada_metrics.py",
     "dada_regression.py",
     "dada_verify.py",
+    "eval_harness.py",
     "export_skillset.py",
     "office_io.py",
     "package_release.py",
+    "release_audit.py",
+    "setup_adapter.py",
     "style_check.py",
     "README.md",
 })
@@ -122,6 +136,13 @@ DEFAULT_EXCLUDED_SUFFIXES = frozenset({
     ".pyc",
 })
 
+# 未署名スクリプト・実行ファイル判定用拡張子集合（--forbid-unsigned-scripts で阻止対象）
+UNSIGNED_SCRIPT_SUFFIXES = frozenset({
+    ".bat",
+    ".ps1",
+    ".exe",
+})
+
 # --include および --map で明示指定されても誤同梱を拒否する禁止名称集合
 FORBIDDEN_INCLUDE_NAMES = frozenset({
     ".env",
@@ -149,9 +170,13 @@ END_USER_EXCLUDED_DOCS_DIRS = frozenset({
 # 既定の配布設定ファイル相対パスおよび許可キー集合
 DEFAULT_CONFIG_REL = "docs/dist/release_config.json"
 ALLOWED_CONFIG_KEYS = frozenset({
+    "_comment",
     "dist_readme",
     "dist_license",
     "output",
+    "fixed_output",
+    "require_manual",
+    "forbid_unsigned_scripts",
     "preset",
     "include",
     "exclude",
@@ -296,6 +321,22 @@ def load_release_config(
                 raise ValueError(f"配布設定ファイル '{str_key}' は空でない文字列である必要があります。")
             normalized[str_key] = val.strip()
 
+    if "fixed_output" in parsed:
+        fixed_val = parsed["fixed_output"]
+        if fixed_val is None:
+            normalized["fixed_output"] = None
+        elif not isinstance(fixed_val, str) or not fixed_val.strip():
+            raise ValueError("配布設定ファイル 'fixed_output' は空でない文字列または null である必要があります。")
+        else:
+            normalized["fixed_output"] = fixed_val.strip()
+
+    for bool_key in ("require_manual", "forbid_unsigned_scripts"):
+        if bool_key in parsed:
+            bool_val = parsed[bool_key]
+            if not isinstance(bool_val, bool):
+                raise ValueError(f"配布設定ファイル '{bool_key}' は真偽値 (true/false) である必要があります。")
+            normalized[bool_key] = bool_val
+
     if "preset" in parsed and parsed["preset"] is not None:
         preset_val = parsed["preset"]
         if not isinstance(preset_val, str) or preset_val not in VALID_PRESETS:
@@ -431,6 +472,7 @@ def collect_release_entries(
     extra_excludes: Optional[Sequence[str]] = None,
     extra_maps: Optional[Sequence[Tuple[str, str]]] = None,
     preset: str = "standard",
+    extra_output_paths: Optional[Sequence[Path]] = None,
 ) -> Tuple[List[Tuple[Path, str]], int]:
     """
     関数名：collect_release_entries
@@ -444,8 +486,9 @@ def collect_release_entries(
         extra_excludes - 追加除外パターン列
         extra_maps - 任意リネーム配置 (src_rel, dst_rel) タプル列
         preset - 配布プリセット ('standard' | 'end-user')
+        extra_output_paths - 固定名ZIP等の追加出力先パス列（自己巻き込み除外用）
     関数の概要：DADA 開発用資産・.git ファイルを除外しつつ成果物・リネーム配布文書・--map エントリを収集し検証する。
-    対応機能ID（トレーサビリティ）：UNIT-001 (REQ-001, REQ-002)
+    対応機能ID（トレーサビリティ）：UNIT-001 (REQ-001, REQ-002) / UNIT-008 (REQ-006)
     """
     if preset not in VALID_PRESETS:
         raise ReleaseValidationError(f"不正な配布プリセットです: {preset}")
@@ -456,7 +499,12 @@ def collect_release_entries(
     readme_src = _resolve_dist_doc(root_resolved, dist_readme, "配布用 README")
     license_src = _resolve_dist_doc(root_resolved, dist_license, "配布用 LICENSE")
 
-    out_resolved = output_zip.resolve() if output_zip is not None else None
+    excluded_output_paths = set()
+    if output_zip is not None:
+        excluded_output_paths.add(output_zip.resolve())
+    for extra_out in (extra_output_paths or ()):
+        if extra_out is not None:
+            excluded_output_paths.add(extra_out.resolve())
     excludes_list = list(extra_excludes or [])
 
     # 0. --map 指定の事前検証・ソース実体解決・重複チェック
@@ -541,8 +589,8 @@ def collect_release_entries(
             if f_full.is_symlink() and not _is_within(f_res, root_resolved):
                 raise ReleaseValidationError(f"ルート外へ向くシンボリックリンクを検出しました: {f_full}")
 
-            # 出力先 ZIP 自身および一時ファイルは収集カウントから完全にスキップ（自己巻き込み防止）
-            if out_resolved is not None and f_res == out_resolved:
+            # 出力先 ZIP（バージョン付・固定名）自身および一時ファイルは収集カウントから完全にスキップ（自己巻き込み防止）
+            if f_res in excluded_output_paths:
                 continue
             if fname.startswith(TEMP_ZIP_PREFIX) and fname.endswith(".zip"):
                 continue
@@ -580,7 +628,7 @@ def collect_release_entries(
             continue
         if _matches_exclude_pattern(rel_inc, excludes_list):
             continue
-        if out_resolved is not None and inc_res == out_resolved:
+        if inc_res in excluded_output_paths:
             continue
         collected.setdefault(rel_inc, inc_res)
 
@@ -602,6 +650,129 @@ def collect_release_entries(
     entries.append((license_src, "LICENSE"))
     entries.sort(key=lambda item: item[1])
     return entries, excluded_count
+
+
+def _validate_manual_pdf(entries: Sequence[Tuple[Path, str]]) -> None:
+    """
+    関数名：_validate_manual_pdf
+    戻り値：None
+    引数：entries - (実ファイルパス, ZIP内相対パス) の列
+    関数の概要：ZIP 直下に利用者向けマニュアルPDF (*.pdf) が1件以上含まれているかを検証する。
+    対応機能ID（トレーサビリティ）：UNIT-008 (REQ-006)
+    """
+    # ZIP 直下（ディレクトリ区切り '/' を含まない）に拡張子 .pdf が存在するか確認する
+    has_root_pdf = any(
+        "/" not in arcname and arcname.lower().endswith(".pdf")
+        for _, arcname in entries
+    )
+    if not has_root_pdf:
+        raise ReleaseValidationError(
+            "ZIP 直下に利用者向けマニュアルPDF (*.pdf) が見つかりません。"
+            "ZIP 直下へマニュアルPDFを配置または --map で配置してから再実行してください。"
+        )
+
+
+def _check_unsigned_scripts(entries: Sequence[Tuple[Path, str]], forbid: bool) -> List[str]:
+    """
+    関数名：_check_unsigned_scripts
+    戻り値：List[str]（検出された未署名スクリプト・実行ファイルの ZIP 内相対パス一覧）
+    引数：entries - (実ファイルパス, ZIP内相対パス) の列 / forbid - True 時は終了コード 1 相当で拒否
+    関数の概要：同梱候補に含まれる .bat / .ps1 / .exe ファイルを検出し、禁止時は拒否、未指定時は警告出力する。
+    対応機能ID（トレーサビリティ）：UNIT-008 (REQ-006)
+    """
+    found = [
+        arcname
+        for src_path, arcname in entries
+        if (
+            Path(arcname).suffix.lower() in UNSIGNED_SCRIPT_SUFFIXES
+            or src_path.suffix.lower() in UNSIGNED_SCRIPT_SUFFIXES
+        )
+    ]
+    if found:
+        listed = ", ".join(found)
+        if forbid:
+            raise ReleaseValidationError(
+                f"未署名スクリプト・実行ファイル (.bat/.ps1/.exe) の同梱は禁止されています: {listed}"
+            )
+        _safe_print(
+            f"[WARN] 未署名スクリプト・実行ファイル (.bat/.ps1/.exe) が同梱候補に含まれています: {listed}",
+            sys.stderr,
+        )
+    return found
+
+
+def _run_release_audit(root_path: Path) -> None:
+    """
+    関数名：_run_release_audit
+    戻り値：None
+    引数：root_path - 監査対象プロジェクトルート
+    関数の概要：UNIT-007 (release_audit.audit_repository) を呼び出し、違反検知時は ZIP 生成を中止する。
+    対応機能ID（トレーサビリティ）：UNIT-008 (REQ-006)
+    """
+    if release_audit is None:
+        raise ValueError("release_audit モジュールを読み込めないため --audit を実行できません。")
+
+    try:
+        audit_result = release_audit.audit_repository(root_path, scope="all")
+    except Exception as exc:
+        if type(exc).__name__ == "AuditInputError":
+            raise ValueError(str(exc)) from exc
+        raise
+
+    if not audit_result.get("passed", False):
+        findings = audit_result.get("findings", [])
+        # 生機密値を露出させないよう、パスと種別詳細のみ要約する
+        preview_items = [
+            f"{item.get('path', '?')} ({item.get('detail', item.get('category', 'violation'))})"
+            for item in findings[:5]
+        ]
+        more_count = len(findings) - len(preview_items)
+        more_suffix = f" ほか {more_count} 件" if more_count > 0 else ""
+        raise ReleaseValidationError(
+            f"release_audit により {len(findings)} 件の違反を検知したため ZIP 生成を中止しました: "
+            f"{'; '.join(preview_items)}{more_suffix}"
+        )
+
+
+def _compute_sha256(file_path: Path) -> str:
+    """
+    関数名：_compute_sha256
+    戻り値：str（64桁小文字16進 SHA-256 ダイジェスト）
+    引数：file_path - ハッシュ算出対象ファイルパス
+    関数の概要：生成済み配布 ZIP ファイルの SHA-256 ハッシュを算出する。
+    対応機能ID（トレーサビリティ）：UNIT-008 (REQ-006)
+    """
+    digest = hashlib.sha256()
+    with file_path.open("rb") as fp:
+        while True:
+            chunk = fp.read(65536)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _copy_file_atomic(src_path: Path, dst_path: Path) -> None:
+    """
+    関数名：_copy_file_atomic
+    戻り値：None
+    引数：src_path - コピー元ZIPパス / dst_path - コピー先固定名ZIPパス
+    関数の概要：一時ファイル経由の原子的置換により、元ZIPと同一 SHA-256 内容の固定名ZIPを出力する。
+    対応機能ID（トレーサビリティ）：UNIT-008 (REQ-006)
+    """
+    if src_path.resolve() == dst_path.resolve():
+        return
+    dst_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = dst_path.parent / f"{TEMP_ZIP_PREFIX}{os.getpid()}_{uuid.uuid4().hex[:8]}.zip"
+    try:
+        shutil.copyfile(str(src_path), str(tmp_path))
+        os.replace(str(tmp_path), str(dst_path))
+    finally:
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
 
 
 def build_release_zip(entries: Sequence[Tuple[Path, str]], output_zip: Path) -> None:
@@ -639,7 +810,34 @@ def build_parser() -> argparse.ArgumentParser:
         description="DADA開発用資産・.gitファイルを除外し、配布用文書や任意マッピングを同梱した配布 ZIP を生成する。"
     )
     parser.add_argument("--root", default=".", help="配布対象プロジェクトのルートディレクトリ（既定: .）")
-    parser.add_argument("--output", default=None, help="出力先 ZIP パス（既定: dist/<root_name>_release.zip）")
+    parser.add_argument(
+        "--output",
+        default=None,
+        help="出力先 ZIP パス（既定: dist/<root_name>_release.zip）",
+    )
+    parser.add_argument(
+        "--fixed-output",
+        default=None,
+        help="バージョン付 ZIP と同一内容（同一 SHA-256）を同時出力する固定名 ZIP パス",
+    )
+    parser.add_argument(
+        "--require-manual",
+        action="store_true",
+        default=False,
+        help="ZIP 直下に利用者向けマニュアルPDF (*.pdf) が1件以上含まれることを必須検証する",
+    )
+    parser.add_argument(
+        "--forbid-unsigned-scripts",
+        action="store_true",
+        default=False,
+        help="同梱候補に .bat / .ps1 / .exe が含まれる場合に ZIP 生成を拒否する",
+    )
+    parser.add_argument(
+        "--audit",
+        action="store_true",
+        default=False,
+        help="ZIP 生成前に release_audit.audit_repository による安全監査を実行する",
+    )
     parser.add_argument(
         "--dist-readme",
         default=None,
@@ -703,7 +901,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     戻り値：int（終了コード 0=成功 / 1=検証エラー / 2=実行・引数・設定エラー）
     引数：argv - コマンドライン引数リスト（省略時は sys.argv[1:]）
     関数の概要：設定読込・検証・収集・ZIP出力および要約表示を行う。
-    対応機能ID（トレーサビリティ）：UNIT-001 (REQ-001, REQ-002)
+    対応機能ID（トレーサビリティ）：UNIT-001 (REQ-001, REQ-002) / UNIT-008 (REQ-006)
     """
     parser = build_parser()
     try:
@@ -718,10 +916,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
 
     try:
+        # 1. 設定 JSON 読込と CLI 指定値優先によるパラメータ解決
         cfg = load_release_config(root_path, config_arg=args.config, no_config=args.no_config)
         dist_readme_str = args.dist_readme or cfg.get("dist_readme") or "docs/dist/README_DIST.md"
         dist_license_str = args.dist_license or cfg.get("dist_license") or "docs/dist/LICENSE_DIST.txt"
         preset = args.preset or cfg.get("preset") or "standard"
+        require_manual = bool(args.require_manual or cfg.get("require_manual", False))
+        forbid_unsigned = bool(args.forbid_unsigned_scripts or cfg.get("forbid_unsigned_scripts", False))
 
         if args.output:
             out_zip = Path(args.output)
@@ -732,11 +933,22 @@ def main(argv: Optional[List[str]] = None) -> int:
             resolved_name = root_path.resolve().name if root_path.exists() else (root_path.name or "release")
             out_zip = root_path / "dist" / f"{resolved_name}_release.zip"
 
+        if args.fixed_output is not None:
+            if not args.fixed_output.strip():
+                raise ValueError("--fixed-output に空のパスは指定できません。")
+            fixed_zip: Optional[Path] = Path(args.fixed_output.strip())
+        elif cfg.get("fixed_output"):
+            cfg_fixed = Path(cfg["fixed_output"])
+            fixed_zip = cfg_fixed if cfg_fixed.is_absolute() else (root_path / cfg_fixed)
+        else:
+            fixed_zip = None
+
         combined_includes = list(cfg.get("include", [])) + list(args.include)
         combined_excludes = list(cfg.get("exclude", [])) + list(args.exclude)
         raw_maps = list(cfg.get("map_specs", [])) + list(args.map)
         parsed_maps = [parse_map_spec(spec) for spec in raw_maps]
 
+        # 2. 同梱エントリ収集と各種事前検証（失敗時は ZIP 未生成で終了コード 1）
         entries, excluded_cnt = collect_release_entries(
             root=root_path,
             dist_readme=Path(dist_readme_str),
@@ -746,8 +958,19 @@ def main(argv: Optional[List[str]] = None) -> int:
             extra_excludes=combined_excludes,
             extra_maps=parsed_maps,
             preset=preset,
+            extra_output_paths=[fixed_zip] if fixed_zip is not None else None,
         )
 
+        if require_manual:
+            _validate_manual_pdf(entries)
+
+        _check_unsigned_scripts(entries, forbid=forbid_unsigned)
+
+        if args.audit:
+            _run_release_audit(root_path)
+
+        # 3. ドライラン表示または原子的 ZIP 生成・固定名 ZIP 同時出力
+        sha256_hex: Optional[str] = None
         if args.dry_run:
             if not args.summary:
                 for _, arcname in entries:
@@ -755,12 +978,23 @@ def main(argv: Optional[List[str]] = None) -> int:
             mode_label = "dry-run"
         else:
             build_release_zip(entries, out_zip)
+            sha256_hex = _compute_sha256(out_zip)
+            if fixed_zip is not None:
+                _copy_file_atomic(out_zip, fixed_zip)
             mode_label = "build"
 
-        summary_line = (
-            f"PACKAGE-RELEASE: OK | mode={mode_label} | "
-            f"included={len(entries)} | excluded={excluded_cnt} | output={out_zip.as_posix()}"
-        )
+        # 4. 1行要約の出力（SHA-256 および fixed_output を含む）
+        summary_parts = [
+            "PACKAGE-RELEASE: OK",
+            f"mode={mode_label}",
+            f"included={len(entries)}",
+            f"excluded={excluded_cnt}",
+            f"output={out_zip.as_posix()}",
+            f"fixed_output={fixed_zip.as_posix() if fixed_zip is not None else 'none'}",
+        ]
+        if sha256_hex is not None:
+            summary_parts.append(f"sha256={sha256_hex}")
+        summary_line = " | ".join(summary_parts)
         _safe_print(summary_line, sys.stdout)
         return 0
 

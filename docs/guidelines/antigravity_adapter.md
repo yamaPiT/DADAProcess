@@ -1,4 +1,4 @@
-<!-- UNIT-006 / REQ-001 (既存: UNIT-011 / REQ-002, REQ-007, REQ-008 | UNIT-005 / REQ-004) -->
+<!-- UNIT-006 / REQ-001 | UNIT-011 / REQ-003, REQ-004, REQ-008 (既存: REQ-002, REQ-007 | UNIT-005 / REQ-004) -->
 
 # Antigravity 最適化アダプター（ポータブルコア分離層）
 
@@ -51,6 +51,21 @@
    - 再開後の機械検証には **`python tools/dada_verify.py`** を用います（既定の SHA-256 キャッシュ ON により未変更ファイルの再走査や不要な API 再通信を省略でき、全件の強制フル実行が必要な場合のみ `--no-cache` を指定します）。
 3. **台帳更新漏れ時の復旧手順**:
    - クオータ到達や強制中断により `docs/process/impl_progress.md` の更新が抜けて実態と乖離した場合は、ワークスペース内の実ファイル一覧（実装コードおよび `tests/` テスト）と `SW205` のユニット一覧を照合し、該当ユニットの単体テストを実行して合格実績を確認したうえで台帳を最新化してから未完了ステージを再開します。
+4. **プロンプトキャッシュ最適化と通常 Phase 4・2 周目レビューでの活用**:
+   - サブエージェント委譲・`run_workflow`・通常セッションのいずれにおいても、憲法・ガイド・承認済み仕様スライス等の **静的プレフィックスを会話先頭に固定配置** し、動的ログ・差分・テスト出力を末尾へ配置してキャッシュヒット率を最大化する。
+   - 中断復帰時だけでなく、**通常の Phase 4 実装および 2 周目レビュー** でも `python tools/dada_impact.py extract --ids <UNIT-ID>` と `python tools/dada_check.py status --open-only --summary` を積極活用し、変更・未解決箇所のみを抽出して再読込コストを削減する。
+
+### 4.1 評価ハーネス 5 原則（`tools/eval_harness.py` 運用規約）
+エージェント定義の多試行評価を `invoke_subagent` / `run_workflow` 等と組み合わせて実行する際は、以下 5 原則を遵守する（`docs/guidelines/agent_def_phase_addon.md`・`docs/guidelines/model_allocation_guide.md` と統一）。
+
+1. **`skip_existing` レジューム**: `--skip-existing` により既存の `eval_logs/` ログを保持し、正常採点済かつ定義ハッシュ一致の試行のみスキップする。`FAIL (harness_error)` と定義ハッシュ不一致の試行は再実行する。
+2. **EV 単位バッチ独立 Judge ＋ `gemini-decision-2` 0/1 ルーブリック 1 次採点（`ADR-002`）**: `--judge-mode decision2_first`（ほか `ev_batch` / `per_trial`）により 1 EV 単位の独立 Judge と `gemini-decision-2` 1 次採点を行う。`passed == 0` が 1 件以上あれば即 `FAIL` を優先し、`score >= 0.85` で合格（`PASS`）、`score <= 0.15` で不合格（`FAIL`）、中間帯（`0.15 < score < 0.85`）のみ `needs_llm_judge` として上位推論層 Judge へ委譲する。
+3. **局所エラー保護 ＋ 最大 1 回リトライ**: ハーネス例外時はバッチ全体を停止せず `--max-retries`（既定 `1`、範囲 `0〜1`）まで再試行し、再失敗時は該当試行のみ `FAIL (harness_error)` と記録して残試行を完走する。
+4. **マルチターン長文連携**: `--max-output-chars` は既定 `16000`（最小 `8001`）とし、4,000 字切断を禁止する。超過時は `--full-file-ref`（既定 `True`、超過時は自動切替で無効化不可）でファイル全文参照へ自動切替する。
+5. **領域の物理分離**: `eval_logs/`（採点済み JSON 専用）と `eval_work/`（生応答・中間物専用）を必ず別ディレクトリへ分離する（同一パス指定は終了コード `2`、混入は終了コード `1`）。
+
+- **標準実行例（`SW205` 表 5-5 一致）**:
+  `python tools/eval_harness.py --cases docs/process/eval_cases.json --logs-dir eval_logs --work-dir eval_work --skip-existing --judge-mode decision2_first --summary`
 
 ## 5. 非 Antigravity 環境でのフォールバック手順
 `invoke_subagent`、`run_workflow`、`/swarm` が不在の環境（Antigravity IDE、Claude Code 互換環境、Grok Build（旧 Cursor）、Codex、GitHub Copilot 等）では**エラー停止せず以下へ切り替える**。

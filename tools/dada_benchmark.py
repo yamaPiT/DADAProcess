@@ -11,7 +11,7 @@
     --compare-logs と --degrade-log によりサンプル課題のマイナ改訂コスト削減率（>= 40.0%）および
     3 種デグレード検出力比較を判定し、docs/process/revision_benchmark_report.md へ出力する。
 対応機能ID（トレーサビリティ）：
-    UNIT-011 (REQ-010) / 互換: UNIT-007
+    UNIT-006 (REQ-008) / 既存: UNIT-011 (REQ-010) / 互換: UNIT-007
 """
 
 from __future__ import annotations

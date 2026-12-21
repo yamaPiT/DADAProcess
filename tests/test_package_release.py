@@ -2,20 +2,23 @@
 # -*- coding: utf-8 -*-
 """
 ファイル名：tests/test_package_release.py
-バージョン番号：1.0.0
+バージョン番号：1.1.0
 作成日：2026-12-06
+更新日：2026-12-20
 プログラマ名：DADA Programmer Agent
 ファイルの概要：
-    DADAプロセス v7.2.3 改訂における UNIT-003 (tools/package_release.py) の
+    DADAプロセス v7.2.3 / v7.3.0 改訂における UNIT-001 / UNIT-003 / UNIT-008 (tools/package_release.py) の
     汎用配布 ZIP 生成機能（既定除外確定集合、README_DIST/LICENSE_DIST リネーム格納、
     自己巻き込み防止、ドライラン・追加同梱/除外、異常系終了コード 1/2・原子的置換、
-    500 ファイル 5 秒以内性能、および BOM/cp932/UTF-8 互換）を検証する単体テストスイート。
+    500 ファイル 5 秒以内性能、BOM/cp932/UTF-8 互換、および固定名ZIP同時出力・
+    直下マニュアルPDF必須検証・未署名スクリプト阻止・release_audit 連携）を検証する単体テストスイート。
 対応機能ID（トレーサビリティ）：
-    UNIT-001, UNIT-003 (REQ-001, REQ-002, REQ-003) / TC-001, TC-002, TC-003, TC-008, TC-009, TC-010, TC-014
+    UNIT-001, UNIT-003, UNIT-008 (REQ-001, REQ-002, REQ-003, REQ-006) / TC-001, TC-002, TC-003, TC-008, TC-009, TC-010, TC-014, TC-022, TC-023
 """
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -500,6 +503,252 @@ class TestPackageReleaseUnit003(unittest.TestCase):
                 self.assertIn("tests/test_custom.py", names_nc)
 
             self.assertEqual(err_codes, [2, 2, 2])
+
+
+class TestPackageReleaseUnit008(unittest.TestCase):
+    """UNIT-008 (REQ-006): 固定名ZIP同時出力・直下PDF検証・未署名スクリプト阻止・audit連携テスト。"""
+
+    @staticmethod
+    def _sha256(path: Path) -> str:
+        """テスト検証用にファイルの SHA-256 hex digest を計算する。"""
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    @staticmethod
+    def _create_clean_audit_project(root: Path) -> None:
+        """release_audit の違反対象（.env / __pycache__ / .pyc 等）を含まないクリーンな模擬案件を構築する。"""
+        (root / "src").mkdir(parents=True, exist_ok=True)
+        (root / "src" / "main.py").write_text("print('clean')\n", encoding="utf-8")
+        (root / "docs" / "dist").mkdir(parents=True, exist_ok=True)
+        (root / "docs" / "dist" / "README_DIST.md").write_text("# Dist README\n", encoding="utf-8")
+        (root / "docs" / "dist" / "LICENSE_DIST.txt").write_text("MIT License\n", encoding="utf-8")
+        (root / "manual.pdf").write_bytes(b"%PDF-1.4\n%clean manual\n")
+
+    def test_tc022_new_config_keys_cli_override_fixed_output_manual_pdf_and_tool_exclusions(self) -> None:
+        """TC-022 (UNIT-008 / REQ-006): 新規3キー設定読込・CLI優先・固定名ZIP同一SHA-256・直下PDF検証・新規3ツール除外を検証する。"""
+        # Arrange (準備): 新規ツール3本・直下PDF・新規3キー設定JSONを持つ模擬リポジトリと不正型JSONを作成する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = Path(tmpdir)
+            root = base / "proj_tc022"
+            root.mkdir()
+            _create_mock_project(root)
+            for new_tool in ("eval_harness.py", "release_audit.py", "setup_adapter.py"):
+                (root / "tools" / new_tool).write_text(f"# {new_tool}\n", encoding="utf-8")
+            (root / "USER_MANUAL.pdf").write_bytes(b"%PDF-1.4\n%manual\n")
+
+            cfg_path = root / "docs" / "dist" / "release_config.json"
+            cfg_path.write_text(
+                json.dumps(
+                    {
+                        "output": "dist/v1.0.0_release.zip",
+                        "fixed_output": "dist/cfg_latest.zip",
+                        "require_manual": True,
+                        "forbid_unsigned_scripts": False,
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                ),
+                encoding="utf-8",
+            )
+
+            # 不正型設定JSON 4パターン（fixed_output不正型/空文字、require_manual不正型、forbid_unsigned_scripts不正型）
+            bad_cfg_paths = []
+            for idx, payload in enumerate(
+                [
+                    {"fixed_output": 123},
+                    {"fixed_output": "   "},
+                    {"require_manual": "true"},
+                    {"forbid_unsigned_scripts": 1},
+                ]
+            ):
+                p = base / f"bad_cfg_{idx}.json"
+                p.write_text(json.dumps(payload), encoding="utf-8")
+                bad_cfg_paths.append(p)
+
+            # 直下PDF不在プロジェクト（docs/artifacts/manual.pdf のみ存在）
+            root_no_pdf = base / "proj_no_pdf"
+            root_no_pdf.mkdir()
+            _create_mock_project(root_no_pdf)
+            no_pdf_out = base / "no_pdf_v1.zip"
+            no_pdf_fixed = base / "no_pdf_latest.zip"
+
+            cli_fixed = base / "cli_override_latest.zip"
+            dry_out_zip = base / "dry_v1.zip"
+            dry_fixed_zip = base / "dry_latest.zip"
+
+            # Act (実行): (1) 設定JSON自動読込ビルドの実行・検証
+            out_cfg = io.StringIO()
+            with redirect_stdout(out_cfg):
+                rc_cfg = package_release.main(["--root", str(root)])
+
+            # Assert (検証): 同一SHA-256・サマリ必須項目・新規3ツール除外を確認
+            self.assertEqual(rc_cfg, 0)
+            ver_zip = root / "dist" / "v1.0.0_release.zip"
+            cfg_fixed_zip = root / "dist" / "cfg_latest.zip"
+            self.assertTrue(ver_zip.is_file())
+            self.assertTrue(cfg_fixed_zip.is_file())
+            expected_sha = self._sha256(ver_zip)
+            self.assertEqual(self._sha256(cfg_fixed_zip), expected_sha)
+            self.assertIn(f"sha256={expected_sha}", out_cfg.getvalue())
+            self.assertIn(f"fixed_output={cfg_fixed_zip.as_posix()}", out_cfg.getvalue())
+
+            with zipfile.ZipFile(str(ver_zip), "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn("USER_MANUAL.pdf", names)
+                self.assertNotIn("tools/eval_harness.py", names)
+                self.assertNotIn("tools/release_audit.py", names)
+                self.assertNotIn("tools/setup_adapter.py", names)
+                self.assertIn("tools/custom_helper.py", names)
+
+            # Act (実行): (2) CLI --fixed-output 優先上書き (3) --dry-run (4) PDF不在拒否 (5) 不正型設定JSON
+            cfg_fixed_zip.unlink()
+            out_cli = io.StringIO()
+            with redirect_stdout(out_cli):
+                rc_cli = package_release.main([
+                    "--root", str(root),
+                    "--fixed-output", str(cli_fixed),
+                    "--require-manual",
+                ])
+
+            out_dry = io.StringIO()
+            with redirect_stdout(out_dry):
+                rc_dry = package_release.main([
+                    "--root", str(root),
+                    "--output", str(dry_out_zip),
+                    "--fixed-output", str(dry_fixed_zip),
+                    "--dry-run",
+                ])
+
+            err_no_pdf = io.StringIO()
+            with redirect_stderr(err_no_pdf), redirect_stdout(io.StringIO()):
+                rc_no_pdf = package_release.main([
+                    "--root", str(root_no_pdf),
+                    "--output", str(no_pdf_out),
+                    "--fixed-output", str(no_pdf_fixed),
+                    "--require-manual",
+                ])
+
+            bad_cfg_codes = []
+            for p in bad_cfg_paths:
+                with redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
+                    bad_cfg_codes.append(
+                        package_release.main(["--root", str(root), "--config", str(p)])
+                    )
+
+            # Assert (検証): CLI優先上書き・dry-run未生成・PDF不在1・不正型2を確認
+            self.assertEqual(rc_cli, 0)
+            self.assertTrue(cli_fixed.is_file())
+            self.assertFalse(cfg_fixed_zip.exists())
+            self.assertEqual(self._sha256(cli_fixed), self._sha256(ver_zip))
+            self.assertIn(f"fixed_output={cli_fixed.as_posix()}", out_cli.getvalue())
+
+            # --dry-run 時は固定名ZIPも生成されないこと
+            self.assertEqual(rc_dry, 0)
+            self.assertFalse(dry_out_zip.exists())
+            self.assertFalse(dry_fixed_zip.exists())
+            self.assertIn(f"fixed_output={dry_fixed_zip.as_posix()}", out_dry.getvalue())
+
+            # --require-manual で直下 PDF 不在時は終了コード 1 かつ ZIP 未生成
+            self.assertEqual(rc_no_pdf, 1)
+            self.assertTrue(err_no_pdf.getvalue().strip())
+            self.assertFalse(no_pdf_out.exists())
+            self.assertFalse(no_pdf_fixed.exists())
+
+            # 不正型JSONはすべて終了コード 2
+            self.assertEqual(bad_cfg_codes, [2, 2, 2, 2])
+
+    def test_tc023_forbid_unsigned_scripts_and_audit_stop_on_violation(self) -> None:
+        """TC-023 (UNIT-008 / REQ-006): --forbid-unsigned-scripts (.bat/.ps1/.exe) 阻止と --audit 違反時 ZIP 出力抑止を検証する。"""
+        # Arrange (準備): 未署名スクリプト3種ケース用ルートおよび --audit 正常/違反用クリーンルートを構築する
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = Path(tmpdir)
+
+            # (1) .bat / .ps1 / .exe の3パターン準備
+            script_results = []
+            for ext, fname in ((".bat", "install.bat"), (".ps1", "setup.ps1"), (".exe", "launcher.exe")):
+                r_scr = base / f"proj_{ext[1:]}"
+                r_scr.mkdir()
+                _create_mock_project(r_scr)
+                (r_scr / "scripts").mkdir()
+                (r_scr / "scripts" / fname).write_bytes(b"echo test\n")
+                out_z = base / f"out_{ext[1:]}.zip"
+                fix_z = base / f"fix_{ext[1:]}.zip"
+
+                # Act (実行): --forbid-unsigned-scripts あり（拒否）と なし（警告のみ）を実行
+                err_forbid = io.StringIO()
+                with redirect_stderr(err_forbid), redirect_stdout(io.StringIO()):
+                    rc_forbid = package_release.main([
+                        "--root", str(r_scr),
+                        "--output", str(out_z),
+                        "--fixed-output", str(fix_z),
+                        "--forbid-unsigned-scripts",
+                    ])
+                forbid_out_exists = out_z.exists()
+                forbid_fix_exists = fix_z.exists()
+
+                err_warn = io.StringIO()
+                with redirect_stderr(err_warn), redirect_stdout(io.StringIO()):
+                    rc_warn = package_release.main([
+                        "--root", str(r_scr),
+                        "--output", str(out_z),
+                    ])
+
+                script_results.append((
+                    fname, rc_forbid, err_forbid.getvalue(), forbid_out_exists, forbid_fix_exists,
+                    rc_warn, err_warn.getvalue(), out_z,
+                ))
+
+            # (2) --audit 正常ケースと違反混入ケース（個人情報・個人ホームパス・.env）
+            r_audit_ok = base / "audit_ok"
+            r_audit_ok.mkdir()
+            self._create_clean_audit_project(r_audit_ok)
+            audit_ok_zip = base / "audit_ok.zip"
+
+            r_audit_bad = base / "audit_bad"
+            r_audit_bad.mkdir()
+            self._create_clean_audit_project(r_audit_bad)
+            (r_audit_bad / "src" / "leak.txt").write_text(
+                "local=C:\\Users\\tanaka\\work\nphone=090-1234-5678\nmail=tanaka@corp.co.jp\n",
+                encoding="utf-8",
+            )
+            audit_bad_zip = base / "audit_bad.zip"
+            audit_bad_fixed = base / "audit_bad_latest.zip"
+
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                rc_audit_ok = package_release.main([
+                    "--root", str(r_audit_ok),
+                    "--output", str(audit_ok_zip),
+                    "--audit",
+                ])
+
+            err_audit_bad = io.StringIO()
+            with redirect_stderr(err_audit_bad), redirect_stdout(io.StringIO()):
+                rc_audit_bad = package_release.main([
+                    "--root", str(r_audit_bad),
+                    "--output", str(audit_bad_zip),
+                    "--fixed-output", str(audit_bad_fixed),
+                    "--audit",
+                ])
+
+            # Assert (検証): .bat/.ps1/.exe は --forbid-unsigned-scripts で 1・ファイル名列挙・ZIP抑止、未指定時は警告のみ 0
+            for fname, rc_f, err_f, f_out_exists, f_fix_exists, rc_w, err_w, out_z in script_results:
+                self.assertEqual(rc_f, 1, msg=f"{fname}: {err_f}")
+                self.assertIn(fname, err_f)
+                self.assertFalse(f_out_exists, msg=f"{fname}: versioned zip must not exist")
+                self.assertFalse(f_fix_exists, msg=f"{fname}: fixed zip must not exist")
+                self.assertEqual(rc_w, 0, msg=f"{fname}: warn err={err_w}")
+                self.assertIn(fname, err_w)
+                self.assertTrue(out_z.is_file())
+
+            # --audit クリーン時は 0、違反混入時は 1・ZIP出力抑止・生機密値非露出
+            self.assertEqual(rc_audit_ok, 0)
+            self.assertTrue(audit_ok_zip.is_file())
+
+            self.assertEqual(rc_audit_bad, 1)
+            self.assertFalse(audit_bad_zip.exists())
+            self.assertFalse(audit_bad_fixed.exists())
+            self.assertIn("release_audit", err_audit_bad.getvalue())
+            self.assertNotIn("090-1234-5678", err_audit_bad.getvalue())
+            self.assertNotIn("tanaka@corp.co.jp", err_audit_bad.getvalue())
 
 
 if __name__ == "__main__":

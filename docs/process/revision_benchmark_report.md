@@ -1,6 +1,6 @@
 # DADA ベースライン・改訂コスト比較ベンチマーク結果 (dada_benchmark.py)
 
-- 計測対象ルート: `C:/Users/mail2/Develop/DADAProcess`
+- 計測対象ルート: `<repo-root>`
 - 総合判定: **PASS**
 
 ## 1. v7.0 互換 7 指標比較

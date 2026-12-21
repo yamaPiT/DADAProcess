@@ -3,7 +3,7 @@ name: dada-process
 description: ソフトウェアの新規開発・機能追加・修正・バグ対応の依頼を受けた時に必ず使用します。要求定義・総合テスト仕様・設計・実装の全工程を、DADAプロセス（Phase 0〜5）に基づきオーケストレーションする標準開発ワークフローです。
 ---
 
-<!-- UNIT-008 (既存: UNIT-005 / v7.2.0 UNIT-009) / REQ-001, REQ-003, REQ-006, REQ-008 -->
+<!-- UNIT-010 (既存: UNIT-005 / UNIT-008 / v7.2.0 UNIT-009) / REQ-001, REQ-003, REQ-006, REQ-008 -->
 
 # DADAプロセス 標準開発ワークフロー
 
@@ -14,8 +14,8 @@ description: ソフトウェアの新規開発・機能追加・修正・バグ�
 1. **実在確認と文脈復元**: `docs/process/last_phase_summary.md` を読み、`python tools/dada_verify.py --summary`（または `python tools/dada_check.py all --summary`）で実ファイルを照合する。指示にある参照ファイルが存在しない場合は**推測補完・架空作成せず即座に停止**し、欠損パスを明示報告する。
 2. **動作モードと最適化アダプター判定**: 利用可能ツール一覧で `invoke_subagent`、`run_workflow`、`/swarm` の有無を確認する。
    - **ツール自動作成（推奨）**: `invoke_subagent` がある場合は独立サブエージェントへ委譲する（`context-reset` 方式A）。モデル配分は `docs/guidelines/model_allocation_guide.md` を正本参照し、並列・`/swarm` 制御は `docs/guidelines/antigravity_adapter.md` をオンデマンドで読む。`/swarm` 指示時は対象外規模（ASDoQ 6 特性・直列文書・独立 `UNIT` 3 個以下）でないか事前確認し、該当時は固定費増を警告して単一実行または軽量 `invoke_subagent` を提案する。
-   - **人間作成（非対応環境フォールバック）**: `invoke_subagent`・`run_workflow`・`/swarm` 不在の環境（Antigravity IDE / Claude Code / Grok Build（旧 Cursor） 等）でもエラー停止せず、承認ゲート型は `context-reset` 方式B、自律型は方式C・順次実行（または標準サブエージェント）へ切り替える。
-3. **初回宣言（思考過程3項目＋末尾進行表示）**: 作業開始・完了時に **①現在地 ②判断の根拠 ③次の一手** を出力し、末尾に `[DADA | Phase N: フェーズ名 | 状態: 作成中/レビュー中/承認待ち | 対象: プログラム/エージェント定義 | 承認ゲート型/自律型 | ツール自動/人間作成 | Guided/Autonomous]` を付与する。新規開発の初回応答では4原則・ID体系（`REQ-001` 形式）・承認定義（PO の明示的肯定のみ承認）を簡潔に明示する。ファイル保存やツール実行を伴う場合も、最終報告テキスト（完了ツール結果含む）から **①現在地 ②判断の根拠 ③次の一手**・保存先パス・要約・末尾進行表示 1 行を一切省略しない。
+   - **人間作成（非対応環境フォールバック）**: `invoke_subagent`・`run_workflow`・`/swarm` 不在の環境でもエラー停止せず、承認ゲート型は `context-reset` 方式B、自律型は方式C・順次実行（または標準サブエージェント）へ切り替える。
+3. **初回宣言（思考過程3項目＋末尾進行表示）**: 作業開始・完了時に **①現在地 ②判断の根拠 ③次の一手** を出力し、末尾に `[DADA | Phase N: フェーズ名 | 状態: 作成中/レビュー中/承認待ち | 対象: プログラム/エージェント定義 | 承認ゲート型/自律型 | ツール自動/人間作成 | Guided/Autonomous]` を付与する。新規開発の初回応答では4原則・ID体系（`REQ-001` 形式）・承認定義（PO の明示的肯定のみ承認）を簡潔に明示する。ファイル保存やツール実行を伴う場合も、最終報告テキストから **①現在地 ②判断の根拠 ③次の一手**・保存先パス・要約・末尾進行表示 1 行を省略しない。
 
 ## 2. Phase 0: ルーティング（3つの判定）
 
@@ -25,14 +25,14 @@ description: ソフトウェアの新規開発・機能追加・修正・バグ�
 2. **実行モード**: 明示的自律指示（旧称含む）がある場合のみ**自律型**（`docs/process/autoloop_log.md` に開始行追記）。なければ**承認ゲート型**（推定禁止）。
 3. **変更スケール（4分岐）**: `Hotfix` / `Minor(設計無変更)` / `Minor(軽微設計差分)` / `Major`（判定不能・破壊的IF変更は `Major`）を決定し、根拠とともに報告する。
    - **新規開発時**: `docs/guidelines/revision_guide.md` は**読み込まない**。
-   - **改訂時（特に Minor）**: `docs/guidelines/revision_guide.md` をオンデマンドで読み込み、冒頭と末尾進行表示（`| 改訂: <区分>`）で「マイナ改訂」・変更セット・凍結範囲を明示宣言する。`Minor` 限定の `Phase 1+2 統合ゲート（オプション）` の適用可否を確認し（拒否時は通常ゲートへ切替）、承認前の実装・仮ファイル作成を厳禁とする。非対応環境フォールバック（方式 B/C）も改訂時に維持する。
+   - **改訂時（特に Minor）**: `docs/guidelines/revision_guide.md` をオンデマンドで読み込み、冒頭と末尾進行表示（`| 改訂: <区分>`）で「マイナ改訂」・変更セット・凍結範囲を明示宣言する。`Minor` 限定の `Phase 1+2 統合ゲート（オプション）` の適用可否を確認し（拒否時は通常ゲートへ切替）、承認前の実装・仮ファイル作成を厳禁とする。
 
 ## 3. 共通フェーズ実行・レビュー手順（Phase 1〜3）
 
 サブエージェントへ渡すのは「適用スキルパス・`docs/process/last_phase_summary.md`・承認済み文書パス・出力先パス・PO指示原文」のみとし、会話履歴要約は渡さない。
 
-1. **作成（ワンパス執筆＋統合検証）**: 作成スキルが `docs/guidelines/asdoq_writing_rules.md` と `JP-Humanizer` 観点で初回執筆し、`python tools/dada_verify.py` を実行する。指摘1件以上なら局所推敲と `style_check.py verify`（上限2回）で解消する。
-2. **自己校正レビュー（最大2周）**: レビュースキルが直前検証再利用（`--reuse-cache`）または編集後再検証を行い、`REV101_*.md` に記録する。2周で High 未解消なら3周目に入らず残課題として報告する。
+1. **作成（ワンパス執筆＋統合検証）**: 作成スキルが `docs/guidelines/asdoq_writing_rules.md` と `JP-Humanizer` 観点で初回執筆し、編集直後に `python tools/dada_verify.py`（`--decision auto` 既定・既定モデル `gemini-decision-2`、互換 `--decision1`、抑止時は `--decision off` / `--decision1 off`）を先行実行する。指摘1件以上なら局所推敲と `style_check.py verify`（上限2回）で解消する。
+2. **自己校正レビュー（最大2周）**: レビュースキルが直前検証再利用（`--reuse-cache`）または編集後再検証を行い、`REV101_*.md` に記録する。作成役は `解決済（再確認待ち）` 止めとし、再確認合格後にレビュー役が `Closed` へ更新する（書込不可時は承認コメントを根拠リンク付き追記）。2周で High 未解消なら3周目に入らず残課題として報告する。
 3. **ゲート遷移**:
    - **承認ゲート型（5-A）**: 成果文書パス・機械検証要約・自己レビュー結果・TBD・手順逸脱有無を報告し、Product Owner の明示的承認を待つ（全文再掲禁止）。
    - **自律型（5-B）**: `.agents/AGENTS.md` 第6節の自律ゲート6条件を確認し、`docs/process/autoloop_log.md` へ1行追記して `PROCEED` / `HALT`（停止し選択肢提示）を判定する。
@@ -48,18 +48,18 @@ description: ソフトウェアの新規開発・機能追加・修正・バグ�
 
 ## 4. Phase 4〜5 の実行
 
-- **Phase 4（実装・総合テスト報告）**: `programmer`（`.agents/skills/programmer/SKILL.md`）が `docs/process/impl_progress.md` に沿って下層から実装・単体テスト（`unit-test-generator`、同一失敗5回停止）を行い、`SWP6` 5〜6章を締結する。並列指示かつ対応環境なら `antigravity_adapter.md` を参照し、非対応環境は順次／標準サブエージェントで実行する。エージェント定義時は `docs/guidelines/agent_def_phase_addon.md` に従い `python tools/agent_def_check.py all --summary` と `docs/process/eval_report.md` を完了する。検証後、`code-reviewer` と `test-reviewer`（Phase 4節）で自己検閲（最大2周）し、ゲートを通過後 `context-reset` で Phase 5 へ渡す。
-- **Phase 5（人間評価）**: 実行モードによらず Product Owner が評価する（`docs/process/phase5_evaluation_guide.md`）。`BUG101` 時は Phase 4 へ、要求変更時は Phase 1→2→(3)→4 へ戻る。
+- **Phase 4（実装・総合テスト報告）**: `programmer`（`.agents/skills/programmer/SKILL.md`）が `docs/process/impl_progress.md` に沿って下層から実装・単体テスト（`unit-test-generator`、同一失敗5回停止）を行い、`SWP6` 5〜6章を締結する。並列指示かつ対応環境なら `antigravity_adapter.md` を参照し、非対応環境は順次／標準サブエージェントで実行する。エージェント定義時は `docs/guidelines/agent_def_phase_addon.md` に従い `python tools/agent_def_check.py all --summary` と `docs/process/eval_report.md` を完了する。`dada_verify.py --phase 4` は既定で `report` を包含する（中間のみ `--skip-report`）。検証後、`code-reviewer`（コード差分）と `test-reviewer`（テスト結果と `SWP6`）で独立して自己検閲（最大2周、Hotfix でも省略禁止）し、ゲート通過後に `context-reset` で Phase 5 へ渡す。
+- **Phase 5（人間評価・改修クローズ5点セット）**: 実行モードによらず Product Owner が評価する（`docs/process/phase5_evaluation_guide.md`）。`BUG101` 時は Phase 4 へ戻り、改修時は **Phase 5 改修クローズ5点セット**（1. `BUG101` 更新、2. 全回帰テスト再実行、3. `SWP6` 該当TCと6.3節反映、4. `impl_progress.md` と `last_phase_summary.md` 更新、5. CLI5本 `style_check.py`・`dada_verify.py`・`dada_check.py`・`agent_def_check.py`［エージェント定義時］・`dada_regression.py snapshot` 実行）および `code-reviewer`/`test-reviewer` 独立確認・`BUG101`/`SWP6`（運用時は `TM101`）同期更新を完了する。要求変更時は Phase 1→2→(3)→4 へ戻る。
 
 ## 5. 禁止事項
-- 承認ゲート通過前のコード先行作成、認められていないフェーズスキップ。
-- 承認や実行モードの推定、自律ゲート条件の緩和、`docs/process/autoloop_log.md` 無記録遷移。
+- 承認ゲート通過前のコード先行作成、認められていないフェーズスキップ、Hotfix 独立レビュー省略。
+- 作成役による `REV101`/`BUG101` の `Closed` 無断更新、承認・実行モードの推定、自律ゲート条件緩和、`autoloop_log.md` 無記録遷移。
 - 従来型プログラム時のエージェント定義指針（`agent_design_principles.md` 等）の不要読込。
-- 未指示 `/swarm` 起動、`GEMINI_API_KEY` 生文字列出力、`--decision1 off` 抑止時の外部通信、非対応環境でのエラー停止（`--decision1` 既定は `auto`）。
+- 未指示 `/swarm` 起動、`GEMINI_API_KEY` 生文字列出力、`--decision off` / `--decision1 off` 抑止時の外部通信（`--decision` 既定 `auto`、既定モデル `gemini-decision-2`、互換 `--decision1`）。
 - 欠損ファイルの推測補完、架空 ID・仕様の創作、成果物全文のチャット二重出力。
 
 ## 6. 完了前のチェックリスト
-- [ ] 最終応答テキストに思考過程3項目（①現在地・②判断の根拠・③次の一手）、保存先パス・要約、および末尾進行表示1行を省略せず出力したか
+- [ ] 最終応答テキストに思考過程3項目（①現在地・②判断の根拠・③次の一手）、保存先パス・要約、末尾進行表示1行を出力したか
 - [ ] Phase 0 判定（開発対象・実行モード・スケール）と環境判定を宣言したか
-- [ ] ゲート通過条件・機械検証終了コード0・自己校正上限（2周）を確認したか
+- [ ] ゲート通過条件・機械検証終了コード0・自己校正上限（2周）・`Closed` 責任分担を確認したか
 - [ ] `context-reset` で `docs/process/last_phase_summary.md` を更新して引き継いだか

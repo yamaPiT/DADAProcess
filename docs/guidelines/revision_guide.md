@@ -1,4 +1,4 @@
-<!-- UNIT-013 (既存: UNIT-010) / REQ-002, REQ-003, REQ-004, REQ-006, REQ-007, REQ-008 | UNIT-006 / REQ-005 -->
+<!-- UNIT-013 (既存: UNIT-010) / REQ-002, REQ-003, REQ-004, REQ-006, REQ-007, REQ-008 | UNIT-006 / REQ-005 | UNIT-011 / REQ-003 -->
 
 # DADA 改訂開発オンデマンドガイドライン (Revision Guide)
 
@@ -51,7 +51,9 @@
 - ベースライン保存（`files` ハッシュ含む）: `python tools/dada_regression.py snapshot --version 1.0 --summary`
 - 文書デグレード検査（カンマ区切り可）: `python tools/dada_regression.py verify-docs --changed-ids REQ-002 --summary`
 - 回帰・Carry-over検査（カンマ区切り可）: `python tools/dada_regression.py verify-tests --impact-tcs TC-002 --summary`
-- 変更範囲優先統合検証（`--target auto` で従来型時は `agent_def_check` 自動スキップ、`--changed-ids` 影響展開＋カンマ区切り対応）: `python tools/dada_verify.py --phase 1 --target auto --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --changed-ids REQ-002 --focus-changed --decision1 auto`（既定 `auto`、外部通信抑止時は `--decision1 off`）
+- **変更範囲優先統合検証（Phase 4 は既定で `report` 包含）**:
+  - `python tools/dada_verify.py --phase 1 --target auto --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --changed-ids REQ-002 --focus-changed --decision1 auto`（既定 `auto`、外部通信抑止時は `--decision1 off`）
+  - `python tools/dada_verify.py --phase 4 --summary`（`--phase 4` は既定で `SWP6` 5〜6章の `report` 検査を包含する。報告書確定前の中間確認時のみ `--skip-report` を指定する）
 - フェーズ開始・終了計測:
   - `python tools/dada_metrics.py start --phase 1 --dev-type minor_no_design --exec-mode gate`
   - `python tools/dada_metrics.py end --phase 1 --status done --changed-ids-count 1 --cli-calls 1`
@@ -70,6 +72,25 @@ Phase 5 人間評価中に発生する、コード変更を伴わないマニュ
 ### 軽量反映の適用手順と禁止事項
 - **適用手順**: (1) 「コード無変更」かつ「`SW105`・`SW205`・`SWP6` の仕様・条件・数値無変更」を両方確認する。(2) 対象文書のみを直接修正し、相対リンク整合（Word/PDF 配布物がある場合は再生成）を確認してコミットする。
 - **軽量反映の禁止事項**: 一見文書表現の微修正に見える修正であっても、`SW105`・`SW205`・`SWP6` の要件・条件・数値の変更、またはプログラムコード・テストコードの変更（`tools/office_io.py` の変換不具合修正を含む）を伴う場合は軽量反映を禁止し、必ず `BUG101` 記録（Hotfix）または `Minor` 改訂へ切り替える。
+
+## 7. 実戦フィードバックに基づく改訂・Hotfix・クローズ規約
+
+### 7.1 コード変更 Hotfix の独立レビュー・同期更新・状態遷移
+- **独立レビューの必須化**: コード変更を伴う Hotfix であっても独立レビューを省略してはならない。コード差分は `code-reviewer`、テスト結果および `SWP6` 5〜6章は `test-reviewer` がそれぞれ独立確認する（該当成果物がない片方は省略理由を記録表へ明記する）。
+- **同一変更単位の同期更新**: Hotfix および改訂修正では、`BUG101` と `SWP6`（テストマトリクス `TM101` 等を運用しているプロジェクトでは `TM101` も含む）を同一変更単位で同期更新する。
+- **`REV101` / `BUG101` の状態遷移・`Closed` 責任者**:
+  - 作成役が修正後に更新できる状態は **`解決済（再確認待ち）`** までとし、作成役自身による `Closed` 更新を禁止する。
+  - レビュー役が再確認合格時に **`Closed`** へ更新する。外部レビューツール等でレビュー役が記録表ファイルを直接編集できない環境では、レビュー役の承認コメントを根拠リンク付きで記録表へ追記する。
+- **`SWP6` 6.2 節 `Conditional Pass`（`条件付きPass` 許容）**:
+  - 実機環境や外部アカウント確認等の任意・実機確認事項が残る場合は、`SWP6` 6.2 節に `判定: Conditional Pass`（`条件付きPass` 許容）と必須の **「残る条件」欄** を記載できる。ただし **自動区分および評価区分の必須テストが全件 Pass** であり、かつ **「残る条件」欄が非空** であることを必須要件とする。
+
+### 7.2 Phase 5 改修クローズ 5 点セット
+Phase 5 人間評価で発見された不具合の改修（Hotfix / Minor）をクローズする際は、以下 5 点をすべて完了条件とする（[phase5_evaluation_guide.md](../process/phase5_evaluation_guide.md) 第 4 節と統一）。
+1. **`BUG101` 更新**: `docs/artifacts/BUG101_バグ管理表.md` に原因・修正内容を追記し、`解決済（再確認待ち）`（レビュー役再確認後に `Closed`）へ更新する。
+2. **全回帰テスト再実行**: 単体テストおよび自動回帰テスト全件を再実行し、全 Pass（無許可 `Skip` 0 件）を確認する。
+3. **`SWP6` 該当 `TC`・6.3 節反映**: `docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md` の該当 `TC` 結果と 6.3 節（および必要時の 6.2 節判定）へ反映する。
+4. **進捗・引継ファイル更新**: `docs/process/impl_progress.md` と `docs/process/last_phase_summary.md` を最新化する。
+5. **検証 CLI 5 本の実行**: `tools/style_check.py`、`tools/dada_verify.py`、`tools/dada_check.py`、`tools/agent_def_check.py`（**エージェント定義時のみ**）、`tools/dada_regression.py snapshot` を実行し異常 0 件とベースライン最新化を確認する。
 
 ## 禁止事項
 - 新規開発（`initial`）フェーズでの本ガイドライン読込、および承認前ソース・テストファイル（「仮ファイル」含む）の作成。

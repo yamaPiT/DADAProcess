@@ -1,4 +1,4 @@
-<!-- UNIT-009 / REQ-006 -->
+<!-- UNIT-009 / REQ-006 | UNIT-011 / REQ-003 -->
 # DADA コーディング規約 (Coding Guidelines)
 
 本ガイドラインは、DADAプロセスにおいて実装されるすべてのソースコードおよびテストコードに対して適用される標準ルールです。保守性、可読性、およびドキュメント（要求仕様・設計）とのトレーサビリティを確保することを目的とします。
@@ -33,3 +33,14 @@
 - **高速テスト規約（インプロセス直接 `import` の優先）**:
   - **網羅テストは `subprocess` を起動せず直接 `import` する**: CLI 引数解析・標準入出力フォーマット・終了コード確認など最小限のスモークテストを除き、境界値・異常系・組み合わせ網羅テストでは毎ケース外部プロセス（`subprocess.run`）を起動せず、対象モジュール関数または `main(argv)` をテストコードから直接 `import` 呼び出しすること。
   - **隔離と速度目標**: 標準出力・標準エラー・環境変数の検査には `io.StringIO`・`contextlib.redirect_stdout` / `redirect_stderr`・`unittest.mock.patch`・`tempfile.TemporaryDirectory()` を用いてテスト間を完全隔離し、テストスイート全体の実行時間を 15 秒以内（1 ケースあたり 0.5 秒未満）に保つ。
+- **前提欠落時 `Skip` 禁止規約（`REQ-003`）**:
+  - 回帰テストおよび必須検証テストにおいて、ブラウザや必須ツール等の実行前提が欠落している場合に `Skip` 扱いで擬似合格させてはならない。前提欠落時は必ず **`Fail` または `Fatal`** で失敗させ、環境不備を隠蔽しないこと。
+  - `python tools/dada_check.py code` は、以下の **検知対象 7 構文** が許可コメントなしでテストコード内に残存している場合に `High` 指摘（終了コード `1`）として検出する。
+    1. `self.skipTest(`
+    2. `unittest.skip`
+    3. `unittest.skipIf`
+    4. `unittest.skipUnless`
+    5. `pytest.skip(`
+    6. `pytest.mark.skip`
+    7. `pytest.mark.skipif`
+  - **任意拡張依存の許可コメント例外**: 任意拡張依存（`janome`、Office 変換ライブラリ等）が未導入の場合の任意テストに限り、スキップ行または直前注記へ許可コメント（`# dada:allow-optional-skip <理由>`）を明記した場合のみ例外として許容する。必須検証や理由なきスキップへの使用は禁止する。

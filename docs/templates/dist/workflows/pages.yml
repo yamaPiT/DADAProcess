@@ -1,0 +1,60 @@
+# UNIT-012 / REQ-006
+# 非エンジニア向け配布ページ公開ワークフローテンプレート（.github/workflows/pages.yml へコピーして利用）
+#
+# 【重要ガード】
+# - 要求仕様書・設計書・内部資料の誤露出を防ぐため、docs フォルダ全体を公開対象に指定してはなりません。
+# - 本ワークフローは公開用の site ディレクトリと最新マニュアル PDF のみを _site へステージングして公開します。
+# - リポジトリ設定（Settings -> Pages -> Build and deployment -> Source）で「GitHub Actions」を選択してください。
+
+name: Deploy Download Page
+
+on:
+  push:
+    branches:
+      - "main"
+    paths:
+      - "site/**"
+      - "docs/dist/*.pdf"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: リポジトリを取得
+        uses: actions/checkout@v4
+
+      - name: 公開対象ファイルのみステージング（site と最新マニュアルPDF限定）
+        run: |
+          rm -rf _site
+          mkdir -p _site
+          cp -r site/* _site/
+          if [ -f docs/dist/manual.pdf ]; then
+            cp docs/dist/manual.pdf _site/manual.pdf
+          fi
+
+      - name: GitHub Pages を構成
+        uses: actions/configure-pages@v5
+
+      - name: ステージング済み成果物のみをアップロード
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+
+      - name: GitHub Pages へデプロイ
+        id: deployment
+        uses: actions/deploy-pages@v4

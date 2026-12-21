@@ -1,4 +1,4 @@
-<!-- UNIT-006 / REQ-001, REQ-002 | UNIT-005 / REQ-004 -->
+<!-- UNIT-006 / REQ-001, REQ-002 | UNIT-005 / REQ-004 | UNIT-011 / REQ-003, REQ-004, REQ-008 -->
 
 # エージェント定義 開発差分ガイドライン（Phase 0〜4）
 
@@ -24,3 +24,15 @@ Phase 0 で「エージェント定義」と判定された場合のみ読み込
 - 憲法第6節の一貫性5項目と `python tools/agent_def_check.py all --summary`（終了コード0）を確認する。
 - 全 `EV-ID` を定義回数試行し（独立会話採点、1回試行・閾値緩和禁止）、`docs/process/eval_report.md` と `SWP6` 5.3節へ記録し、ゲート報告に一貫性・評価の2行を追加する。
 - **大規模評価のステージ分割と段階追記・中断復帰**: `EV-ID` やユニット数が多くクオータ制限に達しやすい場合は、`docs/guidelines/antigravity_adapter.md` 第4節に準じて 3〜5 ケース単位のステージ分割で多試行評価を実行し、ステージ完了ごとに `docs/process/eval_report.md` と `docs/process/impl_progress.md` へ結果を段階追記する。中断復帰時は記録済みの `EV-ID` 行以降から未完了ステージのみを再開する（1回試行禁止および合格率閾値緩和の禁止は変更しない）。
+
+### 評価ハーネス 5 原則（`tools/eval_harness.py` 運用基準）
+多試行評価を実行・運用する際は、クオータ消費の最適化・耐障害性・採点再現性を確保するため、以下の 5 原則を厳守する（`docs/guidelines/model_allocation_guide.md`・`docs/guidelines/antigravity_adapter.md` と統一基準）。
+
+1. **`skip_existing` レジューム**: `--skip-existing` により既存の `eval_logs/` ログを消去せず保持し、正常採点済（`PASS` / `FAIL`）かつ評価ケース定義 SHA-256 ハッシュが一致する `EV-ID`・試行番号のみをスキップする。`FAIL (harness_error)`、未完了試行、および定義ハッシュ不一致の試行は自動で再実行する。
+2. **EV 単位バッチ独立 Judge ＋ `gemini-decision-2` 0/1 ルーブリック 1 次採点（`ADR-002`）**: `--judge-mode`（既定 `decision2_first`、ほか `ev_batch` / `per_trial`）を用い、1 `EV-ID` あたり 1 回のバッチ独立 Judge と `gemini-decision-2` による 0/1 ルーブリック 1 次採点を行う。`rubric_results` に `passed == 0` の観点が 1 件以上ある場合は `score` 値に関わらず即 `FAIL`（`0`）を優先し、全観点合格かつ `score >= 0.85` で合格（`PASS`）、`score <= 0.15` で不合格（`FAIL`）、中間帯（`0.15 < score < 0.85`）のみ `needs_llm_judge` として独立会話の上位推論層 Judge へ委譲する。
+3. **局所エラー保護 ＋ 最大 1 回リトライ**: ハーネス例外やタイムアウト発生時もバッチ全体を停止せず、`--max-retries`（既定 `1`、許容範囲 `0〜1`）まで再試行する。再失敗時は該当試行のみ `FAIL (harness_error)` として局所記録し、残りの全試行を完走させる。
+4. **マルチターン長文連携（4,000 字切断禁止）**: インライン出力上限 `--max-output-chars` は既定 `16000`（最小許容 `8001`）とし、4,000 文字前後での途中切断による後半欠落誤判定を防ぐ。`16,000` 文字を超過した場合は `--full-file-ref`（既定 `True`、超過時は自動切替で無効化不可）によりファイル全文参照へ自動切替する。
+5. **採点ログ領域と作業中間領域の物理分離**: `eval_logs/`（`--logs-dir` 既定・ADR-002 準拠の採点済み JSON 専用）と `eval_work/`（`--work-dir` 既定・生応答や中間生成物専用）を必ず別ディレクトリへ物理分離する（同一パス指定は終了コード `2` で停止、`eval_logs/` への作業中間ファイル混入や破損 JSON は `agent_def_check.py eval` および `eval_harness.py` が終了コード `1` で検知）。
+
+- **標準実行例（`SW205` 表 5-5 一致）**:
+  `python tools/eval_harness.py --cases docs/process/eval_cases.json --logs-dir eval_logs --work-dir eval_work --skip-existing --judge-mode decision2_first --summary`

@@ -14,7 +14,7 @@
     3. 既存のOffice資産（.docx / .xlsx / .pptx / .pdf）からのMarkdown抽出（import）と、
        既存書式・数式・レイアウトを壊さない差分反映（patch）を提供する。
 対応機能ID（トレーサビリティ）：
-    UNIT-001 (REQ-001)
+    UNIT-001 (REQ-001), UNIT-002 (REQ-002)
 
 サブコマンド:
     python tools/office_io.py init-templates [--out-dir docs/templates/office]
@@ -23,6 +23,7 @@
     python tools/office_io.py patch        --base <existing_office> --input <updated_md> --output <out_office> [--summary]
     python tools/office_io.py batch-export [--artifacts-dir docs/artifacts] [--out-dir docs/artifacts/office] [--formats docx,xlsx,pdf] [--summary]
     python tools/office_io.py inspect      --input <office_or_pdf> [--summary]
+    ※ --input は共通エイリアス --file / 互換エイリアス --target でも指定可能（同時指定不可）。
 
 終了コード:
     0 = 成功（High指摘なし） / 1 = 構造・レイアウト上の警告あり / 2 = 引数・実行エラー
@@ -3014,6 +3015,20 @@ def init_templates(out_dir: Path) -> List[str]:
 # CLI エントリポイント
 # ---------------------------------------------------------------------------
 
+def _add_input_alias_group(subparser: argparse.ArgumentParser, help_text: str) -> None:
+    """
+    関数名：_add_input_alias_group
+    戻り値：なし
+    引数：subparser (argparse.ArgumentParser) - サブコマンドパーサ, help_text (str) - --input のヘルプ文言
+    関数の概要：--input（正本）および互換エイリアス --file / --target を同時排他グループ（必須・dest='input'）で登録する。
+    対応機能ID（トレーサビリティ）：UNIT-002 (REQ-002)
+    """
+    group = subparser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--input", dest="input", help=help_text)
+    group.add_argument("--file", dest="input", help="共通エイリアス（--input と同義）")
+    group.add_argument("--target", dest="input", help="互換エイリアス（--input と同義）")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="DADA Process Office文書・PDF 決定論的入出力ツール (Word / Excel / PowerPoint / PDF)"
@@ -3026,13 +3041,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     # import
     p_imp = sub.add_parser("import", help="既存のOffice文書またはPDF (.docx/.xlsx/.pptx/.pdf) をMarkdown (.md) に変換する")
-    p_imp.add_argument("--input", required=True, help="入力ファイルパス (.docx / .xlsx / .pptx / .pdf)")
+    _add_input_alias_group(p_imp, "入力ファイルパス (.docx / .xlsx / .pptx / .pdf)")
     p_imp.add_argument("--output", required=True, help="出力Markdownファイルパス (.md)")
     p_imp.add_argument("--summary", action="store_true", help="1行サマリのみ出力する（省トークン用）")
 
     # export
     p_exp = sub.add_parser("export", help="Markdown (.md) をOffice文書またはPDF (.docx/.xlsx/.pptx/.pdf) に変換する")
-    p_exp.add_argument("--input", required=True, help="入力Markdownファイルパス (.md)")
+    _add_input_alias_group(p_exp, "入力Markdownファイルパス (.md)")
     p_exp.add_argument("--output", required=True, help="出力ファイルパス (.docx / .xlsx / .pptx / .pdf)")
     p_exp.add_argument("--template", default=None, help="適用するOfficeテンプレート（省略時は Normal.dotm / Blank.potx / template_sheet.xlsx）")
     p_exp.add_argument("--title", default=None, help="文書タイトルの上書き指定")
@@ -3041,7 +3056,7 @@ def build_parser() -> argparse.ArgumentParser:
     # patch
     p_pat = sub.add_parser("patch", help="既存のOffice文書 (.docx/.xlsx/.pptx) の書式を保持したままMarkdownの変更を差分反映する")
     p_pat.add_argument("--base", required=True, help="ベースとなる既存Office文書 (.docx / .xlsx / .pptx)")
-    p_pat.add_argument("--input", required=True, help="改訂後のMarkdownファイルパス (.md)")
+    _add_input_alias_group(p_pat, "改訂後のMarkdownファイルパス (.md)")
     p_pat.add_argument("--output", required=True, help="差分反映後の出力Office文書パス")
     p_pat.add_argument("--summary", action="store_true", help="1行サマリのみ出力する（省トークン用）")
 
@@ -3054,7 +3069,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # inspect
     p_ins = sub.add_parser("inspect", help="Office文書またはPDFの構造とレイアウト溢れを検査する")
-    p_ins.add_argument("--input", required=True, help="検査対象ファイルパス (.docx / .xlsx / .pptx / .pdf)")
+    _add_input_alias_group(p_ins, "検査対象ファイルパス (.docx / .xlsx / .pptx / .pdf)")
     p_ins.add_argument("--summary", action="store_true", help="1行サマリのみ出力する（省トークン用）")
 
     return parser

@@ -11,11 +11,13 @@
     キャッシュパス除外（.verify_cache.json, benchmark_report.md）を検証する単体テストスイート。
 対応機能ID（トレーサビリティ）：
     UNIT-010 (REQ-001, REQ-005) / TC-001, TC-002
+    UNIT-006 (REQ-004, REQ-005) / TC-004, TC-006, TC-015, TC-016, TC-017
 """
 
 from __future__ import annotations
 
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -269,6 +271,100 @@ class TestAgentDefCheckUnit010(unittest.TestCase):
         self.assertTrue(any("NOTE 扱い" in n for n in sec_p2.notes))
         self.assertEqual(sec_p4.counts().get(agent_def_check.MID, 0), 1)
         self.assertTrue(any("EV-002" in f.location for f in sec_p4.findings))
+
+    def test_tc017_eval_logs_separation_and_schema_validation(self) -> None:
+        """TC-017 (UNIT-006 / REQ-004): eval_logs/ の中間ファイル混入・破損JSON・必須12キー欠落の検知と正常JSON合格を検証する。"""
+        # Arrange (準備): 正常12キーJSON単体ケースと5種の混入・不正JSONケースを構築する
+        valid_payload = {
+            "ev_id": "EV-001",
+            "trial_index": 1,
+            "definition_sha256": "a" * 64,
+            "status": "PASS",
+            "judge_source": "decision2",
+            "score": 0.95,
+            "needs_llm_judge": False,
+            "rubric_results": [{"id": "R1", "passed": 1, "reason": "ok"}],
+            "retries_used": 0,
+            "output_chars": 1200,
+            "full_file_ref": None,
+            "error_summary": "",
+        }
+
+        def _setup_eval_root(case_dir: Path) -> Path:
+            _make_base_agents_root(
+                case_dir,
+                "# 憲法\n- ドキュメント絶対主義\n- 承認ゲート\n- アテンション\n- 役割の純化\n",
+            )
+            art = case_dir / "docs" / "artifacts"
+            art.mkdir(parents=True, exist_ok=True)
+            (art / "SW205_設計書.md").write_text("# SW205\n- **承認状態**: 承認済\n", encoding="utf-8")
+            (art / "SWP6_テスト.md").write_text(
+                "# SWP6\n| 評価ID | 対応TC |\n| :--- | :--- |\n| EV-001 | TC-001 |\n",
+                encoding="utf-8",
+            )
+            proc = case_dir / "docs" / "process"
+            proc.mkdir(parents=True, exist_ok=True)
+            (proc / "eval_report.md").write_text(
+                "# Eval\n| 評価ID | 対応TC | 試行回数 | 合格数 | 合格率 | 閾値 | 判定 |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| EV-001 | TC-001 | 5回 | 5回 | 100% | 80%以上 | 合格 |\n",
+                encoding="utf-8",
+            )
+            logs_dir = case_dir / "eval_logs"
+            logs_dir.mkdir(parents=True, exist_ok=True)
+            return logs_dir
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            base = Path(tmpdir)
+
+            # 正常系: 12キー完備のJSONのみ
+            logs_ok = _setup_eval_root(base / "ok")
+            (logs_ok / "EV-001_trial_01.json").write_text(
+                json.dumps(valid_payload, ensure_ascii=False), encoding="utf-8"
+            )
+
+            # 異常系1: 構文破損JSON
+            logs_broken = _setup_eval_root(base / "broken_json")
+            (logs_broken / "EV-001_trial_01.json").write_text("{broken json", encoding="utf-8")
+
+            # 異常系2: *.raw.txt 混入
+            logs_raw = _setup_eval_root(base / "raw_txt")
+            (logs_raw / "EV-001_trial_01.json").write_text(json.dumps(valid_payload), encoding="utf-8")
+            (logs_raw / "EV-001_trial_01.raw.txt").write_text("raw response", encoding="utf-8")
+
+            # 異常系3: *.tmp.json 混入
+            logs_tmp = _setup_eval_root(base / "tmp_json")
+            (logs_tmp / "EV-001_trial_01.tmp.json").write_text(json.dumps(valid_payload), encoding="utf-8")
+
+            # 異常系4: prompt_* 混入
+            logs_prompt = _setup_eval_root(base / "prompt_file")
+            (logs_prompt / "prompt_EV-001.txt").write_text("prompt body", encoding="utf-8")
+
+            # 異常系5: ADR-002 必須12キー欠落
+            logs_missing_key = _setup_eval_root(base / "missing_key")
+            incomplete = dict(valid_payload)
+            del incomplete["error_summary"]
+            del incomplete["definition_sha256"]
+            (logs_missing_key / "EV-001_trial_01.json").write_text(
+                json.dumps(incomplete), encoding="utf-8"
+            )
+
+            # Act (実行): 全6ケースで agent_def_check.main(["eval", ...]) を実行する
+            results = {}
+            for key in ("ok", "broken_json", "raw_txt", "tmp_json", "prompt_file", "missing_key"):
+                out_buf = io.StringIO()
+                with redirect_stdout(out_buf):
+                    rc = agent_def_check.main(["eval", "--root", str(base / key), "--no-report"])
+                results[key] = (rc, out_buf.getvalue())
+
+        # Assert (検証): 正常12キーJSONのみ終了コード0、混入・破損・キー欠落5ケースはすべて終了コード1となること
+        self.assertEqual(results["ok"][0], 0, msg=results["ok"][1])
+        self.assertIn("High 0", results["ok"][1])
+        for bad_key in ("broken_json", "raw_txt", "tmp_json", "prompt_file", "missing_key"):
+            rc_bad, out_bad = results[bad_key]
+            self.assertEqual(rc_bad, 1, msg=f"{bad_key}: {out_bad}")
+        self.assertIn("definition_sha256", results["missing_key"][1])
+        self.assertIn("error_summary", results["missing_key"][1])
 
 
 if __name__ == "__main__":

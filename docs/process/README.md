@@ -15,6 +15,9 @@ DADAプロセスの**状態管理・計測記録・文脈復元**を担うファ
 | `revision_benchmark_report.md` | v7.0 互換指標・改訂コスト比較レポート（`dada_benchmark.py`） | `--compare-logs` 指定時に出力 |
 | `autoloop_log.md` | **自律型**の自律ゲート判定・遷移ログ | 自律型で各 Phase 末にAIが1行追記 |
 | `eval_report.md` | **エージェント定義**の評価セット複数回試行記録と合格率 | Phase 4 評価実施時にAIが更新 |
+| `eval_cases.json` | **エージェント定義**の評価セット定義 JSON（`tools/eval_harness.py` 入力） | Phase 4 評価準備時にAIが作成・更新 |
+| `.verify_cache.json` | 統合機械検証・Decision 2 スライスキャッシュ（`dada_verify.py` / `asdoq_lint.py`） | 検証実行時に自動更新（Git管理対象外） |
+| `.style_snapshots/` | `style_check.py` 意味保持検証スナップショット | 推敲・検証時に自動保存（Git管理対象外） |
 | `phase5_evaluation_guide.md` | Phase 5 人間評価ガイド（推奨） | **人間専用参照ガイド**（AIは更新しない） |
 
 ## 運用ルール

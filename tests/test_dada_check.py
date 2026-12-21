@@ -10,7 +10,7 @@
     SWP6 5.2節 Carry-over 正規書式許容・書式欠落/自動区分禁止検知、
     および従来型 SW205 の実装・テストファイルパス欄互換解析を検証する単体テストスイート。
 対応機能ID（トレーサビリティ）：
-    UNIT-005, UNIT-008 (REQ-005, REQ-006) / TC-012
+    UNIT-003, UNIT-005, UNIT-008 (REQ-002, REQ-003, REQ-005, REQ-006) / TC-005, TC-007, TC-010, TC-012
 """
 
 from __future__ import annotations
@@ -410,6 +410,245 @@ class TestDadaCheckUnit005(unittest.TestCase):
         self.assertEqual(rc_zero, 0)
         self.assertIn("未解決なし (open=0)", out_zero.getvalue())
         self.assertNotIn("CLOSED_ROW_TEXT", out_zero.getvalue())
+
+
+class TestDadaCheckUnit003(unittest.TestCase):
+    """UNIT-003 (REQ-002, REQ-003) 契約拡張・Skip 7種検知の単体テスト。"""
+
+    def _write_swp6_for_unit003(
+        self,
+        root: Path,
+        auto_res: str = "Pass",
+        eval_res: str = "Pass",
+        ev_judge: str = "合格",
+        judge_line: str = "**判定: Conditional Pass**",
+        cond_line: str = "- **残る条件**: 実機アカウント確認待ち",
+    ) -> None:
+        """
+        関数名：_write_swp6_for_unit003
+        戻り値：なし
+        引数：root (Path), auto_res (str), eval_res (str), ev_judge (str), judge_line (str), cond_line (str)
+        関数の概要：自動・評価の必須テストおよび 6.2 総合判定・残る条件を持つ模擬 SWP6 を生成する。
+        対応機能ID（トレーサビリティ）：UNIT-003 (REQ-002)
+        """
+        art = root / "docs" / "artifacts"
+        art.mkdir(parents=True, exist_ok=True)
+        (art / "SWP6_ソフトウェア総合テスト仕様書・報告書.md").write_text(
+            "# SWP6 テスト仕様書・報告書\n\n"
+            "## 3. テスト方針\n"
+            "### 3.1 合否判定基準\n"
+            "実機確認待ちがある場合は 判定: Conditional Pass で管理する。\n\n"
+            "## 4. テストシナリオと項目詳細（計画）\n"
+            "| テストID | 対象要件 | シナリオ | 前提条件 | 入力データ | 期待される出力 | 実行区分 |\n"
+            "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+            "| TC-001 | REQ-002 | 自動検証 | なし | a | 0 | 自動 |\n"
+            "| TC-002 | REQ-002 | 評価検証 | なし | b | 合格 | 評価 |\n\n"
+            "### 4.3 評価セット定義\n"
+            "| 評価ID | 対応TC | 入力プロンプト | 必須要素 | 禁止要素 | 判定方法 | 試行回数 | 合格基準 |\n"
+            "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+            "| EV-001 | TC-002 | プロンプト | 要素1 | なし | 採点 | 10回 | 90% |\n\n"
+            "## 5. テスト実行結果\n"
+            "### 5.2 結果詳細\n"
+            "| テストID | 実行日時 | 検査結果 | 実際の出力・エラー | 備考 |\n"
+            "| :--- | :--- | :--- | :--- | :--- |\n"
+            f"| TC-001 | 2026-12-20 | {auto_res} | 0 | なし |\n"
+            f"| TC-002 | 2026-12-20 | {eval_res} | 合格 | なし |\n\n"
+            "### 5.3 評価セット実行結果\n"
+            "| 評価ID | 対応TC | 試行回数 | 合格数 | 合格率 | 閾値 | 判定 |\n"
+            "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+            f"| EV-001 | TC-002 | 10 | 10 | 100% | 90% | {ev_judge} |\n\n"
+            "## 6. 総合判定と不具合報告\n"
+            "### 6.2 総合判定\n"
+            f"{judge_line}\n"
+            f"{cond_line}\n",
+            encoding="utf-8",
+        )
+
+    def test_tc005_four_id_formats_closed_set_and_conditional_pass(self) -> None:
+        """TC-005 (UNIT-003 / REQ-002): 4形式ID(1〜5桁境界)・クローズ集合・Conditional Pass/条件付きPass 受理を検証する。"""
+        # Arrange (準備): 4形式ID(1桁・5桁境界含む)のクローズ済み BUG101/REV101 と Conditional Pass / 条件付きPass の2環境を作る
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root_cp = Path(tmpdir) / "cp"
+            self._write_swp6_for_unit003(
+                root_cp,
+                judge_line="**判定: Conditional Pass**",
+                cond_line="- **残る条件**: 実機アカウント確認待ち",
+            )
+            art_cp = root_cp / "docs" / "artifacts"
+            (art_cp / "BUG101_バグ管理表.md").write_text(
+                "# BUG101\n"
+                "| バグID | 発生日 | 発生機能 | 重要度 | 期待値と実際の結果 | 原因と修正内容 | ステータス |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| B001 | 2026-12-20 | f1 | High | d1 | fix1 | Closed |\n"
+                "| B1 | 2026-12-20 | f2 | High | d2 | fix2 | 対象外 |\n"
+                "| BUG-114 | 2026-12-20 | f3 | High | d3 | fix3 | 解決済（承認済） |\n"
+                "| BUG-12345 | 2026-12-20 | f4 | High | d4 | fix4 | Closed |\n",
+                encoding="utf-8",
+            )
+            (art_cp / "REV101_Design.md").write_text(
+                "# REV101\n"
+                "| 指摘ID | 発生日 | 箇所 | 重要度 | 指摘内容 | 対応結果 | ステータス |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| R005 | 2026-12-20 | SW205 | High | d1 | fix1 | 解決済（承認済） |\n"
+                "| R1 | 2026-12-20 | SW205 | High | d2 | fix2 | 対象外 |\n"
+                "| REV-012 | 2026-12-20 | SW205 | High | d3 | fix3 | Closed |\n"
+                "| REV-12345 | 2026-12-20 | SW205 | High | d4 | fix4 | 解決済（承認済） |\n",
+                encoding="utf-8",
+            )
+
+            root_jp = Path(tmpdir) / "jp"
+            self._write_swp6_for_unit003(
+                root_jp,
+                judge_line="判定: 条件付きPass",
+                cond_line="残る条件：実機ブラウザ確認待ち",
+            )
+
+            # Act (実行): status / collect_open_status_rows / report を実行する
+            open_rows = dada_check.collect_open_status_rows(root_cp)
+            out_status = io.StringIO()
+            with redirect_stdout(out_status):
+                rc_status = dada_check.main(["status", "--root", str(root_cp), "--no-report"])
+
+            out_report_cp = io.StringIO()
+            with redirect_stdout(out_report_cp):
+                rc_report_cp = dada_check.main(["report", "--root", str(root_cp), "--no-report"])
+
+            out_report_jp = io.StringIO()
+            with redirect_stdout(out_report_jp):
+                rc_report_jp = dada_check.main(["report", "--root", str(root_jp), "--no-report"])
+
+        # Assert (検証): 全IDがクローズ扱いとなり status / report ともに終了コード 0、6桁IDは非一致であること
+        self.assertEqual(open_rows, [])
+        self.assertEqual(rc_status, 0, msg=out_status.getvalue())
+        self.assertIn("抽出 4 件 / クローズ 4 件", out_status.getvalue())
+        self.assertEqual(rc_report_cp, 0, msg=out_report_cp.getvalue())
+        self.assertIn("抽出 8 件 / クローズ 8 件 / 未解決 0 件", out_report_cp.getvalue())
+        self.assertEqual(rc_report_jp, 0, msg=out_report_jp.getvalue())
+        self.assertIsNone(dada_check.STATUS_ID_RE.search("BUG-123456"))
+        self.assertIsNone(dada_check.STATUS_ID_RE.search("B123456"))
+
+    def test_tc007_unresolved_high_8_cases_and_invalid_conditional_pass_3_cases(self) -> None:
+        """TC-007 (UNIT-003 / REQ-002): 未解決High 8ケースと不正Conditional Pass 3ケースで終了コード1を返すことを検証する。"""
+        # Arrange (準備): BUG-114 / REV-012 各4種の未解決ステータス(計8ケース)、後方互換Mid、および不正Conditional Pass 3ケースを用意する
+        open_statuses = ["Open", "対応中", "解決済（再確認待ち）", "未"]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for kind, row_id, fname, hdr in (
+                ("BUG", "BUG-114", "BUG101_バグ管理表.md", "| バグID | 発生日 | 発生機能 | 重要度 | 期待値 | 原因 | ステータス |"),
+                ("REV", "REV-012", "REV101_Design.md", "| 指摘ID | 発生日 | 箇所 | 重要度 | 指摘内容 | 対応結果 | ステータス |"),
+            ):
+                for idx, st in enumerate(open_statuses):
+                    r_dir = Path(tmpdir) / f"{kind}_{idx}"
+                    self._write_swp6_for_unit003(r_dir, judge_line="**判定: Pass**", cond_line="")
+                    (r_dir / "docs" / "artifacts" / fname).write_text(
+                        f"# {kind}\n{hdr}\n| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                        f"| {row_id} | 2026-12-20 | target | high | desc | fix | {st} |\n",
+                        encoding="utf-8",
+                    )
+
+                    # Act (実行): status と report の双方を実行する
+                    out_st = io.StringIO()
+                    with redirect_stdout(out_st):
+                        rc_st = dada_check.main(["status", "--root", str(r_dir), "--no-report"])
+                    out_rp = io.StringIO()
+                    with redirect_stdout(out_rp):
+                        rc_rp = dada_check.main(["report", "--root", str(r_dir), "--no-report"])
+
+                    # Assert (検証): 8ケースすべてで status・report ともに High 終了コード 1 を返すこと
+                    self.assertEqual(rc_st, 1, msg=f"{kind}/{st}: {out_st.getvalue()}")
+                    self.assertIn(row_id, out_st.getvalue())
+                    self.assertEqual(rc_rp, 1, msg=f"{kind}/{st}: {out_rp.getvalue()}")
+                    self.assertIn(row_id, out_rp.getvalue())
+
+            # 後方互換確認: 重要度 Mid の Open 行は status で終了コード 0 を維持すること
+            r_mid = Path(tmpdir) / "mid_compat"
+            (r_mid / "docs" / "artifacts").mkdir(parents=True, exist_ok=True)
+            (r_mid / "docs" / "artifacts" / "BUG101_バグ管理表.md").write_text(
+                "# BUG101\n"
+                "| バグID | 発生日 | 発生機能 | 重要度 | 期待値 | 原因 | ステータス |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| BUG-200 | 2026-12-20 | ui | Mid | desc | fix | Open |\n",
+                encoding="utf-8",
+            )
+            out_mid = io.StringIO()
+            with redirect_stdout(out_mid):
+                rc_mid = dada_check.main(["status", "--root", str(r_mid), "--no-report"])
+            self.assertEqual(rc_mid, 0, msg=out_mid.getvalue())
+
+            # 不正 Conditional Pass 3ケース: (1)残る条件空欄 / なし、(2)自動Fail、(3)評価未実施
+            bad_cp_cases = [
+                ("empty_cond", {"cond_line": "**残る条件**:   "}),
+                ("none_cond", {"cond_line": "残る条件: なし"}),
+                ("auto_fail", {"auto_res": "Fail"}),
+                ("eval_unexecuted", {"eval_res": "未実施"}),
+                ("ev_fail", {"ev_judge": "不合格"}),
+            ]
+            for name, kwargs in bad_cp_cases:
+                r_cp = Path(tmpdir) / f"cp_{name}"
+                self._write_swp6_for_unit003(r_cp, **kwargs)
+                out_cp = io.StringIO()
+                with redirect_stdout(out_cp):
+                    rc_cp = dada_check.main(["report", "--root", str(r_cp), "--no-report"])
+                self.assertEqual(rc_cp, 1, msg=f"{name}: {out_cp.getvalue()}")
+                self.assertIn("[High]", out_cp.getvalue())
+
+    def test_tc010_skip_patterns_7_kinds_and_allow_comment(self) -> None:
+        """TC-010 / TC-009 (UNIT-003 / REQ-003): Skip構文7種すべてのHigh検知と許可コメント例外を検証する。"""
+        # Arrange (準備): 7種の無許可 Skip 構文と、許可コメント付き/理由空コメント付きの模擬テストコードを用意する
+        skip_snippets = [
+            ("self_skipTest", "def t(self):\n    " + "self." + "skipTest('missing')\n"),
+            ("unittest_skip", "@" + "unittest." + "skip('missing')\ndef t():\n    pass\n"),
+            ("unittest_skipIf", "@" + "unittest." + "skipIf(True, 'missing')\ndef t():\n    pass\n"),
+            ("unittest_skipUnless", "@" + "unittest." + "skipUnless(False, 'missing')\ndef t():\n    pass\n"),
+            ("pytest_skip", "def t():\n    " + "pytest." + "skip('missing')\n"),
+            ("pytest_mark_skip", "@" + "pytest.mark." + "skip(reason='missing')\ndef t():\n    pass\n"),
+            ("pytest_mark_skipif", "@" + "pytest.mark." + "skipif(True, reason='missing')\ndef t():\n    pass\n"),
+        ]
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for name, code_body in skip_snippets:
+                r_bad = Path(tmpdir) / f"bad_{name}"
+                (r_bad / "tests").mkdir(parents=True, exist_ok=True)
+                (r_bad / "tests" / f"test_{name}.py").write_text(code_body, encoding="utf-8")
+
+                # Act (実行): 許可コメントなしの状態で dada_check.py code を実行する
+                out_bad = io.StringIO()
+                with redirect_stdout(out_bad):
+                    rc_bad = dada_check.main(["code", "--root", str(r_bad), "--no-report"])
+
+                # Assert (検証): 7種すべてが High 1件（二重計上なし）・終了コード 1 で検知されること
+                self.assertEqual(rc_bad, 1, msg=f"{name}: {out_bad.getvalue()}")
+                self.assertIn("High 1", out_bad.getvalue(), msg=f"{name}: {out_bad.getvalue()}")
+
+            # 許可コメントあり（直前行および同行）は誤検知しないこと（TC-009）
+            r_ok = Path(tmpdir) / "allow_ok"
+            (r_ok / "tests").mkdir(parents=True, exist_ok=True)
+            (r_ok / "tests" / "test_optional.py").write_text(
+                "# dada:allow-optional-skip janome未導入環境\n"
+                + "@" + "unittest." + "skipIf(True, 'janome missing')\n"
+                + "def test_opt1():\n    pass\n\n"
+                + "def test_opt2(self):\n"
+                + "    " + "self." + "skipTest('optional')  # dada:allow-optional-skip 任意拡張不在\n",
+                encoding="utf-8",
+            )
+            out_ok = io.StringIO()
+            with redirect_stdout(out_ok):
+                rc_ok = dada_check.main(["code", "--root", str(r_ok), "--no-report"])
+            self.assertEqual(rc_ok, 0, msg=out_ok.getvalue())
+            self.assertIn("High 0", out_ok.getvalue())
+
+            # 理由が空の許可コメントは例外として認めず High で検知すること
+            r_empty_reason = Path(tmpdir) / "empty_reason"
+            (r_empty_reason / "tests").mkdir(parents=True, exist_ok=True)
+            (r_empty_reason / "tests" / "test_no_reason.py").write_text(
+                "# dada:allow-optional-skip   \n"
+                + "@" + "pytest.mark." + "skip(reason='x')\n"
+                + "def test_x():\n    pass\n",
+                encoding="utf-8",
+            )
+            out_empty = io.StringIO()
+            with redirect_stdout(out_empty):
+                rc_empty = dada_check.main(["code", "--root", str(r_empty_reason), "--no-report"])
+            self.assertEqual(rc_empty, 1, msg=out_empty.getvalue())
 
 
 if __name__ == "__main__":
