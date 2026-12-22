@@ -1167,6 +1167,36 @@ def _set_docx_cell_shading(cell: Any, hex_color: str) -> None:
     tcPr.append(shd)
 
 
+def _style_docx_code_paragraph(
+    paragraph: Any,
+    fill_hex: str = "F1F5F9",
+    accent_hex: str = "2C5282",
+    border_hex: str = "CBD5E0",
+) -> None:
+    """DOCX のコードブロック段落へ薄灰色網掛けと左アクセント枠線を付与する。"""
+    from docx.oxml import parse_xml
+    from docx.oxml.ns import nsdecls
+
+    pPr = paragraph._p.get_or_add_pPr()
+    w_ns = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    for tag in ("pBdr", "shd"):
+        for old in pPr.findall(f"{w_ns}{tag}"):
+            pPr.remove(old)
+    p_bdr = parse_xml(
+        f'<w:pBdr {nsdecls("w")}>'
+        f'<w:top w:val="single" w:sz="4" w:space="4" w:color="{border_hex}"/>'
+        f'<w:left w:val="single" w:sz="18" w:space="8" w:color="{accent_hex}"/>'
+        f'<w:bottom w:val="single" w:sz="4" w:space="4" w:color="{border_hex}"/>'
+        f'<w:right w:val="single" w:sz="4" w:space="6" w:color="{border_hex}"/>'
+        f'</w:pBdr>'
+    )
+    shd = parse_xml(
+        f'<w:shd {nsdecls("w")} w:val="clear" w:color="auto" w:fill="{fill_hex}"/>'
+    )
+    pPr.append(p_bdr)
+    pPr.append(shd)
+
+
 def _set_docx_table_borders(table: Any, hex_color: str = "A0A0A0") -> None:
     from docx.oxml import parse_xml
     from docx.oxml.ns import nsdecls
@@ -1418,6 +1448,7 @@ def export_md_to_docx(md_path: Path, out_path: Path,
             p = doc.add_paragraph(style="Normal")
             p.paragraph_format.left_indent = Pt(14)
             p.paragraph_format.right_indent = Pt(14)
+            _style_docx_code_paragraph(p)
             r = p.add_run(blk.text)
             _set_docx_run_font(r, FONT_MONO, FONT_JA_WORD_HEAD, size_pt=9.0, bold=False)
 
@@ -2616,6 +2647,36 @@ def _create_mermaid_pdf_drawing(mermaid_code: str, width_pt: float,
     return d
 
 
+def _build_pdf_code_box(code_text: str, usable_width: float, st_code_line: Any) -> Any:
+    """
+    ReportLab の Preformatted は backColor を描画しないため、
+    1列 Table で各行を包み、薄灰色背景＋左アクセント枠線付きのコード枠を構築する。
+    PDF からのコピペ互換を保つため &nbsp; は使わず半角スペース (U+0020) を維持する。
+    """
+    from reportlab.lib import colors
+    from reportlab.platypus import Preformatted, Table, TableStyle
+
+    lines = code_text.splitlines()
+    if not lines:
+        lines = [""]
+    rows = [[Preformatted(ln if ln != "" else " ", st_code_line)] for ln in lines]
+    tbl = Table(rows, colWidths=[usable_width], splitByRow=1)
+    tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F1F5F9")),
+        ("LINEBEFORE", (0, 0), (0, -1), 2.2, colors.HexColor("#2C5282")),
+        ("LINEAFTER", (-1, 0), (-1, -1), 0.6, colors.HexColor("#CBD5E0")),
+        ("LINEABOVE", (0, 0), (-1, 0), 0.6, colors.HexColor("#CBD5E0")),
+        ("LINEBELOW", (0, -1), (-1, -1), 0.6, colors.HexColor("#CBD5E0")),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), 0.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 0.5),
+        ("TOPPADDING", (0, 0), (-1, 0), 6),
+        ("BOTTOMPADDING", (0, -1), (-1, -1), 6),
+    ]))
+    return tbl
+
+
 def export_md_to_pdf(md_path: Path, out_path: Path,
                      title_override: Optional[str] = None) -> None:
     from xml.sax.saxutils import escape
@@ -2672,10 +2733,10 @@ def export_md_to_pdf(md_path: Path, out_path: Path,
         "JaBullet", parent=st_body,
         leftIndent=12, firstLineIndent=-8, spaceAfter=3
     )
-    st_code = ParagraphStyle(
-        "JaCode", parent=st_body,
-        fontName=font_reg, fontSize=8.5, leading=12,
-        backColor=colors.HexColor("#F4F6F9"), borderPadding=5, leftIndent=6, rightIndent=6
+    st_code_line = ParagraphStyle(
+        "JaCodeLine", parent=st_body,
+        fontName=font_reg, fontSize=8.5, leading=12.0,
+        leftIndent=0, rightIndent=0, spaceBefore=0, spaceAfter=0,
     )
     st_th = ParagraphStyle(
         "JaTH", parent=st_body,
@@ -2730,8 +2791,8 @@ def export_md_to_pdf(md_path: Path, out_path: Path,
                     story.append(d_flow)
                     story.append(Spacer(1, 8))
                     continue
-            story.append(Preformatted(blk.text, st_code))
-            story.append(Spacer(1, 4))
+            story.append(_build_pdf_code_box(blk.text, usable_width, st_code_line))
+            story.append(Spacer(1, 6))
 
         elif blk.kind == "table" and blk.rows:
             c_cnt = max(len(r) for r in blk.rows)

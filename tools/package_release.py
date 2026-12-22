@@ -100,9 +100,13 @@ DEFAULT_EXCLUDED_DOCS_DIRS = frozenset({
     "docs/dist",
 })
 
-# 既定で除外する特定相対パスファイル
+# 既定で除外する特定相対パスファイル（DADA 本体憲法および setup_adapter.py が生成する開発用入口ファイル）
 DEFAULT_EXCLUDED_REL_FILES = frozenset({
     ".agents/AGENTS.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    ".cursor/rules/dada.mdc",
+    ".github/copilot-instructions.md",
 })
 
 # ルート直下限定で除外する開発用ディレクトリ
@@ -518,8 +522,6 @@ def collect_release_entries(
 
         if dst_rel in ("README.md", "LICENSE"):
             raise ReleaseValidationError(f"--map 配置先が配布用固定文書（{dst_rel}）と衝突します: {raw_src}:{raw_dst}")
-        if dst_rel in mapped_entries:
-            raise ReleaseValidationError(f"--map 配置先が重複しています: {dst_rel}")
 
         src_candidate = root_resolved / src_rel
         if not src_candidate.exists() and not src_candidate.is_symlink():
@@ -529,6 +531,12 @@ def collect_release_entries(
             raise ReleaseValidationError(f"--map 指定元がルート外のシンボリックリンクです: {src_rel}")
         if not src_resolved.is_file():
             raise ReleaseValidationError(f"--map 指定元は通常ファイルである必要があります: {src_rel}")
+
+        if dst_rel in mapped_entries:
+            if mapped_entries[dst_rel] == src_resolved:
+                # 設定 JSON と CLI の双方で同一 (src, dst) を指定した場合は冪等重複として許容する
+                continue
+            raise ReleaseValidationError(f"--map 配置先が重複しています: {dst_rel}")
 
         mapped_entries[dst_rel] = src_resolved
         mapped_source_rels.add(src_rel)

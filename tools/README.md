@@ -191,8 +191,8 @@ python tools/asdoq_lint.py --target docs/artifacts/SW105_ソフトウェア要�
 
 ## style_check.py / office_io.py / export_skillset.py / package_release.py
 
-- **`style_check.py` / `office_io.py` 入力オプション統一**: 両ツールとも単一ファイル入力として `--input` に加え、共通エイリアス **`--file`** および互換エイリアス **`--target`** を指定できます（同時指定不可、終了コード `2`）。
-- **`package_release.py` 主要オプションと設定キー**: 基本の `--map`・`--config`・`--preset end-user` に加え、以下の拡張オプションと設定キーに対応しています。
+- **`style_check.py` / `office_io.py` 入力オプション統一とコード枠強調**: 両ツールとも単一ファイル入力として `--input` に加え、共通エイリアス **`--file`** および互換エイリアス **`--target`** を指定できます（同時指定不可、終了コード `2`）。また `office_io.py` の PDF / Word 出力では、コードブロックが薄灰色背景＋左アクセント枠線で描画され、PDF コピペ用の半角スペース（U+0020）が保持されます。
+- **`package_release.py` 主要オプションと設定キー**: 基本の `--map`（設定 JSON と CLI での同一 `SRC:DST` 冪等重複を許容）・`--config`・`--preset end-user` に加え、他の AI開発ツール開発用入口ファイル 4 点（`AGENTS.md`・`CLAUDE.md`・`.cursor/rules/dada.mdc`・`.github/copilot-instructions.md`）を自動除外します。さらに以下の拡張オプションと設定キーに対応しています。
   - `--fixed-output`（設定キー `fixed_output`）: 同一 SHA-256 の固定名 ZIP を同時出力します。
   - `--require-manual`（`require_manual`）: ZIP 直下へのマニュアル PDF 同梱を必須検証します。
   - `--forbid-unsigned-scripts`（`forbid_unsigned_scripts`）: `.bat` / `.ps1` / `.exe` の同梱を阻止します。

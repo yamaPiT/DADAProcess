@@ -272,6 +272,60 @@ class TestOfficeIoV723Unit001(unittest.TestCase):
             prs = pptx.Presentation(str(pptx_path))
             self.assertNotIn("\ufeff", prs.slides[0].shapes.title.text)
 
+    def test_pdf_and_docx_code_blocks_render_shaded_box_and_keep_ascii_spaces(self) -> None:
+        """v7.3.1 (UNIT-001): PDF/DOCX のコードブロックが薄灰色背景＋枠線で強調され、空白が半角保持される。"""
+        long_lines = "\n".join(f"echo line_{i:02d} --opt value" for i in range(1, 75))
+        md_content = (
+            "# コード枠強調テスト\n\n"
+            "## 短いコマンド\n"
+            "```powershell\n"
+            "# Python バージョン確認\n"
+            "python --version\n"
+            "```\n\n"
+            "## 日本語チャット例文\n"
+            "```text\n"
+            "初めてこのツールを使います。\n"
+            "必要な入力ファイルと手順を教えてください。\n"
+            "```\n\n"
+            "## ページまたぎ長大ブロック\n"
+            f"```powershell\n{long_lines}\n```\n"
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            md_path = tmp / "code_box.md"
+            pdf_path = tmp / "code_box.pdf"
+            docx_path = tmp / "code_box.docx"
+            md_path.write_text(md_content, encoding="utf-8")
+
+            office_io.export_md_to_pdf(md_path, pdf_path)
+            office_io.export_md_to_docx(md_path, docx_path)
+
+            with pdfplumber.open(str(pdf_path)) as pdf:
+                self.assertGreaterEqual(len(pdf.pages), 2)
+                full_text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+                self.assertIn("python --version", full_text)
+                self.assertIn("初めてこのツールを使います。", full_text)
+                self.assertIn("echo line_01 --opt value", full_text)
+                self.assertIn("echo line_74 --opt value", full_text)
+                self.assertNotIn("\u00a0", full_text)
+
+                # 背景色 #F1F5F9 に相当する非白グレー塗りつぶし矩形が存在することを確認する
+                shaded_rects = []
+                for page in pdf.pages:
+                    for rect in page.rects:
+                        col = rect.get("non_stroking_color")
+                        if isinstance(col, (tuple, list)) and len(col) == 3:
+                            if all(0.85 <= c <= 0.99 for c in col) and min(col) < 0.98:
+                                shaded_rects.append(rect)
+                self.assertTrue(shaded_rects, msg="PDF に薄灰色背景のコード枠矩形が見つかりません")
+
+            doc = docx.Document(str(docx_path))
+            code_paras = [p for p in doc.paragraphs if "python --version" in p.text]
+            self.assertEqual(len(code_paras), 1)
+            xml_str = code_paras[0]._p.xml
+            self.assertIn("F1F5F9", xml_str)
+            self.assertIn("pBdr", xml_str)
+
 
 if __name__ == "__main__":
     unittest.main()

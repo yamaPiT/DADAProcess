@@ -16,6 +16,10 @@ flowchart LR
 
 ## 1. クイックスタート：チャット文だけで配布・公開する（Step 1〜Step 6）
 
+> [!NOTE]
+> **Antigravity 以外の AI開発ツール（Codex・Claude Code・Grok Build・GitHub Copilot）で開発している方へ**
+> 本ガイドのチャット文および Python ツール（`tools/release_audit.py`・`tools/package_release.py`・`tools/office_io.py`）は、どの AI開発ツールからでもそのまま利用できます。開発時に `tools/setup_adapter.py` が配置した DADA 開発用入口ファイル（`AGENTS.md`・`CLAUDE.md`・`.cursor/rules/dada.mdc`・`.github/copilot-instructions.md`）は `tools/package_release.py` が自動除外するため、配布 ZIP への誤混入や構成 Z2 の `--map` 衝突は起きません。
+
 ### Step 1：最初に決めること 2 つ（配布パターン・ZIP 構成）
 
 作業を始める前に、次の 2 つだけを決めます。
@@ -29,15 +33,15 @@ flowchart LR
 
 まず、2 つの ZIP 構成の違いを示します。
 
-- **構成 Z1（シンプル配布構成）**: プログラム本体や作成スキルをはじめとする、最小限の成果物だけをまとめる標準の ZIP 構成です。
-- **構成 Z2（マルチクライアント対応構成）**: Z1 の中身に加え、Codex・Claude Code・Grok Build・GitHub Copilot で解凍直後から自動起動するための入口ファイルと再現設定（`release_config.json`）を同梱する ZIP 構成です。
+- **構成 Z1（シンプル配布構成：プログラム本体／Antigravity 専用）**: 配布用の入口ファイルを同梱せず、プログラム本体や作成スキル（`.agents/skills/`）をはじめとする最小限の成果物だけをまとめる標準の ZIP 構成です。
+- **構成 Z2（マルチ AI開発ツール対応構成）**: Z1 の中身に、**Antigravity・Codex・Claude Code・Grok Build・GitHub Copilot** 用の入口ファイル（`AGENTS.md` 等）と `release_config.json` を追加します。解凍直後から安全に自動起動できる ZIP 構成です。
 
 次に、開発したものと配布先に合わせて選びます。
 
-- **配布物が通常のプログラムの場合**: **構成 Z1** を選びます。
+- **配布物が通常のプログラムの場合**: **構成 Z1** を選びます（どの AI開発ツールで開発した場合も同じです）。
 - **配布物が AI の動作が必要なスキルを含むエージェント定義の場合**:
-  - 配布先が **Antigravity のみ** の場合: **構成 Z1** を選びます。
-  - 配布先に **Antigravity 以外（Codex・Claude Code・Grok Build・GitHub Copilot）** も含む場合: **構成 Z2** を選びます。
+  - 配布先が **Antigravity のみ** の場合: **構成 Z1** を選びます（構成 Z2 でも動作します）。
+  - 配布先に **Codex・Claude Code・Grok Build・GitHub Copilot** を含む場合: **構成 Z2** を選びます。Codex や Claude Code で開発し、同じ AI開発ツール利用者へ配る場合もこちらです。
 
 ---
 
@@ -51,7 +55,7 @@ flowchart LR
 まだコミット・プッシュはしないでください。
 
 - 配布パターン: [P1 限定配布 または P2 一般公開]
-- ZIP 構成: [Z1 通常・Antigravity専用 または Z2 マルチクライアント対応]
+- ZIP 構成: [Z1 通常プログラム・Antigravity専用 または Z2 マルチAI開発ツール対応]
 
 作成・更新してほしいもの:
 1. 開発者向け（ルート直下）: README.md と LICENSE を案件に合わせて整備する。
@@ -64,9 +68,12 @@ flowchart LR
    - docs/dist/LICENSE_DIST.txt（ライセンス本文。既存 DADA スキルを同梱する場合は
      第三者ライセンス表示も保持する）
    - docs/templates/dist/USER_MANUAL_TEMPLATE.md から利用者向け取扱説明書を作り、
-     第 4 章「配布先での動かし方」（GUI / プログラム起動手順、および管理者付録の CLI・SDK）と
-     個人情報保護 4 項目を含めたうえで docs/dist/manual.pdf へ PDF 変換する
-     （長いコマンド行は 75〜80 桁で折り返す）
+     第 3 章（6 ステップ構成・ターミナル起動の独立・コピー＆ペースト＋Enter 案内）、
+     第 4 章「<ツール名>の基本的な使い方」（作業フォルダ相対パス省略説明・GUI / プログラム起動手順、
+     および管理者付録の CLI・SDK）、個人情報保護 4 項目を含めたうえで、
+     コマンドやコピペ用チャット例文はトップレベルのコードブロックで記述して
+     tools/office_io.py で docs/dist/manual.pdf へ PDF 変換する
+     （PDF 上で薄灰色背景・枠線付きボックスとして強調表示される。長いコマンド行は 75〜80 桁で折り返す）
 3. 構成 Z2 の場合のみ:
    - docs/templates/dist/ の AGENTS_DIST.md / CLAUDE_DIST.md / cursor_rules.mdc と
      release_config.example.json を docs/dist/ へコピーし、案件向けに調整する
@@ -90,38 +97,23 @@ AI から報告が返ってきたら、確認箇所をチェックして気に�
 
 開発リポジトリから DADA 本体資産を除いた成果物だけを取り出します。
 
-Step 1 で選んだ構成に合わせて、下の **Z1** または **Z2** のチャット文を貼り付けてください。AI が安全監査（`tools/release_audit.py`）と配布 ZIP 自動生成（`tools/package_release.py`）を実行します。
-
-**構成 Z1 向けチャット文（通常プログラム／Antigravity 専用エージェント定義）**
+`tools/package_release.py` は `docs/dist/release_config.json` があれば自動で読み込み（構成 Z2）、なければ標準構成（構成 Z1）で動作するため、**構成 Z1・Z2 共通の 1 つのチャット文**で実行できます。AI が安全監査（`tools/release_audit.py`）と配布 ZIP 自動生成（`tools/package_release.py`）を実行します。
 
 ```text
-配布する成果物の安全監査と ZIP 作成（構成 Z1）を行ってください。
+配布する成果物の安全監査と配布 ZIP 作成を行ってください（構成 Z1 / Z2 共通）。
 1. python tools/release_audit.py --root . --scope all --summary を実行し、
    個人情報・秘密情報・未署名実行ファイル（.bat / .ps1 / .exe）の混入がないか確認する
    （Git 履歴も確認可能なら --scope git-history も実行する）。
    違反が見つかった場合は ZIP を作らずに報告して停止してください。
-2. SW205 を確認し、既存 DADA スキルへの依存がある場合だけ --include で追加する。
-3. tools/package_release.py を使い、DADA 本体資産・.git・.env.local を除外した
-   クリーンな ZIP の同梱一覧を --dry-run で確認したうえで、dist/ へ本番 ZIP を生成してください。
-   可能なら --require-manual と --forbid-unsigned-scripts を付けて検証し、
-   結果の SHA-256 と ZIP パスを報告してください。
-```
-
-**構成 Z2 向けチャット文（Codex・Claude Code・Grok Build・GitHub Copilot 対応エージェント定義）**
-
-```text
-配布するエージェント定義の安全監査とマルチクライアント配布 ZIP 作成（構成 Z2）を行ってください。
-1. python tools/release_audit.py --root . --scope all --summary を実行し、
-   個人情報・秘密情報・未署名実行ファイル（.bat / .ps1 / .exe）の混入がないか確認する
-   （Git 履歴も確認可能なら --scope git-history も実行する）。
-   違反が見つかった場合は ZIP を作らずに報告して停止してください。
-2. docs/dist/release_config.json（--preset end-user・--map による AGENTS.md / CLAUDE.md /
-   .cursor/rules/ への配置設定）を読み込み、SW205 上の既存 DADA スキル依存があれば
-   include に反映する。
-3. tools/package_release.py でまず --dry-run の同梱一覧を確認し、問題なければ
-   dist/ へバージョン付 ZIP と固定名 ZIP（--fixed-output）を同時生成してください。
-   --require-manual・--forbid-unsigned-scripts・--audit を有効にして実行し、
-   結果の SHA-256・出力ファイル・解凍直後の構成を報告してください。
+2. SW205 を確認し、既存 DADA スキルへの依存がある場合だけ同梱対象（--include または
+   docs/dist/release_config.json の include）へ追加する。
+3. docs/dist/release_config.json がある場合（構成 Z2）はその設定（--preset end-user・--map 等）を
+   読み込み、ない場合（構成 Z1）は標準構成で、tools/package_release.py の --dry-run により
+   DADA 本体資産・.git・.env.local が除外された同梱一覧を確認してください。
+4. 問題なければ、--forbid-unsigned-scripts・--audit（マニュアル PDF がある場合は --require-manual も）を
+   有効にして dist/ へ本番 ZIP を生成してください（一般公開 P2 や固定名配布が必要な場合は
+   バージョン付 ZIP と固定名 ZIP（--fixed-output）を同時生成する）。
+5. 結果の SHA-256、出力ファイルパス、および解凍直後の構成を報告してください。
 ```
 
 ※ ZIP ではなくフォルダのまま取り出したい場合は、第 5 章（手段 M2 / M3）を使ってください。
@@ -132,15 +124,22 @@ Step 1 で選んだ構成に合わせて、下の **Z1** または **Z2** のチ
 
 パターン P1（限定配布）の方は Step 4 を飛ばして Step 5 へ進んでください。**GitHub Pages**（GitHub が無償で提供する簡易 Web サイト公開機能）をパターン P2（一般公開）で使うときだけ、次の設定を **1 回だけ** 行います。
 
+**【操作 A：GitHub（ブラウザ）で行う設定（初回 1 回のみ）】**
+
 1. 公開方式 R1（開発リポジトリを Public 化）または R2（配布専用 Public リポジトリを作成）を準備する。
 2. 対象リポジトリの **`Settings`** → **`Pages`** を開く。
 3. **`Build and deployment`** の **`Source`** で **「GitHub Actions」** を選択する。
-4. **選択した後にすること**: Step 2 で作成した 3 ファイル（`.github/workflows/pages.yml`・`site/index.html`・`docs/dist/manual.pdf`）を `main` ブランチへ送ります。チャットへ次を貼り付けてください。数分待つと自動公開が完了し、同じ `Settings` → `Pages` 画面の上部に公開 URL（`https://<owner>.github.io/<repo>/`）が表示されます。
+
+**【操作 B：AI開発ツール（Antigravity など）のチャットで行う操作】**
+
+4. 操作 A の設定後に、チャットへ次を貼り付けて送信します。
 
 ```text
 Step 2 で作成した .github/workflows/pages.yml・site/index.html・docs/dist/manual.pdf の
 差分を確認し、問題なければ main ブランチへコミットして GitHub（origin）へプッシュしてください。
 ```
+
+- **このチャットで行われること**: Step 2 で作成した 3 ファイル（`.github/workflows/pages.yml`・`site/index.html`・`docs/dist/manual.pdf`）を `main` ブランチへ送ります。数分待つと自動公開が完了し、同じ `Settings` → `Pages` 画面の上部に公開 URL（`https://<owner>.github.io/<repo>/`）が表示されます。
 
 > [!CAUTION]
 > **`Source` でブランチ直下の `/docs` フォルダ公開は絶対に選ばないでください。**
@@ -148,17 +147,24 @@ Step 2 で作成した .github/workflows/pages.yml・site/index.html・docs/dist
 
 ---
 
-### Step 5：初回配布・リリースを実行する
+### Step 5：配布・リリースを実行する（初回公開・バージョンアップ共通）
 
-- **パターン P1（限定配布）**: 閲覧専用の共有フォルダ（OneDrive / SharePoint / Google Drive）へ、①最新版 ZIP、②`docs/dist/manual.pdf`、③空の `旧バージョン/` フォルダの 3 点を置きます。
-- **パターン P2（一般公開）**: 次のいずれかで初回公開を起動します。
-  - **AI チャットで起動（推奨）**: チャットへ次を貼り付けます。
+初回公開も、2 回目以降の改訂（バージョンアップ）も同じ手順で配布できます。
+
+- **パターン P1（限定配布）**:
+  - **初回配布**: 閲覧専用の共有フォルダ（OneDrive / SharePoint / Google Drive）へ、①最新版 ZIP、②`docs/dist/manual.pdf`、③空の `旧バージョン/` フォルダの 3 点を置きます。
+  - **改訂配布（2 回目以降）**: 共有フォルダ内の旧版 ZIP と旧 PDF を `旧バージョン/` へ移動してから、Step 3 で作り直した最新版 ZIP と更新済み `docs/dist/manual.pdf` を差し替えます。
+- **パターン P2（一般公開）**:
+  - 改訂時は先に `site/index.html` の更新履歴や `docs/dist/manual.pdf` の更新内容を `main` ブランチへ反映しておきます。そのうえで、次のいずれかでリリースを起動します。
+  - **AI チャットで起動（推奨）**: `[vX.Y.Z]` を今回のバージョン番号に書き換えて送信します。
 
 ```text
-テスト用タグ v0.1.0 を作成し、GitHub（origin）へプッシュしてください。
+リリース用タグ [vX.Y.Z]（例: 初回テストは v0.1.0、正式版は v1.0.0、改訂時は v1.1.0）を作成し、
+GitHub（origin）へプッシュしてください。
 ```
 
-  - **GitHub 画面から手動起動**: リポジトリ画面の **`Actions`** タブ → 左側の `Release Package` → 右側の **`Run workflow`** ボタンを押す。
+  - **GitHub 画面から手動起動**: リポジトリ画面の **`Actions`** タブ → 左側の `Release Package` → 右側の **`Run workflow`** ボタンを押す（必要に応じて `release_tag` を入力）。
+  - **改訂時の注意**: 既存タグは再利用せず、必ず新しいバージョン番号を付けてください。固定名 ZIP（`*_latest.zip`）と公開 URL は変わらないため、利用者への URL 再案内は不要です。
 
 ---
 
@@ -188,16 +194,16 @@ Step 2 で作成した .github/workflows/pages.yml・site/index.html・docs/dist
 
 | 開発対象 | 取り出すもの（配布・運用に使う成果） | 除外するもの（DADA 本体の開発用資産） |
 | :--- | :--- | :--- |
-| **従来型プログラム** | ソースコード（`src/` 配下）、依存定義（`requirements.txt` / `package.json`）、案件用テスト（`tests/`）、必要な開発文書（`docs/artifacts/` や `docs/artifacts/office/`）、**`docs/dist/README_DIST.md` → ZIP 直下 `README.md`・`docs/dist/LICENSE_DIST.txt` → ZIP 直下 `LICENSE`** | `.agents/AGENTS.md`、`.agents/skills/`、`docs/guidelines/`、`docs/templates/`、`docs/examples/`、`docs/process/`、`docs/dist/`（元パス）、`tools/dada_*.py`・`tools/package_release.py`、開発用ルート `README.md` / `LICENSE`、`tests_template/`、`scratch/`、`.env` / `.env.local` / `.git/` |
-| **エージェント定義** | 開発したスキル（`.agents/skills/<作成スキル>/`）、専用ルール（作成時）、専用補助ツール（例: `tools/<専用ツール>`）、案件用テスト（`tests/`）、依存定義、評価記録・開発文書（`docs/artifacts/`・`docs/process/eval_report.md`）、**`docs/dist/README_DIST.md` → ZIP 直下 `README.md`・`docs/dist/LICENSE_DIST.txt` → ZIP 直下 `LICENSE`** | DADA 本体の `.agents/AGENTS.md`、DADA 標準スキル 17 本（`dada-process/` ほか ※依存スキルのみ明示同梱）、`docs/guidelines/`、`docs/templates/`、`docs/process/`、`docs/dist/`（元パス）、`tools/dada_*.py`・`tools/package_release.py`、開発用ルート `README.md` / `LICENSE`、`tests_template/`、`scratch/`、`.env` / `.env.local` / `.git/` |
+| **従来型プログラム** | ソースコード（`src/` 配下）、依存定義（`requirements.txt` / `package.json`）、案件用テスト（`tests/`）、必要な開発文書（`docs/artifacts/` や `docs/artifacts/office/`）、**`docs/dist/README_DIST.md` → ZIP 直下 `README.md`・`docs/dist/LICENSE_DIST.txt` → ZIP 直下 `LICENSE`** | `.agents/AGENTS.md`、DADA 開発用入口ファイル（`AGENTS.md`・`CLAUDE.md`・`.cursor/rules/dada.mdc`・`.github/copilot-instructions.md`）、`.agents/skills/`、`docs/guidelines/`、`docs/templates/`、`docs/examples/`、`docs/process/`、`docs/dist/`（元パス）、`tools/dada_*.py`・`tools/package_release.py`、開発用ルート `README.md` / `LICENSE`、`tests_template/`、`scratch/`、`.env` / `.env.local` / `.git/` |
+| **エージェント定義** | 開発したスキル（`.agents/skills/<作成スキル>/`）、専用ルール（作成時）、専用補助ツール（例: `tools/<専用ツール>`）、案件用テスト（`tests/`）、依存定義、評価記録・開発文書（`docs/artifacts/`・`docs/process/eval_report.md`）、**`docs/dist/README_DIST.md` → ZIP 直下 `README.md`・`docs/dist/LICENSE_DIST.txt` → ZIP 直下 `LICENSE`** | DADA 本体の `.agents/AGENTS.md`、DADA 開発用入口ファイル（`AGENTS.md`・`CLAUDE.md`・`.cursor/rules/dada.mdc`・`.github/copilot-instructions.md`）、DADA 標準スキル 17 本（`dada-process/` ほか ※依存スキルのみ明示同梱）、`docs/guidelines/`、`docs/templates/`、`docs/process/`、`docs/dist/`（元パス）、`tools/dada_*.py`・`tools/package_release.py`、開発用ルート `README.md` / `LICENSE`、`tests_template/`、`scratch/`、`.env` / `.env.local` / `.git/` |
 
 > [!NOTE]
-> 配布先へ DADA 本体の `.agents/AGENTS.md` や `dada-process/` が混ざると、利用者が起動したときに開発工程（Phase 0〜5）が誤って動き出します。この誤起動を防ぐため必ず除外します。
+> 配布先へ DADA 本体の `.agents/AGENTS.md` や `dada-process/`、開発用入口ファイルが混ざると、利用者が起動したときに開発工程（Phase 0〜5）が誤って動き出します。この誤起動を防ぐため、`tools/package_release.py` はこれらを既定で自動除外します。
 
 ### 2.2 なぜ配布用ファイルを `docs/dist/` に隔離するのか（2 つの衝突防止）
 
 1. **開発用 `README.md` を書き換えてもテストが壊れない**: DADA テンプレート自身の `README.md` を点検するテストは `tests_template/` へ分離済です。そのため、ルート `README.md` を案件用へ書き換えても `python -m unittest discover -s tests` は衝突・スキップなしで完走します。
-2. **開発中の AI ルールと配布先用の AI ルールがぶつからない**: 配布用入口ひな形（`AGENTS_DIST.md` / `CLAUDE_DIST.md` / `cursor_rules.mdc`）を開発ルート直下へ `AGENTS.md` として直接置くと、`.agents/AGENTS.md` と競合します。開発中は `docs/dist/` に隔離し、ZIP 生成時だけ `--map` で所定位置へ配置します。
+2. **開発中の AI ルールと配布先用の AI ルールがぶつからない**: 配布用入口ひな形（`AGENTS_DIST.md` / `CLAUDE_DIST.md` / `cursor_rules.mdc`）を開発ルート直下へ `AGENTS.md` として直接置くと、開発側のルールと競合します。開発中は `docs/dist/` に隔離し、ZIP 生成時だけ `--map` で所定位置へ配置します（Codex 等で開発時に `setup_adapter.py` が生成した開発用入口ファイルは `tools/package_release.py` が自動除外するため衝突しません）。
 
 ### 2.3 個人情報・機密データの保護（流出 3 ケースと必須記載 4 項目）
 
@@ -265,7 +271,7 @@ Step 3 の安全監査（`tools/release_audit.py`）では、表4の 5 項目を
 
 ---
 
-## 4. 補足 3：取扱説明書へ必ず記載する「配布先での動かし方」
+## 4. 補足 3：取扱説明書へ必ず記載する「基本的な使い方（配布先での動かし方）」
 
 本章の起動手順は、第 1 章 Step 2 のチャット文で **利用者向け取扱説明書（`docs/dist/manual.pdf` および `docs/dist/README_DIST.md`）へ必ず書き込まれます**。一般利用者向け本文には GUI 起動手順だけを平易に書き、CLI / SDK 手順は管理者付録へ分けます。
 

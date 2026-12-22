@@ -14,11 +14,11 @@
 
 1. [はじめに（全体像・標準エージェントとの関係）](#1-はじめに)
 2. [使い方（Step 1〜5）](#2-使い方step-15)
-3. [初期設定（ツール共通・モデル推奨設定）](#3-初期設定)
+3. [初期設定（AI開発ツール共通・LLM推奨モデル設定）](#3-初期設定)
 4. [4つの使い方（フロー図・自律ゲート）](#4-4つの使い方)
 5. [品質と効率を高める7つの工夫](#5-品質と効率を高める7つの工夫)
 6. [単体スキル利用（Office・日本語推敲・ASDoQレビュー）](#6-単体スキル利用)
-7. [他のツールで使う](#7-他のツールで使う)
+7. [Antigravity以外のAI開発ツールでDADAプロセスを使う](#7-antigravity以外のai開発ツールでdadaプロセスを使う)
 8. [開発成果の配布](#8-開発成果の配布)
 9. [リポジトリ構成・詳細ガイド一覧](#9-リポジトリ構成詳細ガイド一覧)
 10. [ライセンス・著作権表示](#10-ライセンス著作権表示)
@@ -51,10 +51,10 @@
 
 DADA は Antigravity App 内蔵の標準エージェントを置き換える別製品ではありません。**標準エージェントを「実行エンジン」とし、その上に DADA の憲法とスキル群を「工程・規律・品質ゲート」として載せて動かします**。
 
-| 層 | 正体 | 主な役割 |
-| :--- | :--- | :--- |
-| **実行エンジン** | **Antigravity 標準エージェント** | 対話、コーディング、デバッグ、テスト実行、ファイル操作、コマンド実行、サブエージェント起動、Worktree 管理 |
-| **工程・規律** | **DADA スキル群・憲法・検証ツール** | Phase 0〜5 の進行、4 原則、ID 体系、作成役とレビュー役の分離、機械検証判定（例：会社の開発文書基準［ファイル形式・章立て・用語・トレーサビリティマトリックス］、設計基準、MISRA-C のようなコーディング規則） |
+| 実体 | 主な役割 |
+| :--- | :--- |
+| **Antigravity のコーディングエージェント達** | 人間との対話、コーディング、デバッグ、テスト実行、ファイル操作、コマンド実行、サブエージェント起動、Worktree 管理 |
+| **DADA のエージェント定義** | 開発プロセスの管理、各アクティビティの実行、開発文書の執筆役とレビュー役の分離、品質モデルや各種規約への準拠（ASDoQ 文書品質モデル、エージェント設計ノウハウ、コーディング規約など）、自作ツールによる AI 使用量削減 |
 
 協調動作の詳しい仕組み・向き不向き・7 つの仕組みは [`docs/guidelines/dada_architecture_overview.md`](docs/guidelines/dada_architecture_overview.md) を参照してください。
 
@@ -82,7 +82,7 @@ DADA は Antigravity App 内蔵の標準エージェントを置き換える別�
 | Step | 内容 | ポイント |
 | :---: | :--- | :--- |
 | **Step 2** | **Antigravity で開く** | [Antigravity App](https://antigravity.google/download) の「New Project」→「Add Folder」で対象フォルダを開き、`Local Mode` を選択します。 |
-| **Step 3** | **作業ブランチを切る** | チャット上部プルダウンで **「Work in a New Worktree」** を選ぶと、`main` を汚さず安全に作業できます。詳細・`.env.local` や未追跡ファイルの注意点は [`dada_architecture_overview.md#作業ブランチ`](docs/guidelines/dada_architecture_overview.md#作業ブランチ) を参照してください。 |
+| **Step 3** | **作業ブランチを切る** | Antigravity App のチャット上部プルダウンで **「Work in a New Worktree」** を選ぶと、`main` を汚さず安全に作業できます。詳細・`.env.local` や未追跡ファイルの注意点は [`dada_architecture_overview.md#作業ブランチ`](docs/guidelines/dada_architecture_overview.md#作業ブランチ) を参照してください。 |
 | **Step 4** | **DADA を起動する** | 下の起動用チャット文を送信します。AI が Phase 0 判定（対象・モード・スケール）を宣言して開始します（例集: [`docs/examples/prompts_usage.md`](docs/examples/prompts_usage.md)）。 |
 | **Step 5** | **開発完了後の仕上げ** | 開発者向け（ルート直下 `README.md` / `LICENSE`）と配布向け（`docs/dist/README_DIST.md` / `LICENSE_DIST.txt`）の 2 系統を整えます。成果物の取り出しと公開手順は [`docs/guidelines/agent_distribution_guide.md`](docs/guidelines/agent_distribution_guide.md) を参照してください。差分に `.env.local` や秘密鍵がないことを確認し、`main` へマージ・プッシュします。 |
 
@@ -122,17 +122,28 @@ DADA プロセスを最初に使うときに、「2. 使い方」の Step 1 で 
 | **`context7` (MCP)** | Antigravity・Codex・Grok Build のようにツールごとに異なる | **推奨** | 外部ライブラリの最新公式仕様を正確に引けます。[context7.com](https://context7.com/) でキーを取得し、各ツールの MCP 設定へ登録します。 |
 | **Gemini Decision 2** | Antigravity・Codex・Claude Code・Grok Build・Copilot すべてで共通 | **推奨（未設定可）** | 誤検知ノイズを除去してレビュー精度を高め、メイン LLM の消費枠を節約できます。既定 **`--decision auto`**（互換 **`--decision1 auto`**）。`GEMINI_API_KEY` 未設定や障害時はローカル判定で継続します。 |
 
-Antigravity 以外のツール（Codex / Claude Code / Grok Build / GitHub Copilot）を使う方は、[7. 他のツールで使う](#7-他のツールで使う) を参照してください。
+Codex / Claude Code / Grok Build / GitHub Copilot を使う方は、[7. Antigravity以外のAI開発ツールでDADAプロセスを使う](#7-antigravity以外のai開発ツールでdadaプロセスを使う) を参照してください。
 
-### 3.1 最小確認コマンドと `GEMINI_API_KEY` の仕組み（全ツール共通）
+### 3.1 開発環境のインストール（全AI開発ツール共通）
 
-ターミナルで以下を確認し、拡張パッケージを導入する案件では追加インストールします。
+ターミナルで次のコマンドを 1 つずつ実行し、Git と Python のバージョン番号が表示されるか確認します。
 
 ```bash
-# 必須ツール・Python の確認
+# Gitのバージョン確認
 git --version
-python --version
 
+# Pythonのバージョン確認
+python --version
+```
+
+バージョン番号が表示されない場合は未インストールです。以下の手順で導入してから、ターミナルと AI開発ツールを開き直して再確認してください。
+
+- **Git**: [Git公式サイト](https://git-scm.com/downloads) からインストーラーを入手して導入します。
+- **Python（3.8 以降・推奨 3.11 以降）**: [Python公式サイト](https://www.python.org/downloads/) から導入します。Windows では Microsoft Store 版を避け、インストーラー最初の画面下部にある **`Add python.exe to PATH`** に必ずチェックを入れてください。
+
+拡張機能を使う案件では、必要に応じて追加パッケージも導入します。
+
+```bash
 # 任意（日本語の複合名詞抽出精度を向上）
 pip install janome
 
@@ -140,9 +151,11 @@ pip install janome
 pip install python-docx openpyxl python-pptx pypdf pdfplumber reportlab pillow lxml
 ```
 
-**`GEMINI_API_KEY` の入手・課金体系・他ツール併用メリット**:
+### 3.2 `GEMINI_API_KEY` の効果（全AI開発ツール共通）
+
+**`GEMINI_API_KEY` の入手・課金体系・他のAI開発ツール併用メリット**:
 - **発行先と課金の正確な仕組み**: API キーは [Google AI Studio](https://aistudio.google.com/api-keys) で発行します。Gemini API の課金（無料枠／従量課金・プリペイド有料枠）は、個人向け月額サブスク（**Google AI Pro** や Ultra）とは**別系統**です。ただし、Google AI Pro / Ultra 契約者は AI Studio 経由で API 用クレジット特典を充当できる場合があります。安定運用・業務利用では、入力データが学習利用されない有料枠（Billing 有効化）を推奨します。
-- **他ツールのサブスク消費を抑えて総合コストを削減**: `GEMINI_API_KEY` は Antigravity に依存しません。**Codex・Claude Code・Grok Build・GitHub Copilot** でも同じ Python ツールが共通で参照します。出力トークン課金 `$0` の `gemini-decision-2` が誤検知ノイズを前段で取り除きます。その後でメイン LLM（ChatGPT・Claude・Grok）へ渡すため、各ツールのサブスク枠・クオータ消費を抑えて総合コスト削減と高速化につながります（未設定でも動作するため導入は任意です）。
+- **他のAI開発ツールのサブスク消費を抑えて総合コストを削減**: `GEMINI_API_KEY` は Antigravity に依存しません。**Codex・Claude Code・Grok Build・GitHub Copilot** でも同じ Python ツールが共通で参照します。出力トークン課金 `$0` の `gemini-decision-2` が誤検知ノイズを前段で取り除きます。その後でメイン LLM（ChatGPT・Claude・Grok）へ渡すため、各 AI開発ツールのサブスク枠・クオータ消費を抑えて総合コスト削減と高速化につながります（未設定でも動作するため導入は任意です）。
 
 `GEMINI_API_KEY` は Worktree でもそのまま有効になる **OS 環境変数（推奨）** か、プロジェクト直下の **`.env.local`**（[`.env.example`](.env.example) 参照・Git 除外済）へ設定します。
 
@@ -153,9 +166,9 @@ GEMINI_API_KEY="ここに取得したAPIキーを貼り付け"
 - **外部通信なしを強制したい場合**: チャットや CLI で `--decision off`（互換 `--decision1 off`）を指定します。
 - **3 段階フォールバックと複合 SHA-256 キャッシュ仕様**: [`docs/guidelines/dada_architecture_overview.md`](docs/guidelines/dada_architecture_overview.md) を参照してください。
 
-### 3.2 Global Rules と `context7` の設定例（Antigravity 例）
+### 3.3 Global Rules と `context7` の設定例（Antigravity 例）
 
-`~/.gemini/GEMINI.md` にユーザー共通の基本法を置くと、どのプロジェクトでも呼称・日本語原則・安全基準が揃います（DADA 固有ルールはプロジェクト側の `.agents/AGENTS.md` に分離済。他ツールの配置先は [7. 他のツールで使う](#7-他のツールで使う) を参照）。
+`~/.gemini/GEMINI.md` にユーザー共通の基本法を置くと、どのプロジェクトでも呼称・日本語原則・安全基準が揃います（DADA 固有ルールはプロジェクト側の `.agents/AGENTS.md` に分離済。他のAI開発ツールの配置先は [7. Antigravity以外のAI開発ツールでDADAプロセスを使う](#7-antigravity以外のai開発ツールでdadaプロセスを使う) を参照）。
 
 ```markdown
 # Antigravity Global Rules (基本法)
@@ -165,7 +178,7 @@ GEMINI_API_KEY="ここに取得したAPIキーを貼り付け"
 - **優先順位**: ワークスペースに `.agents/AGENTS.md` があれば特別法として優先します。
 ```
 
-`context7` を使う場合は、`~/.gemini/config/mcp_config.json` へ以下を追記します（他ツールの書式は [`multi_tool_setup_guide.md`](docs/guidelines/multi_tool_setup_guide.md) を参照）。
+`context7` を使う場合は、`~/.gemini/config/mcp_config.json` へ以下を追記します（他のAI開発ツールの書式は [`multi_tool_setup_guide.md`](docs/guidelines/multi_tool_setup_guide.md) を参照）。
 
 ```json
 {
@@ -178,11 +191,11 @@ GEMINI_API_KEY="ここに取得したAPIキーを貼り付け"
 }
 ```
 
-### 3.3 推奨モデル設定と DADA のモデル自動切替
+### 3.4 LLM推奨モデル設定と DADA のモデル自動切替
 
-- **Antigravity App の推奨設定**: **Orchestrator** 設定が最適です。計画・設計・レビューの **Planner（上位推論層・思考水準 `High` 推奨）** と、実装・テスト実行の **Executor（高速・高効率層・思考水準 `High` 推奨）** を組み合わせます。品質と速度・省クオータを両立できます（無料の最軽量モデルは複雑な実装で品質が落ちやすいため非推奨）。
-- **DADA 内部の自動切替と `/swarm`**: DADA のスキルはモデル名を固定せず、「上位推論層／軽量・高速層」の抽象区分で委譲と 2 回連続失敗時の自動昇格を制御します。大規模 Phase 4 で明示指示した `/swarm` も軽量ワーカー上限 2〜4 体で動作します。特定モデルを明示したい場合は、個人の `~/.gemini/GEMINI.md` へ希望モデルを 1 行添えてください。
-- **他ツール移植時**: Claude Code はサブエージェント単位でモデル分離できます。動的切替に制約がある Codex・Grok Build・GitHub Copilot では、無断並列を抑止します。代わりにフェーズ切替（新規チャット）時に人間がモデルや推論強度を手動切替します（詳細: [`model_allocation_guide.md`](docs/guidelines/model_allocation_guide.md) / [`antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md)）。
+- **Antigravity App の推奨設定**: 言語モデルを自動的に切り替える **Orchestrator** 設定が最適です。計画・設計・レビューの **Planner（上位推論層・思考水準 `High` 推奨）** と、実装・テスト実行の **Executor（高速・高効率層・思考水準 `High` 推奨）** を組み合わせます。品質と速度・省クオータを両立できます（無料の最軽量モデルは複雑な実装で品質が落ちやすいため非推奨）。
+- **DADA 内部の自動切替と `/swarm`**: DADA のスキルはモデル名を固定せず、「上位推論層／軽量・高速層」の抽象区分でモデルを使い分けます。さらに、軽量モデルの使用時に 2 回連続で失敗すると、上位モデルへ自動昇格します。大規模 Phase 4 で明示指示した `/swarm` も、軽量モデルを使うエージェントの上限を 2〜4 体に設定して動作させます（エージェントを増やしすぎるとトークンの消費が速くなります）。特定の言語モデルを指定して使用したい場合は、個人の `~/.gemini/GEMINI.md` へ希望モデルを 1 行添えてください。
+- **他のAI開発ツール移植時**: Claude Code はサブエージェント単位でモデル分離できます。動的切替に制約がある Codex・Grok Build・GitHub Copilot では、無断並列を抑止します。代わりにフェーズ切替（新規チャット）時に人間がモデルや推論強度を手動切替します（詳細: [`model_allocation_guide.md`](docs/guidelines/model_allocation_guide.md) / [`antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md)）。
 
 ---
 
@@ -202,7 +215,11 @@ DADA プロセスは、**「作るもの（2 種類）」×「作り方（2 種�
 | **従来型プログラム（P）** | **P開発承認ゲート型**：品質と安全性を握る本格開発 | **P開発自律型**：明確な要求を一気に形にする開発 |
 | **エージェント定義（A）** | **A開発承認ゲート型**：スキルと道具を確認しながら作る | **A開発自律型**：手順書・道具・評価一式を一気に作る |
 
-### 4.1 迷ったときの選び方
+### 4.1 作るものと作り方に迷ったとき
+
+作るもの（プログラム？エージェント定義？）や作り方（承認ゲート型？自律型？）に迷ったときは、以下をお読みください。
+
+また、そもそも DADA プロセスが適さない開発もあります。その場合は、Web の AI チャットで相談したり自分でコーディングしたりして、臨機応変に開発することをお勧めします。
 
 - **作るものを迷ったとき**:
   - **従来型のプログラム**: 決まり切った手順どおりに動かしたい処理。
@@ -221,16 +238,21 @@ DADA プロセスは、**「作るもの（2 種類）」×「作り方（2 種�
 
 ```mermaid
 flowchart TD
-    P0["Phase 0: 初期判定<br/>AIエージェントが対象・作り方・規模を宣言"] --> P1["Phase 1: 要求定義<br/>作成AI → 📄要求仕様書<br/>レビューAIが独立検証"]
-    P1 -->|人間の承認・リセット| P2["Phase 2: 総合テスト仕様<br/>作成AI → 📄総合テスト仕様書・報告書（計画）<br/>レビューAIが独立検証"]
-    P2 -->|人間の承認・リセット| P3["Phase 3: アーキテクチャ設計<br/>作成AI → 📄アーキテクチャ設計書<br/>レビューAIが独立検証"]
-    P3 -->|人間の承認・リセット| P4["Phase 4: 実装・総合テスト報告<br/>作成AI → 成果物＋📄総合テスト仕様書・報告書（結果）<br/>レビューAIが独立検証"]
-    P4 -->|人間の承認・リセット| P5["Phase 5: 人間評価<br/>人間が実動作と開発文書を確認・最終検収"]
-    P1 -.-> QA["各Phase共通の品質関門（機械検証＋レビューAI）<br/>📄レビュー記録表 / 📄バグ管理表<br/>📄トレーサビリティマトリックス（任意）"]
-    P2 -.-> QA
-    P3 -.-> QA
-    P4 -.-> QA
+    P0("Phase 0: 初期判定<br/>AIが対象・作り方・規模を宣言") --> P1("Phase 1: 要求定義<br/>作成AI → 機械検証＋レビューAI")
+    P1 -->|人間の承認・リセット| P2("Phase 2: 総合テスト仕様<br/>作成AI → 機械検証＋レビューAI")
+    P2 -->|人間の承認・リセット| P3("Phase 3: アーキテクチャ設計<br/>作成AI → 機械検証＋レビューAI")
+    P3 -->|人間の承認・リセット| P4("Phase 4: 実装・総合テスト報告<br/>作成AI → 機械検証＋レビューAI")
+    P4 -->|人間の承認・リセット| P5("Phase 5: 人間評価<br/>人間が実動作と開発文書を確認・検収")
+    P1 -.-> D1["📘 要求仕様書 (SW105)<br/>📋 レビュー記録表 (REV101)"]
+    P2 -.-> D2["📘 総合テスト仕様書 (SWP6 計画)<br/>📋 レビュー記録表 (REV101)"]
+    P3 -.-> D3["📘 アーキテクチャ設計書 (SW205)<br/>📋 レビュー記録表 (REV101)"]
+    P4 -.-> D4["📦 成果物 ＋ 📘 総合テスト報告書 (SWP6 結果)<br/>📋 バグ管理表 (BUG101) / レビュー記録表"]
     P5 -.->|改訂ループ| P1
+
+    classDef phase fill:#EBF3FA,stroke:#1B365D,stroke-width:2px,color:#1B365D
+    classDef doc fill:#FEF3C7,stroke:#B45309,stroke-width:2.5px,color:#78350F
+    class P0,P1,P2,P3,P4,P5 phase
+    class D1,D2,D3,D4 doc
 ```
 
 **図1：DADAプロセス（承認ゲート型）の全体フロー**
@@ -302,15 +324,15 @@ python tools/export_skillset.py export --set asdoq-reviewer --out ../my-reviewer
 
 ---
 
-## 7. 他のツールで使う
+## 7. Antigravity以外のAI開発ツールでDADAプロセスを使う
 
-`AGENTS.md` と `.agents/skills/` のオープン標準に対応しているため、Codex / Claude Code / Grok Build（旧 Cursor） / GitHub Copilot でもコア資産を書き換えずに利用できます。**`Gemini Decision 2`（`GEMINI_API_KEY`）は Antigravity に依存せず全ツールで共通利用でき**、同じレビュー精度向上とトークン削減が得られます。
+`AGENTS.md` と `.agents/skills/` のオープン標準に対応しているため、Codex / Claude Code / Grok Build（旧 Cursor） / GitHub Copilot でもコア資産を書き換えずに利用できます。**`Gemini Decision 2`（`GEMINI_API_KEY`）は Antigravity に依存せず全 AI開発ツールで共通利用でき**、同じレビュー精度向上とトークン削減が得られます。
 
-利用者は下のチャット文を貼るだけで完了します。裏側の詳細手順（他ツールの LLM 自身が読んで実行するための仕様書）は [`docs/guidelines/multi_tool_setup_guide.md`](docs/guidelines/multi_tool_setup_guide.md) にまとめています。
+利用者は下のチャット文を貼るだけで完了します。裏側の詳細手順（他のAI開発ツールの LLM 自身が読んで実行するための仕様書）は [`docs/guidelines/multi_tool_setup_guide.md`](docs/guidelines/multi_tool_setup_guide.md) にまとめています。
 
-### 7.1 他ツールの LLM に自律セットアップさせる 1 発指示文
+### 7.1 他のAI開発ツールの LLM に自律セットアップさせる 1 発指示文
 
-**事前準備**: この指示を出す前に、[2. 使い方（Step 1）](#2-使い方step-15) の手順で、DADA プロセスを自分の PC へクローン（または ZIP 解凍＋`git init`）しておく必要があります。用意したフォルダを使いたいツールで開き、チャットへそのまま貼り付けてください。
+**事前準備**: この指示を出す前に、[2. 使い方（Step 1）](#2-使い方step-15) の手順で、DADA プロセスを自分の PC へクローン（または ZIP 解凍＋`git init`）しておく必要があります。用意したフォルダを使いたい AI開発ツールで開き、チャットへそのまま貼り付けてください。
 
 ```text
 docs/guidelines/multi_tool_setup_guide.md を読み、既存の .agents/・docs/・tools/ を変更せずにこの環境向けの初期設定を行ってください。
@@ -319,11 +341,11 @@ docs/guidelines/multi_tool_setup_guide.md を読み、既存の .agents/・docs/
 3. 診断結果・生成ファイル・起動方法と、未設定の推奨項目（Gemini Decision 2 等）の設定案内を簡潔に報告してください。
 ```
 
-### 7.2 DADAプロセスがGitHubでバージョンアップした場合の、他ツールでの追従
+### 7.2 DADAプロセスがGitHubでバージョンアップした場合の、他のAI開発ツールでの追従
 
-他ツールは DADA 本体の `.agents/AGENTS.md` を直接読めないため、リポジトリ直下の「道案内ファイル（入口ファイル）」経由で DADA を動かしています。DADA 本体が更新された際、その道案内ファイルが古いままにならないよう点検・同期します。
+他のAI開発ツールは DADA 本体の `.agents/AGENTS.md` を直接読めないため、リポジトリ直下の「道案内ファイル（入口ファイル）」経由で DADA を動かしています。DADA 本体が更新された際、その道案内ファイルが古いままにならないよう点検・同期します。
 
-案件フォルダを開いたツールのチャットへ、次をそのまま貼り付けてください（入口の上書きが必要な場合のみ AI が差分を示して承認を求めます。詳細: [`docs/guidelines/upgrade_guide.md`](docs/guidelines/upgrade_guide.md)）。
+案件フォルダを開いた AI開発ツールのチャットへ、次をそのまま貼り付けてください（入口の上書きが必要な場合のみ AI が差分を示して承認を求めます。詳細: [`docs/guidelines/upgrade_guide.md`](docs/guidelines/upgrade_guide.md)）。
 
 ```text
 docs/guidelines/upgrade_guide.md を読み、GitHub（https://github.com/yamaPiT/DADAProcess.git）の最新版へ
@@ -339,12 +361,9 @@ docs/guidelines/upgrade_guide.md を読み、GitHub（https://github.com/yamaPiT
 
 ## 8. 開発成果の配布
 
-**詳細な手順・安全監査（`tools/release_audit.py`）・個人情報保護 4 項目・CLI オプションは [`docs/guidelines/agent_distribution_guide.md`](docs/guidelines/agent_distribution_guide.md) を参照してください。**
+DADA で開発した成果物（従来型プログラム、エージェント定義）は、開発リポジトリを手元に残したまま **開発成果だけを取り出して配布** する運用をおすすめします。
 
-DADA で開発した成果物は、開発リポジトリを手元に残したまま **開発成果だけを取り出して配布** する運用をおすすめします。
-
-- **従来型プログラム配布**: 言語標準のランタイム（Python・Node.js・コンパイル済みバイナリ）だけで動作します。`tools/package_release.py` で DADA 本体資産や `.git` を自動除外したクリーンな ZIP を生成できます。
-- **エージェント定義配布**: 技術者向けの直接配布（GUI / CLI / SDK）に対応しています。さらに **非エンジニア向けの限定共有フォルダ運用** や、**GitHub Releases 固定直リンク＋GitHub Pages 案内ページ＋導入マニュアル PDF** の標準テンプレートも備えています。
+AI とのチャットで、このリポジトリから成果物を切り出して配布できます。詳しくは、[エージェント・開発成果の配布標準ガイド（開発者・非エンジニア両対応）](docs/guidelines/agent_distribution_guide.md) を参照してください。
 
 ---
 

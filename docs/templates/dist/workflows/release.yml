@@ -43,6 +43,8 @@ jobs:
       #       pip install -r requirements.txt
       #     fi
 
+      # ※ 以下はエージェント定義案件向けの検証です。
+      # 従来型プログラム案件では、必要に応じて `python -m unittest discover -s tests` へ差し替えまたは併用してください。
       - name: エージェント定義の整合検証を実行
         run: |
           python tools/agent_def_check.py all --summary

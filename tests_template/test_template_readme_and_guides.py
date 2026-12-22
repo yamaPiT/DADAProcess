@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import ast
 import io
+import json
 import re
 import shutil
 import subprocess
@@ -221,6 +222,10 @@ def validate_template_readme(repo_root: Path) -> List[str]:
             "--preset end-user",
             "学習利用オフ",
             "匿名化",
+            "構成 Z1 / Z2 共通",
+            "【操作 A：GitHub（ブラウザ）で行う設定",
+            "【操作 B：AI開発ツール",
+            "バージョンアップ共通",
         ):
             if req_dg not in dg_text:
                 errors.append(f"agent_distribution_guide.md に必須移管語 '{req_dg}' がありません")
@@ -326,6 +331,9 @@ def validate_dist_and_pages_templates(repo_root: Path) -> List[str]:
             "外部公開スペース誤保存防止",
             "Set-ExecutionPolicy -Scope CurrentUser RemoteSigned",
             "75〜80 桁",
+            "Knowledge Work",
+            "ターミナルウィンドウの起動",
+            "省略",
         ):
             if req_kw not in m_txt:
                 errors.append(f"USER_MANUAL_TEMPLATE.md に必須要件 '{req_kw}' がありません")
@@ -357,6 +365,29 @@ def validate_dist_and_pages_templates(repo_root: Path) -> List[str]:
         for term, pat in FORBIDDEN_SITE_DEV_TERMS:
             if pat.search(s_txt):
                 errors.append(f"site/index.html に禁止開発用語 '{term}' が混入しています")
+
+    # 4. release_config.example.json 整合検証（require_manual=true 時の直下 *.pdf map 配置）
+    cfg_path = dist_dir / "release_config.example.json"
+    if not cfg_path.is_file():
+        errors.append(f"release_config.example.json が存在しません: {cfg_path}")
+    else:
+        try:
+            cfg_data = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"release_config.example.json が不正な JSON です: {exc}")
+        else:
+            if not isinstance(cfg_data, dict):
+                errors.append("release_config.example.json のルートは JSON オブジェクトである必要があります")
+            elif cfg_data.get("require_manual") is True:
+                cfg_map = cfg_data.get("map")
+                has_root_pdf = isinstance(cfg_map, dict) and any(
+                    isinstance(dst, str) and "/" not in dst and dst.lower().endswith(".pdf")
+                    for dst in cfg_map.values()
+                )
+                if not has_root_pdf:
+                    errors.append(
+                        "release_config.example.json は require_manual=true ですが、map に ZIP 直下 *.pdf 配置がありません"
+                    )
 
     return errors
 

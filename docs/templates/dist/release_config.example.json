@@ -7,9 +7,7 @@
   "fixed_output": "dist/my_project_latest.zip",
   "require_manual": true,
   "forbid_unsigned_scripts": true,
-  "include": [
-    "docs/artifacts/manual.pdf"
-  ],
+  "include": [],
   "exclude": [
     "*.log",
     "*.tmp"
@@ -17,6 +15,7 @@
   "map": {
     "docs/dist/AGENTS_DIST.md": "AGENTS.md",
     "docs/dist/CLAUDE_DIST.md": "CLAUDE.md",
-    "docs/dist/cursor_rules.mdc": ".cursor/rules/my_project.mdc"
+    "docs/dist/cursor_rules.mdc": ".cursor/rules/my_project.mdc",
+    "docs/dist/manual.pdf": "manual.pdf"
   }
 }

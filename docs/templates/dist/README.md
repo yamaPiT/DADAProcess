@@ -19,7 +19,7 @@
 | `AGENTS_DIST.md` | `docs/dist/AGENTS_DIST.md` | `AGENTS.md`（`--map` 配置） | Codex / Antigravity / Grok Build / GitHub Copilot |
 | `CLAUDE_DIST.md` | `docs/dist/CLAUDE_DIST.md` | `CLAUDE.md`（`--map` 配置） | Claude Code |
 | `cursor_rules.mdc` | `docs/dist/cursor_rules.mdc` | `.cursor/rules/<project>.mdc`（`--map` 配置） | Grok Build（旧 Cursor）互換ルール |
-| `release_config.example.json` | `docs/dist/release_config.json` | （ZIP 同梱対象外：`docs/dist/` 除外） | `tools/package_release.py` の再現用設定（`fixed_output` 等対応） |
+| `release_config.example.json` | `docs/dist/release_config.json` | （ZIP 同梱対象外：`docs/dist/` 除外） | `tools/package_release.py` の再現用設定（`fixed_output`・`manual.pdf` の `map` 配置等対応） |
 | `USER_MANUAL_TEMPLATE.md` | `docs/dist/` で編集し PDF 出力（`docs/dist/manual.pdf`） | `manual.pdf`（ZIP 直下および公開ページ） | 非エンジニア向け標準 7 章＋管理者付録マニュアル雛形 |
 | `site/index.html` | `site/index.html` | GitHub Pages 公開ルート（`index.html`） | 開発用語を使わないシンプルな日本語ダウンロード案内ページ |
 | `workflows/release.yml` | `.github/workflows/release.yml` | （CI ワークフロー定義） | `v*` タグで検証＋アセット 3 点（ZIP×2・PDF）自動公開 |
@@ -28,7 +28,7 @@
 ## 運用原則（SSOT：単一情報源・安全公開）
 
 1. **業務ルールやスキル手順を複製しない**: 入口ファイル（`AGENTS_DIST.md` / `CLAUDE_DIST.md` / `cursor_rules.mdc`）には初期起動案内と安全注意だけを残し、処理本体は必ず正本である **`.agents/skills/<作成スキル>/SKILL.md`** を参照させます。
-2. **DADA 本体資産を含めない**: 配布 ZIP に `.agents/AGENTS.md` や `dada-process/` を同梱しないでください（`package_release.py` が既定で自動除外します）。
+2. **DADA 本体資産を含めない**: 配布 ZIP に `.agents/AGENTS.md`・`dada-process/`・他の AI開発ツール開発用入口ファイル 4 点（`AGENTS.md`・`CLAUDE.md`・`.cursor/rules/dada.mdc`・`.github/copilot-instructions.md`）を同梱しないでください（`package_release.py` が既定で自動除外します）。
 3. **配布利用時の個人情報・機密データ注意喚起**: 入口ファイル・`README_DIST.md`・利用者向けマニュアルに、クラウド AI へ実在の顧客情報や原本を直接送信しない注意喚起（4 項目チェックリスト）を必ず含めてください。
 4. **`/docs` 丸ごと公開禁止・開発用語ゼロ**: GitHub Pages は必ず `workflows/pages.yml` で `site/` と最新マニュアル PDF のみを公開し、`site/index.html` には開発用語 8 語を 1 文字も入れないでください。
 

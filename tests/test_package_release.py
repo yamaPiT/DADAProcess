@@ -750,6 +750,103 @@ class TestPackageReleaseUnit008(unittest.TestCase):
             self.assertNotIn("090-1234-5678", err_audit_bad.getvalue())
             self.assertNotIn("tanaka@corp.co.jp", err_audit_bad.getvalue())
 
+    def test_v731_other_ai_tool_dev_entrypoints_excluded_and_z2_map_no_collision(self) -> None:
+        """v7.3.1 (UNIT-001/UNIT-008): 他AI開発ツール開発用入口ファイルの自動除外と構成Z2の--map無衝突を検証する。"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir) / "codex_dev_proj"
+            root.mkdir()
+            _create_mock_project(root)
+
+            # setup_adapter.py が生成する DADA 開発用入口ファイル 4 本を配置する
+            (root / "AGENTS.md").write_text("# DEV AGENTS\n", encoding="utf-8")
+            (root / "CLAUDE.md").write_text("# DEV CLAUDE\n", encoding="utf-8")
+            (root / ".cursor" / "rules").mkdir(parents=True, exist_ok=True)
+            (root / ".cursor" / "rules" / "dada.mdc").write_text("# DEV DADA MDC\n", encoding="utf-8")
+            (root / ".github").mkdir(parents=True, exist_ok=True)
+            (root / ".github" / "copilot-instructions.md").write_text("# DEV COPILOT\n", encoding="utf-8")
+
+            # 配布用入口ファイル（docs/dist/）を配置する
+            (root / "docs" / "dist" / "AGENTS_DIST.md").write_text("# DIST AGENTS\n", encoding="utf-8", newline="\n")
+            (root / "docs" / "dist" / "CLAUDE_DIST.md").write_text("# DIST CLAUDE\n", encoding="utf-8", newline="\n")
+
+            z1_zip = Path(tmpdir) / "z1.zip"
+            z2_zip = Path(tmpdir) / "z2.zip"
+
+            with redirect_stdout(io.StringIO()):
+                rc_z1 = package_release.main(["--root", str(root), "--output", str(z1_zip)])
+            with redirect_stdout(io.StringIO()):
+                rc_z2 = package_release.main([
+                    "--root", str(root),
+                    "--output", str(z2_zip),
+                    "--map", "docs/dist/AGENTS_DIST.md:AGENTS.md",
+                    "--map", "docs/dist/CLAUDE_DIST.md:CLAUDE.md",
+                ])
+
+            self.assertEqual(rc_z1, 0)
+            with zipfile.ZipFile(str(z1_zip), "r") as zf:
+                z1_names = set(zf.namelist())
+                for dev_entry in (
+                    "AGENTS.md",
+                    "CLAUDE.md",
+                    ".cursor/rules/dada.mdc",
+                    ".github/copilot-instructions.md",
+                ):
+                    self.assertNotIn(dev_entry, z1_names)
+
+            self.assertEqual(rc_z2, 0)
+            with zipfile.ZipFile(str(z2_zip), "r") as zf:
+                z2_names = set(zf.namelist())
+                self.assertIn("AGENTS.md", z2_names)
+                self.assertIn("CLAUDE.md", z2_names)
+                self.assertNotIn(".cursor/rules/dada.mdc", z2_names)
+                self.assertNotIn(".github/copilot-instructions.md", z2_names)
+                self.assertEqual(zf.read("AGENTS.md").decode("utf-8"), "# DIST AGENTS\n")
+                self.assertEqual(zf.read("CLAUDE.md").decode("utf-8"), "# DIST CLAUDE\n")
+
+            # 同一 (src, dst) の --map を config と CLI の双方で指定した場合は冪等重複として許容し、
+            # 異なる元ファイルを同一配置先へ指定した場合は終了コード 1 で拒否することを検証する
+            (root / "docs" / "dist" / "manual.pdf").write_bytes(b"%PDF-1.4\n%manual\n")
+            (root / "docs" / "dist" / "release_config.json").write_text(
+                json.dumps(
+                    {
+                        "require_manual": True,
+                        "map": {
+                            "docs/dist/AGENTS_DIST.md": "AGENTS.md",
+                            "docs/dist/manual.pdf": "manual.pdf",
+                        },
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                ),
+                encoding="utf-8",
+                newline="\n",
+            )
+            idemp_zip = Path(tmpdir) / "idemp.zip"
+            conflict_zip = Path(tmpdir) / "conflict.zip"
+            with redirect_stdout(io.StringIO()):
+                rc_idemp = package_release.main([
+                    "--root", str(root),
+                    "--output", str(idemp_zip),
+                    "--map", "docs/dist/manual.pdf:manual.pdf",
+                ])
+            err_conflict = io.StringIO()
+            with redirect_stderr(err_conflict), redirect_stdout(io.StringIO()):
+                rc_conflict = package_release.main([
+                    "--root", str(root),
+                    "--output", str(conflict_zip),
+                    "--no-config",
+                    "--map", "docs/dist/AGENTS_DIST.md:AGENTS.md",
+                    "--map", "docs/dist/CLAUDE_DIST.md:AGENTS.md",
+                ])
+            self.assertEqual(rc_idemp, 0)
+            with zipfile.ZipFile(str(idemp_zip), "r") as zf:
+                idemp_names = set(zf.namelist())
+                self.assertIn("manual.pdf", idemp_names)
+                self.assertIn("AGENTS.md", idemp_names)
+            self.assertEqual(rc_conflict, 1)
+            self.assertIn("重複", err_conflict.getvalue())
+            self.assertFalse(conflict_zip.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

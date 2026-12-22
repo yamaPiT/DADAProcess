@@ -268,7 +268,7 @@ Phase 4 の仕様確定済み定型実装・探索は、対応環境で軽量・
 
 DADA プロセスは、コンテキスト肥大による精度低下とクオータ消費を抑えるため、次の設計原則を徹底しています。
 
-- **憲法圧縮＋オンデマンド分離**: `.agents/AGENTS.md` を常時注入目標 `10,500 bytes` 以下（実測 `10,129 bytes` / 上限 `12,288 bytes`）に保ち、詳細手順（`model_allocation_guide.md`・`agent_def_phase_addon.md`・`revision_guide.md`・`agent_distribution_guide.md`・`multi_tool_setup_guide.md`・本ガイド）は必要時のみ読み込みます。
+- **憲法圧縮＋オンデマンド分離**: `.agents/AGENTS.md` を常時注入目標 `10,500 bytes` 以下（実測 `10,221 bytes` / 上限 `12,288 bytes`）に保ち、詳細手順（`model_allocation_guide.md`・`agent_def_phase_addon.md`・`revision_guide.md`・`agent_distribution_guide.md`・`multi_tool_setup_guide.md`・本ガイド）は必要時のみ読み込みます。
 - **静的プレフィックス先頭固定（プロンプトキャッシュ最適化）**: 変化しないルール・承認済み仕様をプロンプト先頭へ固定配置し、差分ログや検証出力を末尾へ配置することで、各 LLM プロバイダのプロンプトキャッシュ命中率を高めます。
 - **統合検証とキャッシュ・ID 抽出・差分実行**: `dada_verify.py` が複数ツールを 1 プロセスで実行します。SHA-256 キャッシュ既定 ON（強制時は `--no-cache`）と `--changed-ids --focus-changed` で再走査を抑え、さらに `dada_impact.py extract --ids` と `dada_check.py status --open-only` で読込バイト数を最小化します。
 - **モデル性能に依存しない構造**: ID 照合・曖昧語走査・意味保持検査をスクリプトへ外出しし、スケルトン記入・`❌`/`✅` 例示・ループ上限（自己校正 2 周・同テスト失敗 5 回で停止）で低コストモデルでも品質の下限を保証します。
