@@ -1,7 +1,16 @@
-<!-- UNIT-012 / REQ-005, REQ-006 -->
+<!-- UNIT-012 / REQ-005, REQ-006 | v7.3.2: UNIT-009 (REQ-002, REQ-003, REQ-007, REQ-008) -->
 # エージェント・開発成果の配布標準ガイド（開発者・非エンジニア両対応）
 
-本ガイドは、DADA プロセスで開発したプログラムやエージェント定義を、開発リポジトリから安全に切り出して配布するための**開発者向け標準手順書**です（**実際に開発が終わって配布する成果物 ZIP には含まれません**）。**まずは第 1 章を読み、チャット文を AI にそのまま貼るだけで配布・公開まで完了できます。** 技術解説や手動コマンドの詳細は第 2 章以降の補足・付録にまとめています。
+本ガイドは、DADA プロセスで開発したプログラムやエージェント定義を、開発リポジトリから安全に切り出して配布するための**開発者向け標準手順書**です（**実際に開発が終わって配布する成果物 ZIP には含まれません**）。
+
+> [!TIP]
+> **このガイドを最初から全部読む必要はありません。**
+> Antigravity App などの AI 開発ツールのチャット欄へ、次の 1 文を送るだけで、AI が本ガイドに沿って対話しながら公開手続きを進めてくれます。
+> ```text
+> docs/guidelines/agent_distribution_guide.md に沿って、この案件の開発成果を公開したいです。最初に必要な確認から案内してください。
+> ```
+
+技術解説や手動コマンドの詳細は第 2 章以降の補足・付録にまとめています。
 
 ```mermaid
 flowchart LR
@@ -108,11 +117,13 @@ AI から報告が返ってきたら、確認箇所をチェックして気に�
 2. SW205 を確認し、既存 DADA スキルへの依存がある場合だけ同梱対象（--include または
    docs/dist/release_config.json の include）へ追加する。
 3. docs/dist/release_config.json がある場合（構成 Z2）はその設定（--preset end-user・--map 等）を
-   読み込み、ない場合（構成 Z1）は標準構成で、tools/package_release.py の --dry-run により
+   読み込み、ない場合（構成 Z1）は標準構成で、python -B tools/package_release.py の --dry-run により
    DADA 本体資産・.git・.env.local が除外された同梱一覧を確認してください。
-4. 問題なければ、--forbid-unsigned-scripts・--audit（マニュアル PDF がある場合は --require-manual も）を
+4. 問題なければ、--forbid-unsigned-scripts・--audit（マニュアル PDF がある場合は --require-manual、
+   独自除外設定がある場合は --audit-config docs/dist/audit_config.json も）を
    有効にして dist/ へ本番 ZIP を生成してください（一般公開 P2 や固定名配布が必要な場合は
    バージョン付 ZIP と固定名 ZIP（--fixed-output）を同時生成する）。
+   ※ .gitignore へ出力先 dist/ を追記するときは、docs/dist/ まで無視されないよう必ず先頭スラッシュ付きの /dist/ を指定してください。
 5. 結果の SHA-256、出力ファイルパス、および解凍直後の構成を報告してください。
 ```
 
@@ -122,7 +133,7 @@ AI から報告が返ってきたら、確認箇所をチェックして気に�
 
 ### Step 4（パターン P2 の一般公開時のみ）：GitHub Pages を有効化する
 
-パターン P1（限定配布）の方は Step 4 を飛ばして Step 5 へ進んでください。**GitHub Pages**（GitHub が無償で提供する簡易 Web サイト公開機能）をパターン P2（一般公開）で使うときだけ、次の設定を **1 回だけ** 行います。
+パターン P1（限定配布）の方は Step 4 を飛ばして Step 5 へ進んでください。**GitHub Pages**（GitHub が無償で提供する簡易 Web サイト公開機能）をパターン P2（一般公開）で使うときだけ、**操作 A → 続けて操作 B の順**で、それぞれ **初回 1 回のみ** 設定を行います。
 
 **【操作 A：GitHub（ブラウザ）で行う設定（初回 1 回のみ）】**
 
@@ -130,9 +141,9 @@ AI から報告が返ってきたら、確認箇所をチェックして気に�
 2. 対象リポジトリの **`Settings`** → **`Pages`** を開く。
 3. **`Build and deployment`** の **`Source`** で **「GitHub Actions」** を選択する。
 
-**【操作 B：AI開発ツール（Antigravity など）のチャットで行う操作】**
+**【操作 B：AI開発ツール（Antigravity など）のチャットで行う設定（操作 A に続けて初回 1 回のみ）】**
 
-4. 操作 A の設定後に、チャットへ次を貼り付けて送信します。
+4. 操作 A が終わったら、そのまま続けてチャットへ次を貼り付けて送信します。
 
 ```text
 Step 2 で作成した .github/workflows/pages.yml・site/index.html・docs/dist/manual.pdf の
@@ -142,8 +153,8 @@ Step 2 で作成した .github/workflows/pages.yml・site/index.html・docs/dist
 - **このチャットで行われること**: Step 2 で作成した 3 ファイル（`.github/workflows/pages.yml`・`site/index.html`・`docs/dist/manual.pdf`）を `main` ブランチへ送ります。数分待つと自動公開が完了し、同じ `Settings` → `Pages` 画面の上部に公開 URL（`https://<owner>.github.io/<repo>/`）が表示されます。
 
 > [!CAUTION]
-> **`Source` でブランチ直下の `/docs` フォルダ公開は絶対に選ばないでください。**
-> `docs/` 配下には要求仕様書・設計書・プロセスログ・検証資料が入っています。丸ごと公開すると内部資料が外部へ露出します。必ず **「GitHub Actions」** と `pages.yml` の組み合わせを使ってください。
+> **仕様書や設計書など内部資料の公開事故を防ぐため、操作 A では必ず「GitHub Actions」を選んでください。**
+> フォルダを直接公開する設定（`docs` フォルダ全体の公開など）を選ぶと、内部資料まで外部から閲覧できてしまいます。上の **操作 A → 操作 B** の手順どおりに進めれば、公開用ページとマニュアル PDF だけが安全に公開されます。
 
 ---
 
@@ -165,6 +176,10 @@ GitHub（origin）へプッシュしてください。
 
   - **GitHub 画面から手動起動**: リポジトリ画面の **`Actions`** タブ → 左側の `Release Package` → 右側の **`Run workflow`** ボタンを押す（必要に応じて `release_tag` を入力）。
   - **改訂時の注意**: 既存タグは再利用せず、必ず新しいバージョン番号を付けてください。固定名 ZIP（`*_latest.zip`）と公開 URL は変わらないため、利用者への URL 再案内は不要です。
+  - **方式 R1（既存開発リポジトリ公開）の補足**:
+    - 既存リポジトリに同名タグ（例: `v4.8.0`）が既にある場合は、上書きせず新しいタグ（例: `v5.0.0`）を発行するか、`Actions` タブの `Release Package` から `workflow_dispatch`（`Run workflow`）を手動起動してください。
+    - 初回 Pages 設定（Step 4 操作 A）より先にワークフローが走って失敗した場合は、操作 A 完了後に `Actions` タブ → `Deploy Download Page` → **`Run workflow`**（または再実行）を行ってください。
+    - `.github/workflows/release.yml` では `__pycache__` 誤検知防止のため `PYTHONDONTWRITEBYTECODE: "1"` と `python -B` を既定にしています。従来型プログラム案件で `unittest` を回す場合は、**(パターン A・軽量CI推奨)** 案件独自テストのみ `-p "test_<project>*.py"` で実行するか、**(パターン B・全件回帰)** Office 依存 7 パッケージ（`python-docx openpyxl python-pptx pypdf pdfplumber reportlab pillow`）を導入してから `python -B -m unittest discover -s tests` を実行してください。
 
 ---
 
@@ -336,7 +351,8 @@ LICENSE へリネーム同梱してください。
 | `--fixed-output <パス>` | `fixed_output`（文字列 / `null`） | `--output` と同一 SHA-256 の固定名 ZIP を同時出力する | `2`（空パス・不正値時） |
 | `--require-manual` | `require_manual`（真偽値 `true`/`false`） | ZIP 直下にマニュアル PDF（`*.pdf`）が 1 件以上あるか必須検証する | `1`（PDF 不在時は停止） |
 | `--forbid-unsigned-scripts` | `forbid_unsigned_scripts`（真偽値 `true`/`false`） | 未署名スクリプト（`.bat` / `.ps1` / `.exe`）の同梱を拒否する | `1`（対象列挙し停止） |
-| `--audit` | （CLI フラグとして指定） | 生成前に `tools/release_audit.py`（`scope="all"`）を実行し、違反時は停止する | `1`（監査違反時） |
+| `--audit` | （CLI フラグとして指定） | 生成前に `tools/release_audit.py`（`scope="all"`）を実行し、違反時は停止する | `1`（監査違反・`.gitignore` 誤除外時） |
+| `--audit-config <パス>` | `audit_config`（文字列 / `null`） | `--audit` 時に `release_audit.py` へ渡す設定 JSON（未指定時は `docs/dist/audit_config.json` を自動読込） | `2`（不在・JSON 破損時） |
 
 ### 付録 B：手動実行コマンド例と解凍後構成
 

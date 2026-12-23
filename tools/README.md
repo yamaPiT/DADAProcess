@@ -1,4 +1,4 @@
-<!-- UNIT-014 (既存: UNIT-016) / REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007 -->
+<!-- UNIT-014 (既存: UNIT-016) / REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007 | v7.3.2: UNIT-009 (REQ-008) -->
 # tools（決定論的検証・評価・監査・回帰・変換ツール群）
 
 `tools/` には、DADAプロセスの開発文書・ソースコード・エージェント定義・改訂影響・配布パッケージ・Office文書を**決定論的に検証・評価・監査・計測・変換**するスクリプトを配置しています。
@@ -43,7 +43,7 @@
 - **Decision 2 連携（既定 `auto`）**: `--decision`（後方互換 `--decision1`）の既定値は **`auto`**、使用モデル `--decision-model` の既定値は **`gemini-decision-2`**（互換 `gemini-decision-1` 指定可）です。`GEMINI_API_KEY` 未設定・課金切れ・通信障害時は停止せずローカル判定（第 2 段）と fail-open 保持（第 3 段）へ自動切替します。明示抑止時は `--decision off` / `--decision1 off` を指定します。
 - **`--phase 4` 時の `report` 既定包含**: `--phase 4` 指定時は `SWP6` 5〜6 章（`dada_check.py report` 相当）を既定で統合検証します。除外したい場合のみ `--skip-report` を指定します（`--include-report` は Phase 4 以外での後方互換用）。
 - **`--target` 誤指定案内と `--input` / `--file` 共通化**: `--target` は `auto` / `program` / `agent` を受け付けます。誤ってファイルパスを `--target` に渡した場合は、`--input` の使用を案内して終了コード `2` を返します。単一ファイル指定は `--input` または共通エイリアス `--file` を使います。
-- **キャッシュと差分フォーカス**: `docs/process/.verify_cache.json` の SHA-256 キャッシュ（`slice_decision_cache` 複合キー含む）は既定 ON です（強制再検証は `--no-cache`、`--reuse-cache` 後方互換維持）。`--changed-ids` と `--focus-changed` で改訂範囲の指摘を優先表示できます。
+- **キャッシュと差分フォーカス**: `docs/process/.verify_cache.json` の SHA-256 キャッシュ（`slice_decision_cache` 複合キー含む）は既定 ON です（強制再検証は `--no-cache`、`--reuse-cache` 後方互換維持）。`--changed-ids` と `--focus-changed` で改訂範囲の指摘を優先表示でき、Major 全面リベース時は **`--scale major`** または **`--changed-ids all`** で凍結改変 High を抑止しつつ ID 欠落・省略・テスト減退のみ検査できます。
 
 ```bash
 # 基本実行（既定 --decision auto・--decision-model gemini-decision-2・--target auto・キャッシュ ON）
@@ -115,7 +115,7 @@ python tools/release_audit.py --root . --scope git-history --format json --outpu
 
 Codex・Claude Code・Grok Build（旧 Cursor）・GitHub Copilot 向けに薄い入口ファイルを生成します。対象は `AGENTS.md` / `CLAUDE.md` / `.cursor/rules/dada.mdc` / `.github/copilot-instructions.md` で、正本（`.agents/AGENTS.md`・`.agents/skills/`）を参照する形式です。
 
-既存ファイルには上書き保護が掛かります。また `check` サブコマンドは必須環境（Python 3.8+ / Git / `.gitignore` 必須除外 4 項目）と推奨環境（`janome` / `GEMINI_API_KEY`［生値非表示、状態ラベルのみ］）を区分診断します。
+既存ファイルには上書き保護が掛かります。また `check` サブコマンドは必須環境（Python 3.8+ / Git / `.gitignore` 必須除外 4 項目および先頭スラッシュなし `dist/` 誤除外検査）と推奨環境（`janome` / `GEMINI_API_KEY`［生値非表示、状態ラベルのみ］）を区分診断します。
 
 - **終了コード**: `0` = 正常（既存ファイル保護スキップ・推奨項目未導入警告含む） / `1` = `check` 時の必須項目欠落 / `2` = 不正引数・存在しない `--root`・IO エラー
 
@@ -162,6 +162,7 @@ python tools/dada_impact.py check --ids REQ-002 --git-diff --summary
 # 回帰ベースライン保存・文書デグレード検査・テスト件数/Carry-over 検査
 python tools/dada_regression.py snapshot --version 1.0 --summary
 python tools/dada_regression.py verify-docs --changed-ids REQ-002 --summary
+python tools/dada_regression.py verify-docs --scale major --summary  # Major 全面リベース時（--changed-ids all も可）
 python tools/dada_regression.py verify-tests --impact-tcs TC-002 --summary
 
 # コスト削減・改訂効果ベンチマーク
@@ -196,7 +197,8 @@ python tools/asdoq_lint.py --target docs/artifacts/SW105_ソフトウェア要�
   - `--fixed-output`（設定キー `fixed_output`）: 同一 SHA-256 の固定名 ZIP を同時出力します。
   - `--require-manual`（`require_manual`）: ZIP 直下へのマニュアル PDF 同梱を必須検証します。
   - `--forbid-unsigned-scripts`（`forbid_unsigned_scripts`）: `.bat` / `.ps1` / `.exe` の同梱を阻止します。
-  - `--audit`（CLI フラグ）: ZIP 生成前に `release_audit.py` の安全監査を実行します。
+  - `--audit`（CLI フラグ）: ZIP 生成前に `release_audit.py` の安全監査および `.gitignore` の `dist/` 誤除外停止を実行します（通常実行時は `[WARN]` のみ）。
+  - `--audit-config`（設定キー `audit_config`）: `release_audit.py` へ渡す設定 JSON を指定します（未指定時は `docs/dist/audit_config.json` を自動読込。ひな形は `docs/templates/dist/audit_config.example.json`）。
 
 ```bash
 # 日本語推敲と意味保持検証（--input / --file / --target 共通）

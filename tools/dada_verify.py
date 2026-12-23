@@ -14,7 +14,7 @@
     --input / --file 共通化、--target ファイル誤指定案内、docs/process/.verify_cache.json 統合キャッシュ、
     および docs/process/check_report.md 出力を行う。
 対応機能ID（トレーサビリティ）：
-    UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003 (REQ-003), UNIT-005 (REQ-006), UNIT-008
+    UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003 (REQ-003), UNIT-005 (REQ-006), UNIT-008 / v7.3.2: UNIT-006 (REQ-006)
 """
 
 from __future__ import annotations
@@ -69,6 +69,9 @@ DEFAULT_DECISION_MODEL: str = asdoq_lint.DECISIONS_MODEL_ID
 
 # 有効な --target 引数一覧（既定 auto / UNIT-003 REQ-003）
 VALID_TARGETS: Tuple[str, ...] = ("auto", "program", "agent")
+
+# 有効な --scale 引数一覧（既定 minor / v7.3.2 UNIT-006 REQ-006）
+VALID_SCALES: Tuple[str, ...] = ("minor", "major")
 
 # DADA 標準スキル 17 本（--target auto で独自エージェントスキル有無を判別するため）
 DEFAULT_DADA_SKILLS: frozenset[str] = frozenset({
@@ -401,13 +404,14 @@ def _build_cache_key(
     resolved_target: str = "agent",
     decision_model: str = DEFAULT_DECISION_MODEL,
     skip_report: bool = False,
+    scale: str = "minor",
 ) -> str:
     """
     関数名：_build_cache_key
     戻り値：正規化されたJSON文字列のキャッシュキー
-    引数：phase, input_path, root, profile, decision1, changed_ids, focus_changed, baseline, skip_regression, api_key_configured, include_report, target, resolved_target, decision_model, skip_report
+    引数：phase, input_path, root, profile, decision1, changed_ids, focus_changed, baseline, skip_regression, api_key_configured, include_report, target, resolved_target, decision_model, skip_report, scale
     関数の概要：CLI引数一式とAPIキー有無フラグから一意なキャッシュキー文字列を構築する（キー値は含めない）。
-    対応機能ID（トレーサビリティ）：UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003, UNIT-005
+    対応機能ID（トレーサビリティ）：UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003, UNIT-005 / v7.3.2: UNIT-006 (REQ-006)
     """
     input_key = _rel_path(root, input_path) if input_path is not None else ""
     return json.dumps(
@@ -426,6 +430,7 @@ def _build_cache_key(
             "skip_report": bool(skip_report),
             "target": target,
             "resolved_target": resolved_target,
+            "scale": scale,
         },
         ensure_ascii=False,
         sort_keys=True,
@@ -640,6 +645,7 @@ def run_verification(
     target: str = "auto",
     decision_model: str = DEFAULT_DECISION_MODEL,
     skip_report: bool = False,
+    scale: str = "minor",
 ) -> Dict[str, Any]:
     """
     関数名：run_verification
@@ -662,6 +668,10 @@ def run_verification(
         raise ValueError(
             f"不正な --decision-model 指定です: {decision_model}（許可値: {', '.join(VALID_DECISION_MODELS)}）"
         )
+    if scale not in VALID_SCALES:
+        raise ValueError(
+            f"不正な --scale 指定です: {scale}（許可値: {', '.join(VALID_SCALES)}）"
+        )
     if target not in VALID_TARGETS:
         if _is_target_file_misuse(target, root):
             raise ValueError(
@@ -672,6 +682,8 @@ def run_verification(
     start_ts = time.perf_counter()
 
     norm_changed_ids = dada_regression._normalize_id_tokens(changed_ids)
+    has_all_changed = any(tok.lower() == "all" for tok in norm_changed_ids)
+    effective_scale = "major" if (scale == "major" or has_all_changed) else "minor"
     docs = dada_check.load_docs(root)
     resolved_target, target_reason = _resolve_verification_target(root, target, docs)
 
@@ -705,6 +717,7 @@ def run_verification(
         resolved_target=resolved_target,
         decision_model=decision_model,
         skip_report=skip_report,
+        scale=effective_scale,
     )
     cache_file = root / VERIFY_CACHE_REL
     scope_label = f"phase={phase}" + (f",input={_rel_path(root, input_path)}" if input_path else "")
@@ -765,13 +778,18 @@ def run_verification(
     notes: List[str] = []
 
     # 2.5 変更影響解析（--changed-ids 指定時 / UNIT-002, UNIT-003 連動）
-    focus_id_set: set[str] = set(norm_changed_ids)
+    focus_id_set: set[str] = {x for x in norm_changed_ids if x.lower() != "all"}
     focus_file_set: set[str] = set()
     impact_tcs: List[str] = []
     impact_evs: List[str] = []
-    verify_docs_allowed_ids: Optional[List[str]] = list(norm_changed_ids) if norm_changed_ids else None
+    verify_docs_allowed_ids: Optional[List[str]] = (
+        list(norm_changed_ids) if norm_changed_ids else None
+    )
     if norm_changed_ids:
-        impact_seed_ids = [x for x in norm_changed_ids if x.startswith(("REQ-", "UNIT-"))]
+        impact_seed_ids = [
+            x for x in norm_changed_ids
+            if x.lower() != "all" and x.startswith(("REQ-", "UNIT-"))
+        ]
         if impact_seed_ids:
             try:
                 imp = dada_impact.analyze_impact(root, impact_seed_ids)
@@ -807,8 +825,13 @@ def run_verification(
     # 2.6 文書デグレード・回帰ベースライン検証（ベースライン存在時 / UNIT-001, UNIT-003 連動）
     if not skip_regression and resolved_baseline is not None:
         try:
-            doc_reg = dada_regression.verify_docs(root, str(resolved_baseline), verify_docs_allowed_ids)
-            notes.append(f"[dada_regression] 文書デグレード検証実行 (High={len(doc_reg['findings'])})")
+            doc_reg = dada_regression.verify_docs(
+                root,
+                str(resolved_baseline),
+                verify_docs_allowed_ids,
+                scale=effective_scale,
+            )
+            notes.append(f"[dada_regression] 文書デグレード検証実行 (scale={effective_scale}, High={len(doc_reg['findings'])})")
             for df in doc_reg["findings"]:
                 d_file, d_line = _parse_location(df["location"])
                 raw_findings.append({
@@ -1281,7 +1304,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--changed-ids",
         nargs="+",
         default=None,
-        help="改訂変更対象の REQ-ID または UNIT-ID 一覧",
+        help="改訂変更対象の REQ-ID または UNIT-ID 一覧（全面リベース時は all 指定可）",
+    )
+    parser.add_argument(
+        "--scale",
+        default="minor",
+        choices=list(VALID_SCALES),
+        help="改訂検証スケール (minor / major、既定: minor。major 時は凍結改変 High を抑止)",
     )
     parser.add_argument(
         "--focus-changed",
@@ -1395,6 +1424,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             target=args.target,
             decision_model=args.decision_model,
             skip_report=args.skip_report,
+            scale=args.scale,
         )
     except (asdoq_lint.InputDocumentError, asdoq_lint.DictionaryValidationError, ValueError, RuntimeError) as exc:
         print(f"[ERROR] 検証実行エラー: {exc}", file=sys.stderr)

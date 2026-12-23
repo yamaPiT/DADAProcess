@@ -1,4 +1,4 @@
-<!-- UNIT-013 (既存: UNIT-010) / REQ-002, REQ-003, REQ-004, REQ-006, REQ-007, REQ-008 | UNIT-006 / REQ-005 | UNIT-011 / REQ-003 -->
+<!-- UNIT-013 (既存: UNIT-010) / REQ-002, REQ-003, REQ-004, REQ-006, REQ-007, REQ-008 | UNIT-006 / REQ-005 | UNIT-011 / REQ-003 | v7.3.2: UNIT-009 (REQ-007) -->
 
 # DADA 改訂開発オンデマンドガイドライン (Revision Guide)
 
@@ -49,7 +49,7 @@
 - 影響範囲解析（カンマ区切り可）: `python tools/dada_impact.py analyze --ids REQ-002 --summary`
 - 凍結範囲違反検査（Worktree 等で `git diff` 不可時は `.regression_baseline.json` へ自動フォールバック）: `python tools/dada_impact.py check --ids REQ-002 --git-diff --summary`
 - ベースライン保存（`files` ハッシュ含む）: `python tools/dada_regression.py snapshot --version 1.0 --summary`
-- 文書デグレード検査（カンマ区切り可）: `python tools/dada_regression.py verify-docs --changed-ids REQ-002 --summary`
+- 文書デグレード検査（カンマ区切り可。Major 全面リベース時は `--scale major` または `--changed-ids all`）: `python tools/dada_regression.py verify-docs --changed-ids REQ-002 --summary`
 - 回帰・Carry-over検査（カンマ区切り可）: `python tools/dada_regression.py verify-tests --impact-tcs TC-002 --summary`
 - **変更範囲優先統合検証（Phase 4 は既定で `report` 包含）**:
   - `python tools/dada_verify.py --phase 1 --target auto --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --changed-ids REQ-002 --focus-changed --decision1 auto`（既定 `auto`、外部通信抑止時は `--decision1 off`）
@@ -93,6 +93,7 @@ Phase 5 人間評価で発見された不具合の改修（Hotfix / Minor）を�
 5. **検証 CLI 5 本の実行**: `tools/style_check.py`、`tools/dada_verify.py`、`tools/dada_check.py`、`tools/agent_def_check.py`（**エージェント定義時のみ**）、`tools/dada_regression.py snapshot` を実行し異常 0 件とベースライン最新化を確認する。
 
 ## 禁止事項
+- **参照・記録時の個人ホーム絶対パス転記禁止**: レビュー記録（`REV101_*.md`）や報告書・進捗台帳へ、Worktree の `.git` 参照パスなど個人ユーザー名を含む実ホーム絶対パスを転記してはならない（相対パスまたは `<repo-root>` 表記を用いる）。
 - 新規開発（`initial`）フェーズでの本ガイドライン読込、および承認前ソース・テストファイル（「仮ファイル」含む）の作成。
 - 凍結範囲の無断改変・省略記載、欠番 ID の再利用、不在参照の推測補完。
 - 自動区分・スモーク必須・影響範囲内テストへの `Carry-over` 適用、自己校正 3 周目突入（最大 2 周）、同一テスト 5 回以上連続失敗時の強行継続。

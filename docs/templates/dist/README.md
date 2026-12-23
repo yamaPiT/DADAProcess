@@ -1,4 +1,4 @@
-<!-- UNIT-012 / REQ-006 (既存: UNIT-002 / REQ-003) -->
+<!-- UNIT-012 / REQ-006 (既存: UNIT-002 / REQ-003) | v7.3.2: UNIT-008 (REQ-001) -->
 
 # docs/templates/dist/ ディレクトリについて（配布テンプレート・非エンジニア配布標準一式）
 
@@ -19,7 +19,8 @@
 | `AGENTS_DIST.md` | `docs/dist/AGENTS_DIST.md` | `AGENTS.md`（`--map` 配置） | Codex / Antigravity / Grok Build / GitHub Copilot |
 | `CLAUDE_DIST.md` | `docs/dist/CLAUDE_DIST.md` | `CLAUDE.md`（`--map` 配置） | Claude Code |
 | `cursor_rules.mdc` | `docs/dist/cursor_rules.mdc` | `.cursor/rules/<project>.mdc`（`--map` 配置） | Grok Build（旧 Cursor）互換ルール |
-| `release_config.example.json` | `docs/dist/release_config.json` | （ZIP 同梱対象外：`docs/dist/` 除外） | `tools/package_release.py` の再現用設定（`fixed_output`・`manual.pdf` の `map` 配置等対応） |
+| `release_config.example.json` | `docs/dist/release_config.json` | （ZIP 同梱対象外：`docs/dist/` 除外） | `tools/package_release.py` の再現用設定（`fixed_output`・`audit_config`・`manual.pdf` の `map` 配置等対応） |
+| `audit_config.example.json` | `docs/dist/audit_config.json` | （ZIP 同梱対象外：`docs/dist/` 除外） | `tools/release_audit.py` および `package_release.py --audit-config` の除外・禁止設定見本 |
 | `USER_MANUAL_TEMPLATE.md` | `docs/dist/` で編集し PDF 出力（`docs/dist/manual.pdf`） | `manual.pdf`（ZIP 直下および公開ページ） | 非エンジニア向け標準 7 章＋管理者付録マニュアル雛形 |
 | `site/index.html` | `site/index.html` | GitHub Pages 公開ルート（`index.html`） | 開発用語を使わないシンプルな日本語ダウンロード案内ページ |
 | `workflows/release.yml` | `.github/workflows/release.yml` | （CI ワークフロー定義） | `v*` タグで検証＋アセット 3 点（ZIP×2・PDF）自動公開 |

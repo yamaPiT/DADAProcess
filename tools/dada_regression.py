@@ -12,7 +12,7 @@
     変更ID内数値/否定語減少を検出する。verify-tests で自動テスト件数非減少・skip排除・
     Carry-over 厳格資格を検証する。UTF-8 BOM 読込許容／BOM なし書込・外部通信なし。
 対応機能ID（トレーサビリティ）：
-    UNIT-001 (REQ-004, REQ-006) / 互換: UNIT-003 (REQ-004, REQ-005)
+    UNIT-001 (REQ-004, REQ-006) / 互換: UNIT-003 (REQ-004, REQ-005) / v7.3.2: UNIT-005 (REQ-006)
 """
 
 from __future__ import annotations
@@ -37,6 +37,7 @@ import dada_check  # noqa: E402
 
 
 DEFAULT_BASELINE_REL = "docs/process/.regression_baseline.json"
+VALID_SCALES: Tuple[str, ...] = ("minor", "major")
 HASH_EXCLUDED_DIRS = frozenset({
     ".git", "node_modules", "__pycache__", ".venv", "venv",
     "dist", "build", ".style_snapshots", ".pytest_cache", ".mypy_cache", ".ruff_cache",
@@ -58,7 +59,9 @@ OMISSION_PATTERNS = (
     re.compile(r"（中略）|\(中略\)"),
     re.compile(r"省略のため記載せず"),
 )
-NUMBER_TOKEN_RE = re.compile(r"\d+(?:[.,]\d+)?(?:\s*(?:%|秒|ms|bytes|B|件|回|文字|個|行|点))?")
+NUMBER_TOKEN_RE = re.compile(
+    r"(?<![0-9A-Fa-f])\d+(?:[.,]\d+)?(?:\s*(?:%|秒|ms|bytes|B|件|回|文字|個|行|点))?(?![0-9A-Fa-f])"
+)
 NEGATION_TOKEN_RE = re.compile(
     r"しない|できない|禁止|不可|ではない|ないこと|なく|0件|0回|ゼロ|含まない|行わない|変更しない|返さない|認めない"
 )
@@ -475,20 +478,30 @@ def _load_baseline(root: Path, baseline_arg: Optional[str]) -> Tuple[Path, Dict[
     return path, data
 
 
-def verify_docs(root: Path, baseline_arg: Optional[str], changed_ids: Optional[List[str]] = None) -> Dict[str, Any]:
+def verify_docs(
+    root: Path,
+    baseline_arg: Optional[str],
+    changed_ids: Optional[List[str]] = None,
+    scale: str = "minor",
+) -> Dict[str, Any]:
     """
     関数名：verify_docs
     戻り値：Dict[str, Any] - findings(High), warnings(要確認), summary_line, exit_code を含む辞書
-    引数：root (Path), baseline_arg (Optional[str]), changed_ids (Optional[List[str]])
+    引数：root (Path), baseline_arg (Optional[str]), changed_ids (Optional[List[str]]), scale (str)
     関数の概要：前版スナップショットと現在文書を ID ブロック単位で照合し文書デグレードを検知する。
-    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-004)
+    scale='major' または changed_ids に 'all' を含む場合は凍結改変 High を抑止し、欠落・再利用・省略のみ厳格検査する。
+    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-004) / v7.3.2: UNIT-005 (REQ-006)
     """
+    if scale not in VALID_SCALES:
+        raise RegressionError(f"不正な --scale 指定です: {scale}（許可値: {', '.join(VALID_SCALES)}）")
     _bpath, baseline = _load_baseline(root, baseline_arg)
     docs = dada_check.load_docs(root)
     if not docs:
         raise RegressionError("改訂後の開発文書が見つかりません")
 
-    allowed_ids = set(_normalize_id_tokens(changed_ids))
+    norm_changed = _normalize_id_tokens(changed_ids)
+    is_major_rebase = (scale == "major") or any(tok.lower() == "all" for tok in norm_changed)
+    allowed_ids = {tok for tok in norm_changed if tok.lower() != "all"}
     findings: List[Dict[str, str]] = []
     warnings: List[Dict[str, str]] = []
 
@@ -550,7 +563,7 @@ def verify_docs(root: Path, baseline_arg: Optional[str], changed_ids: Optional[L
             cur_text = cinfo.get("text", "")
             for pat in OMISSION_PATTERNS:
                 if pat.search(cur_text):
-                    if oid not in allowed_ids or cinfo.get("sha256") != oinfo.get("sha256"):
+                    if is_major_rebase or oid not in allowed_ids or cinfo.get("sha256") != oinfo.get("sha256"):
                         findings.append({
                             "severity": "High",
                             "location": f"{base_rel} / {oid}",
@@ -558,8 +571,8 @@ def verify_docs(root: Path, baseline_arg: Optional[str], changed_ids: Optional[L
                         })
                         break
 
-            # 凍結 ID 改変検知
-            if oid not in allowed_ids:
+            # 凍結 ID 改変検知（Major リベースモード時は抑止）
+            if not is_major_rebase and oid not in allowed_ids:
                 if cinfo.get("sha256") != oinfo.get("sha256"):
                     # `[廃止 vX.Y]` の明記だけで要求名が同じなら許容
                     if cinfo.get("deprecated") and (oinfo.get("heading") == cinfo.get("heading")):
@@ -570,7 +583,7 @@ def verify_docs(root: Path, baseline_arg: Optional[str], changed_ids: Optional[L
                             "location": f"{base_rel} / {oid}",
                             "message": f"凍結対象ID `{oid}` の記述が変更セット外で改変されています",
                         })
-            else:
+            elif not is_major_rebase:
                 # 変更 ID 内の数値・否定語減少は「要確認」警告
                 b_nums = list(oinfo.get("numbers", []))
                 c_nums = list(cinfo.get("numbers", []))
@@ -872,6 +885,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_vdoc.add_argument("--root", default=".")
     p_vdoc.add_argument("--baseline", default=None)
     p_vdoc.add_argument("--changed-ids", nargs="+", default=None)
+    p_vdoc.add_argument("--scale", default="minor", choices=list(VALID_SCALES))
     p_vdoc.add_argument("--format", dest="out_format", default="markdown", choices=["markdown", "json"])
     p_vdoc.add_argument("--summary", action="store_true")
 
@@ -926,7 +940,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 0
 
         if args.command == "verify-docs":
-            res = verify_docs(root, args.baseline, args.changed_ids)
+            res = verify_docs(root, args.baseline, args.changed_ids, scale=args.scale)
         else:
             res = verify_tests(root, args.baseline, args.impact_tcs, args.impact_evs, args.test_result, args.test_cmd)
     except RegressionError as exc:

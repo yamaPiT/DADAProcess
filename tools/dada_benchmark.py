@@ -11,7 +11,7 @@
     --compare-logs と --degrade-log によりサンプル課題のマイナ改訂コスト削減率（>= 40.0%）および
     3 種デグレード検出力比較を判定し、docs/process/revision_benchmark_report.md へ出力する。
 対応機能ID（トレーサビリティ）：
-    UNIT-006 (REQ-008) / 既存: UNIT-011 (REQ-010) / 互換: UNIT-007
+    UNIT-006 (REQ-008) / 既存: UNIT-011 (REQ-010) / 互換: UNIT-007 / v7.3.2: UNIT-007 (REQ-007)
 """
 
 from __future__ import annotations
@@ -190,6 +190,29 @@ def collect_required_paths() -> List[str]:
     return sorted(paths)
 
 
+# 実ホーム絶対パス検出・無害化用正規表現（Windows / macOS / Linux）
+_WIN_HOME_PATH_RE = re.compile(r"[A-Za-z]:(?:\\{1,2}|/)Users(?:\\{1,2}|/)([^\\/\s\"'`|,;)\]}\*?]+)")
+_UNIX_HOME_PATH_RE = re.compile(r"(?<![A-Za-z0-9._:-])/(Users|home)/([^\\/\s\"'`|,;)\]}\*?]+)")
+
+
+def _sanitize_root_display(root: Path) -> str:
+    """
+    関数名：_sanitize_root_display
+    戻り値：str（実ホーム絶対パスを含まないルート表記）
+    引数：root (Path) - 計測対象ルートパス
+    関数の概要：レポート出力に個人ユーザー名付き絶対パスが残らないよう `<repo-root>` へ置換する。
+    対応機能ID（トレーサビリティ）：v7.3.2 UNIT-007 (REQ-007)
+    """
+    raw = root.as_posix()
+    for m in _WIN_HOME_PATH_RE.finditer(raw):
+        if not (m.group(1).startswith("<") and m.group(1).endswith(">")):
+            return "<repo-root>"
+    for m in _UNIX_HOME_PATH_RE.finditer(raw):
+        if not (m.group(2).startswith("<") and m.group(2).endswith(">")):
+            return "<repo-root>"
+    return raw
+
+
 def measure_workspace(root: Path, baseline: Dict[str, int]) -> Dict[str, Any]:
     """
     関数名：measure_workspace
@@ -304,7 +327,7 @@ def measure_workspace(root: Path, baseline: Dict[str, int]) -> Dict[str, Any]:
     return {
         "status": status,
         "passed": overall_passed,
-        "root": root.as_posix(),
+        "root": _sanitize_root_display(root),
         "metrics": metrics,
         "failed_items": failed_items,
         "cli_details": cli_details,

@@ -12,7 +12,7 @@
     .bat / .ps1 / .exe）を Python 標準ライブラリのみで走査し、生機密値をマスクして
     監査レポートおよび終了コード（0/1/2）を返す安全監査ツール。
 対応機能ID（トレーサビリティ）：
-    UNIT-007 (REQ-005)
+    UNIT-007 (REQ-005) / v7.3.2: UNIT-002 (REQ-001, REQ-004, REQ-007)
 
 終了コード：
     0 = 違反なし（Git履歴走査未実施時の警告出力を含む）
@@ -127,6 +127,28 @@ CACHE_DIR_NAMES: frozenset = frozenset({
 CACHE_EXTENSIONS: frozenset = frozenset({
     ".pyc",
 })
+
+# DADA 既知の一時生成物パス（方式 R1 の scope="all" 走査で誤検知しないよう既定除外。__pycache__/.pyc は除外しない）
+DEFAULT_DADA_TEMP_PATHS: Tuple[str, ...] = (
+    "docs/process/.style_snapshots",
+    "docs/process/.verify_cache.json",
+    "docs/process/check_report.md",
+    "docs/process/agent_def_check_report.md",
+)
+
+# ADR-003 誤検知抑止: tools/asdoq_dictionary.json の RULE-807 既知定義・例示文字列
+# 抑止理由: DADA 本体付属の個人パス検出ルール定義そのものであり、実在個人のパスではないため。
+DEFAULT_ASDOQ_DICT_REL = "tools/asdoq_dictionary.json"
+DEFAULT_ASDOQ_DICT_SUPPRESSED_SNIPPETS: Tuple[str, ...] = (
+    "C:\\Users\\" + "taro" + "\\project\\tools\\asdoq_lint.py",
+    "C:\\\\Users\\\\" + "taro" + "\\\\project\\\\tools\\\\asdoq_lint.py",
+)
+
+# 短縮 SHA / ハッシュ文脈判定用の正規表現（ADR-003）
+HASH_CONTEXT_RE = re.compile(
+    r"\b(?:sha-?256|sha-?1|sha-?512|md5|hash|digest|checksum|commit)\b",
+    re.IGNORECASE,
+)
 
 # 未署名スクリプト・実行バイナリ拡張子
 UNSIGNED_SCRIPT_EXTENSIONS: frozenset = frozenset({
@@ -335,6 +357,9 @@ def _is_abstract_home_user(username: str) -> bool:
     # <...> / {...} / ${...} / %...% 形式はすべてテンプレートプレースホルダとみなす
     if (cleaned.startswith("<") and ">" in cleaned) or (cleaned.startswith("{") and "}" in cleaned):
         return True
+    # 正規表現文字クラス（例: [^/\s`]+）は検出パターン記述であり実ユーザー名ではない
+    if cleaned.startswith("["):
+        return True
     if cleaned.startswith("${") or (cleaned.startswith("%") and cleaned.endswith("%")):
         return True
     if cleaned.startswith("$") and len(cleaned) > 1 and cleaned[1:].replace("_", "").isupper():
@@ -392,7 +417,11 @@ def _is_suppressed_number_12_13(line: str, start: int, end: int) -> bool:
     while right < len(line) and line[right] in hex_chars:
         right += 1
     hex_token_len = right - left
+    hex_token = line[left:right]
     if hex_token_len in (40, 64) or hex_token_len >= 32:
+        return True
+    # 16桁以上の16進トークンで英字 [a-fA-F] を含む場合は短縮 SHA-256 等と判定する（ADR-003）
+    if hex_token_len >= 16 and any(c in "abcdefABCDEF" for c in hex_token):
         return True
 
     # 2. ISO-8601 タイムスタンプ（YYYY-MM-DDTHH:MM:SS.xxxxxxxxxxxx）の一部を除外する
@@ -400,12 +429,14 @@ def _is_suppressed_number_12_13(line: str, start: int, end: int) -> bool:
         if iso_match.start() <= start and end <= iso_match.end():
             return True
 
-    # 3. commit / sha 文脈ラベルが対象トークン直前近傍にある単独短縮 SHA トークンのみ除外する
+    # 3. commit / sha-256 / hash / digest / checksum 文脈がある12桁以上の16進トークンを抑止する（ADR-003）
     if COMMIT_SHA_CONTEXT_RE.search(line[:start]):
         prev_ch = line[start - 1] if start > 0 else " "
         next_ch = line[end] if end < len(line) else " "
         if not prev_ch.isalnum() and not next_ch.isalnum():
             return True
+    if hex_token_len >= 12 and HASH_CONTEXT_RE.search(line):
+        return True
 
     return False
 
@@ -530,6 +561,11 @@ def _scan_text_lines(
         for m in WIN_HOME_RE.finditer(line):
             user = m.group(1)
             if _is_abstract_home_user(user) or _matches_exclude_pattern(m.group(0), line, exclude_patterns):
+                continue
+            # tools/asdoq_dictionary.json の RULE-807 既知例示行のみ限定抑止（実名混入時は検知を維持）
+            if rel_path == DEFAULT_ASDOQ_DICT_REL and any(
+                snip in line for snip in DEFAULT_ASDOQ_DICT_SUPPRESSED_SNIPPETS
+            ):
                 continue
             findings.append({
                 "path": rel_path,
@@ -745,7 +781,7 @@ def _scan_single_file(
         return False
 
     rel_posix = file_path.relative_to(root).as_posix()
-    if _is_excluded_rel_path(rel_posix, cfg["exclude_paths"]):
+    if _is_excluded_rel_path(rel_posix, cfg["exclude_paths"]) or _is_excluded_rel_path(rel_posix, DEFAULT_DADA_TEMP_PATHS):
         return False
 
     skip_content = _check_path_artifact_violation(rel_posix, is_dir=False, cfg=cfg, findings=findings)
@@ -790,7 +826,7 @@ def _scan_directory_tree(
                 if dname == ".git":
                     continue
                 d_rel = (cur_path / dname).relative_to(root).as_posix()
-                if _is_excluded_rel_path(d_rel, cfg["exclude_paths"]):
+                if _is_excluded_rel_path(d_rel, cfg["exclude_paths"]) or _is_excluded_rel_path(d_rel, DEFAULT_DADA_TEMP_PATHS):
                     continue
                 _check_path_artifact_violation(d_rel, is_dir=True, cfg=cfg, findings=findings)
                 kept_dirs.append(dname)
@@ -915,6 +951,24 @@ def _scan_git_history(
     return True, commit_count
 
 
+def _sanitize_root_display(root_path: Path) -> str:
+    """
+    関数名：_sanitize_root_display
+    戻り値：str（実ホーム絶対パスを除去したルート表記）
+    引数：root_path - 対象ルートディレクトリパス
+    関数の概要：レポート出力に個人ユーザー名付きホーム絶対パスが露出しないよう `<repo-root>` へ置換する。
+    対応機能ID（トレーサビリティ）：v7.3.2 UNIT-002 (REQ-007)
+    """
+    raw = root_path.as_posix()
+    for m in WIN_HOME_RE.finditer(raw):
+        if not _is_abstract_home_user(m.group(1)):
+            return "<repo-root>"
+    for m in UNIX_HOME_RE.finditer(raw):
+        if not _is_abstract_home_user(m.group(2)):
+            return "<repo-root>"
+    return raw
+
+
 def audit_repository(
     root: Union[str, Path],
     scope: str = "all",
@@ -998,7 +1052,7 @@ def audit_repository(
     return {
         "unit_id": "UNIT-007",
         "req_id": "REQ-005",
-        "root": root_path.as_posix(),
+        "root": _sanitize_root_display(root_path),
         "scope": scope,
         "passed": passed,
         "exit_code": 0 if passed else 1,

@@ -12,7 +12,7 @@
     既存ファイル上書き保護付きで生成し、必須環境（Python 3.8+ / Git / .gitignore）と
     推奨環境（janome / GEMINI_API_KEY［生値非表示］）を区分診断する。
 対応機能ID（トレーサビリティ）：
-    UNIT-009 (REQ-007 / TC-026, TC-027)
+    UNIT-009 (REQ-007 / TC-026, TC-027) / v7.3.2: UNIT-003 (REQ-003)
 
 終了コード：
     0 = 正常（generate の既存ファイル保護スキップ、check の推奨項目未導入警告を含む）
@@ -507,13 +507,34 @@ def detect_gemini_api_key_status(
     return STATUS_NOT_CONFIGURED
 
 
+def has_unanchored_dist_ignore(raw_text: str) -> bool:
+    """
+    関数名：has_unanchored_dist_ignore
+    戻り値：bool（先頭スラッシュなし dist / dist/ により docs/dist/ が誤無視される状態なら True）
+    引数：raw_text (str) - .gitignore ファイル本文
+    関数の概要：先頭 / なしの dist または dist/ 行があり、かつ !docs/dist/ 系の打消し行がないか検査する。
+    対応機能ID（トレーサビリティ）：v7.3.2 UNIT-003 (REQ-003)
+    """
+    has_bad_dist = False
+    has_docs_dist_negation = False
+    for raw_line in raw_text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line in ("dist", "dist/"):
+            has_bad_dist = True
+        elif line in ("!docs/dist", "!docs/dist/", "!docs/dist/**", "!/docs/dist", "!/docs/dist/", "!/docs/dist/**"):
+            has_docs_dist_negation = True
+    return has_bad_dist and not has_docs_dist_negation
+
+
 def _check_gitignore(root: Path) -> Tuple[bool, str]:
     """
     関数名：_check_gitignore
-    戻り値：(必須項目全充足か, 詳細メッセージ)
+    戻り値：(必須項目全充足かつ誤除外なしなら True, 詳細メッセージ)
     引数：root (Path) - リポジトリルート
-    関数の概要：.gitignore の実在と必須除外4項目の登録有無を検査する。
-    対応機能ID（トレーサビリティ）：UNIT-009 (REQ-007, TC-027)
+    関数の概要：.gitignore の実在・必須除外4項目・先頭スラッシュなし dist/ 誤除外を検査する。
+    対応機能ID（トレーサビリティ）：UNIT-009 (REQ-007, TC-027) / v7.3.2: UNIT-003 (REQ-003)
     """
     gitignore_path = root / ".gitignore"
     if not gitignore_path.is_file():
@@ -544,6 +565,11 @@ def _check_gitignore(root: Path) -> Tuple[bool, str]:
 
     if missing:
         return False, "不足除外項目: " + ", ".join(missing)
+    if has_unanchored_dist_ignore(raw_text):
+        return (
+            False,
+            "先頭スラッシュなしの 'dist/' が記載されており docs/dist/ まで無視されます。'/dist/' へ修正してください",
+        )
     return True, f"必須除外 {len(REQUIRED_GITIGNORE_ENTRIES)} 項目登録済"
 
 

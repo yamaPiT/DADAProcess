@@ -1,4 +1,4 @@
-<!-- UNIT-013 (既存: UNIT-014 / UNIT-004) / REQ-007, REQ-005, REQ-006 -->
+<!-- UNIT-013 (既存: UNIT-014 / UNIT-004) / REQ-007, REQ-005, REQ-006 | v7.3.2: UNIT-009 (REQ-003) -->
 
 # 既存案件リポジトリ向け DADA アップグレードガイド
 
@@ -58,7 +58,14 @@ docs/process/.verify_cache.json
 work_private/
 docs/target/private/
 eval_work/
+
+# 配布 ZIP 出力先（※先頭スラッシュ必須。dist/ と書くと docs/dist/ まで無視される）
+/dist/
 ```
+
+> [!WARNING]
+> **`.gitignore` には必ず先頭スラッシュ付きの `/dist/` を指定してください。**
+> 先頭スラッシュなしの `dist/` と書くと、`docs/dist/`（`README_DIST.md`・`LICENSE_DIST.txt`・`manual.pdf`・`release_config.json` 等）まで丸ごと Git 無視され、CI 上で配布資産が欠落します（`setup_adapter.py check` および `package_release.py` が検知します）。
 
 ---
 
@@ -82,7 +89,7 @@ AI エージェントは、新版 DADAProcess から以下の DADA 本体資産�
 | **DADA 標準スキル 17 本** | `.agents/skills/architect/`, `architecture-reviewer/`, `asdoq-reviewer/`, `code-reviewer/`, `context-reset/`, `context7-mcp/`, `dada-check/`, `dada-process/`, `document-writer/`, `JP-Humanizer/`, `office-document/`, `programmer/`, `requirements-engineer/`, `requirements-reviewer/`, `test-engineer/`, `test-reviewer/`, `unit-test-generator/` | 案件独自スキル（`.agents/skills/<案件スキル>/`）には触れない |
 | **DADA 標準ツール 17 ファイル** | `tools/agent_def_check.py`, `tools/asdoq_dictionary.json`, `tools/asdoq_lint.py`, `tools/dada_benchmark.py`, `tools/dada_check.py`, `tools/dada_impact.py`, `tools/dada_metrics.py`, `tools/dada_regression.py`, `tools/dada_verify.py`, `tools/eval_harness.py`, `tools/export_skillset.py`, `tools/office_io.py`, `tools/package_release.py`, `tools/release_audit.py`, `tools/setup_adapter.py`, `tools/style_check.py`, `tools/README.md` | 案件独自ツール（`tools/<独自スクリプト>.py`）には触れない |
 | **ガイドライン・テンプレート・例** | `docs/guidelines/`, `docs/templates/`, `docs/examples/` | 全体設計・配布標準・他ツール導入ガイド（`docs/guidelines/dada_architecture_overview.md`, `docs/guidelines/agent_distribution_guide.md`, `docs/guidelines/multi_tool_setup_guide.md`）および `docs/templates/dist/` の配布テンプレート一式（`workflows/release.yml`, `workflows/pages.yml`, `site/index.html`, `USER_MANUAL_TEMPLATE.md`, `release_config.example.json`, `README.md`）を含む。`docs/guidelines/coding_guidelines.md` に言語固有規約を追記済みの場合は差分マージする |
-| **DADA 共通自動テスト** | `tests/test_agent_def_check.py`, `tests/test_asdoq_lint_decision2.py`, `tests/test_cli_input_aliases.py`, `tests/test_dada_benchmark.py`, `tests/test_dada_check.py`, `tests/test_dada_impact.py`, `tests/test_dada_metrics.py`, `tests/test_dada_regression.py`, `tests/test_dada_verify.py`, `tests/test_eval_harness.py`, `tests/test_export_skillset.py`, `tests/test_office_io_v723.py`, `tests/test_package_release.py`, `tests/test_release_audit.py`, `tests/test_setup_adapter.py`, `tests/test_v720_enhancements.py`, `tests/test_v721_enhancements.py`, `tests/test_v725_enhancements.py` | 案件独自テスト（例: `tests/test_<案件名>.py`）はそのまま維持する |
+| **DADA 共通自動テスト** | `tests/test_agent_def_check.py`, `tests/test_asdoq_lint_decision2.py`, `tests/test_cli_input_aliases.py`, `tests/test_dada_benchmark.py`, `tests/test_dada_check.py`, `tests/test_dada_impact.py`, `tests/test_dada_metrics.py`, `tests/test_dada_regression.py`, `tests/test_dada_verify.py`, `tests/test_eval_harness.py`, `tests/test_export_skillset.py`, `tests/test_office_io_v723.py`, `tests/test_package_release.py`, `tests/test_release_audit.py`, `tests/test_setup_adapter.py`, `tests/test_v720_enhancements.py`, `tests/test_v721_enhancements.py`, `tests/test_v725_enhancements.py`, `tests/test_v732_improvements.py` | 案件独自テスト（例: `tests/test_<案件名>.py`）はそのまま維持する |
 
 ---
 

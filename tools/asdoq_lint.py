@@ -13,7 +13,7 @@
     複合 SHA-256 スライスキャッシュ）構造化判定・閾値フィルタリング・CLI制御、
     および6大品質特性別専門レビュアー定義の構造検証関数を提供する。
 対応機能ID（トレーサビリティ）：
-    UNIT-001 (REQ-001, REQ-002)
+    UNIT-001 (REQ-001, REQ-002) / v7.3.2: UNIT-004 (REQ-005)
 """
 
 from __future__ import annotations
@@ -1287,6 +1287,47 @@ def _check_paragraph_and_dense_fields(
     return findings
 
 
+# RULE-606（二重ヲ格）誤検知抑止用の節境界語パターン（連体修飾節・複文跨ぎ）
+RULE_606_CLAUSE_BOUNDARY_RE = re.compile(
+    r"(?:"
+    r"した(?:後|のち|場合|とき|時|際|うえ|上|結果|直後|ため|あと)"
+    r"|する(?:ため|こと|場合|際|前|とき|時|たび|うえ|上|ほど)"
+    r"|して(?:から|も|おり|いる|いた|おく|おいた|ずに)"
+    r"|せず(?:に)?"
+    r"|し(?:つつ|ながら)"
+    r"|(?:った|んだ|いた|えた|きた|みた|れた|せた|む|く|ぐ|す|つ|ぬ|ぶ|る)(?:後|のち|場合|とき|時|際|うえ|上|結果|直後|ため|あと)"
+    r"|(?:って|んで|いて|えて|きて|みて|れて|せて|んで)(?:から|も|おり|いる|いた)?"
+    r"|(?:え|け|げ|せ|て|ね|べ|め|れ)ながら"
+    r"|つつ"
+    r"|ながら"
+    r"|挟んで"
+    r"|含む"
+    r"|満たす"
+    r"|適用し"
+    r"|維持し"
+    r")"
+)
+
+
+def _is_clause_crossing_double_wo(matched_text: str) -> bool:
+    """
+    関数名：_is_clause_crossing_double_wo
+    戻り値：bool（連体修飾節や複文の節境界語を挟む正当な「を〜を」なら True）
+    引数：matched_text (str) - RULE-606 の正規表現に一致した文字列
+    関数の概要：2 つの「を」の中間文字列に活用語・節境界語が含まれるか判定し誤検知を抑止する。
+    対応機能ID（トレーサビリティ）：v7.3.2 UNIT-004 (REQ-005)
+    """
+    if len(matched_text) < 3:
+        return False
+    between = matched_text[1:-1]
+    if RULE_606_CLAUSE_BOUNDARY_RE.search(between):
+        return True
+    # 動詞連体形「〜る ＋ 名詞」で明確に別節となる典型表現を補助判定
+    if re.search(r"[るすくぐつぬぶむ](?:こと|ため|場合|際|前|後|とき|時|\s+[A-Za-z0-9_]+)", between):
+        return True
+    return False
+
+
 def analyze_document_layer0(
     text: str,
     ruleset: Dict[str, Any],
@@ -1394,7 +1435,36 @@ def analyze_document_layer0(
         for rule in singleline_rules:
             if target_char and rule["asdoq_characteristic"] != target_char:
                 continue
-            m = rule["_compiled"].search(clean_ln)
+            if rule["id"] == "RULE-606":
+                hit = None
+                # 貪欲マッチで 3 個以上の「を」が結合されるのを防ぐため、隣接する「を」ペア単位で検査する
+                wo_positions = [idx for idx, ch in enumerate(clean_ln) if ch == "を"]
+                for p_start, p_end in zip(wo_positions, wo_positions[1:]):
+                    span_text = clean_ln[p_start:p_end + 1]
+                    inner = span_text[1:-1]
+                    if not (1 <= len(inner) <= 20) or "。" in inner or "、" in inner:
+                        continue
+                    if not _is_clause_crossing_double_wo(span_text):
+                        hit = (p_start, p_end, span_text)
+                        break
+                if hit is not None:
+                    label = rule.get("asdoq_label") or _build_asdoq_label(
+                        rule["asdoq_characteristic"], str(rule.get("sub_characteristic", ""))
+                    )
+                    raw_findings.append({
+                        "rule_id": rule["id"],
+                        "line": lineno,
+                        "category": str(rule["category"]),
+                        "asdoq_characteristic": rule["asdoq_characteristic"],
+                        "sub_characteristic": rule.get("sub_characteristic", ""),
+                        "asdoq_label": label,
+                        "severity": rule["severity"],
+                        "matched": hit[2],
+                        "hint": rule["hint"],
+                    })
+                continue
+            else:
+                m = rule["_compiled"].search(clean_ln)
             if m:
                 label = rule.get("asdoq_label") or _build_asdoq_label(
                     rule["asdoq_characteristic"], str(rule.get("sub_characteristic", ""))

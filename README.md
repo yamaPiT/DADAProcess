@@ -1,4 +1,4 @@
-<!-- UNIT-014 (既存: UNIT-006) / REQ-001, REQ-002, REQ-006, REQ-008, REQ-009 -->
+<!-- UNIT-014 (既存: UNIT-006) / REQ-001, REQ-002, REQ-006, REQ-008, REQ-009 | v7.3.2: UNIT-009 (REQ-008) -->
 # DADA Process：開発文書を中心に置いたAI駆動開発プロセステンプレート
 
 ![GitHub release (latest by date)](https://img.shields.io/github/v/release/yamaPiT/DADAProcess?label=最新バージョン)
@@ -363,7 +363,13 @@ docs/guidelines/upgrade_guide.md を読み、GitHub（https://github.com/yamaPiT
 
 DADA で開発した成果物（従来型プログラム、エージェント定義）は、開発リポジトリを手元に残したまま **開発成果だけを取り出して配布** する運用をおすすめします。
 
-AI とのチャットで、このリポジトリから成果物を切り出して配布できます。詳しくは、[エージェント・開発成果の配布標準ガイド（開発者・非エンジニア両対応）](docs/guidelines/agent_distribution_guide.md) を参照してください。
+**ガイドを事前に読まなくても、AI 開発ツールのチャット欄へ次の 1 文を送るだけで、AI がガイドに沿って対話しながら公開手続きを進めてくれます。**
+
+```text
+docs/guidelines/agent_distribution_guide.md に沿って、この案件の開発成果を公開したいです。最初に必要な確認から案内してください。
+```
+
+手順や技術解説の詳細は、[エージェント・開発成果の配布標準ガイド（開発者・非エンジニア両対応）](docs/guidelines/agent_distribution_guide.md) を参照してください。
 
 ---
 

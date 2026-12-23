@@ -1,11 +1,13 @@
-# UNIT-012 / REQ-006
+# UNIT-012 / REQ-006 | v7.3.2: UNIT-008 (REQ-002)
 # 配布用 GitHub Actions ワークフローテンプレート（.github/workflows/release.yml へコピーして利用）
 #
 # 【動作前提】
 # - DADA 標準ツール（agent_def_check.py / package_release.py / release_audit.py）は
 #   Python 標準ライブラリのみで動作するため、追加パッケージのインストールは不要です。
+# - __pycache__ の生成による安全監査誤検知を防ぐため、ワークフロー全体で
+#   PYTHONDONTWRITEBYTECODE: "1" と `python -B` を既定にしています。
 # - 案件側のプログラムやテストで最小限の依存パッケージが必要な場合のみ、
-#   下記の「依存パッケージ導入（任意）」ステップのコメントを外して requirements.txt を利用してください。
+#   下記の「依存パッケージ導入（任意）」ステップのコメントを外して利用してください。
 
 name: Release Package
 
@@ -23,6 +25,9 @@ on:
 permissions:
   contents: write
 
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
@@ -37,17 +42,23 @@ jobs:
           python-version: "3.11"
 
       # 案件固有の外部ライブラリが必要な場合のみコメントを外して利用してください。
+      # 【パターン B（全件回帰）で DADA 共通テスト（office_io 関連テスト含む）も実行する場合の依存導入例】
       # - name: 最小限の依存パッケージを導入（任意）
       #   run: |
       #     if [ -f requirements.txt ]; then
       #       pip install -r requirements.txt
       #     fi
+      #     # pip install python-docx openpyxl python-pptx pypdf pdfplumber reportlab pillow
 
       # ※ 以下はエージェント定義案件向けの検証です。
-      # 従来型プログラム案件では、必要に応じて `python -m unittest discover -s tests` へ差し替えまたは併用してください。
+      # 従来型プログラム案件では、次の 2 パターンから選択してください:
+      #   パターン A（軽量CI推奨・Office 依存不要）:
+      #     python -B -m unittest discover -s tests -p "test_<project>*.py"
+      #   パターン B（全件回帰・上記 Office 依存 7 パッケージ導入が必要）:
+      #     python -B -m unittest discover -s tests
       - name: エージェント定義の整合検証を実行
         run: |
-          python tools/agent_def_check.py all --summary
+          python -B tools/agent_def_check.py all --summary
 
       - name: 配布タグと出力ファイル名を解決
         id: meta
@@ -65,7 +76,7 @@ jobs:
 
       - name: 安全監査・マニュアルPDF必須検証・配布ZIP生成を実行
         run: |
-          python tools/package_release.py \
+          python -B tools/package_release.py \
             --root . \
             --output "${{ steps.meta.outputs.version_zip }}" \
             --fixed-output "${{ steps.meta.outputs.fixed_zip }}" \

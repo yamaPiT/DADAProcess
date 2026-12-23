@@ -158,6 +158,7 @@ def validate_template_readme(repo_root: Path) -> List[str]:
         "docs/process/.verify_cache.json",
         "Antigravity",
         "バージョンアップ",
+        "docs/guidelines/agent_distribution_guide.md に沿って、この案件の開発成果を公開したいです。",
     ):
         if req_link not in text:
             errors.append(f"README.md に必須記載 '{req_link}' がありません")
@@ -365,6 +366,21 @@ def validate_dist_and_pages_templates(repo_root: Path) -> List[str]:
         for term, pat in FORBIDDEN_SITE_DEV_TERMS:
             if pat.search(s_txt):
                 errors.append(f"site/index.html に禁止開発用語 '{term}' が混入しています")
+        for forbidden_official in ("公式窓口", "公式配布案内ページ"):
+            if forbidden_official in s_txt:
+                errors.append(f"site/index.html に禁止文言 '{forbidden_official}' が残っています")
+
+    # 3.5 v7.3.2: release.yml のバイトコード抑止・テスト2パターンおよび .gitignore の /dist/
+    release_yml_path = dist_dir / "workflows" / "release.yml"
+    if release_yml_path.is_file():
+        r_txt = release_yml_path.read_text(encoding="utf-8")
+        if 'PYTHONDONTWRITEBYTECODE: "1"' not in r_txt or "python -B" not in r_txt:
+            errors.append("release.yml に PYTHONDONTWRITEBYTECODE / python -B 設定がありません")
+    gitignore_path = repo_root / ".gitignore"
+    if gitignore_path.is_file():
+        gi_lines = [ln.strip() for ln in gitignore_path.read_text(encoding="utf-8").splitlines()]
+        if "/dist/" not in gi_lines:
+            errors.append(".gitignore に先頭スラッシュ付き /dist/ がありません")
 
     # 4. release_config.example.json 整合検証（require_manual=true 時の直下 *.pdf map 配置）
     cfg_path = dist_dir / "release_config.example.json"

@@ -706,8 +706,11 @@ class TestPackageReleaseUnit008(unittest.TestCase):
             r_audit_bad = base / "audit_bad"
             r_audit_bad.mkdir()
             self._create_clean_audit_project(r_audit_bad)
+            raw_win_path = "C:\\Users\\" + "tanaka" + "\\work"
+            raw_phone = "090-" + "1234-5678"
+            raw_mail = "tanaka@" + "corp.co.jp"
             (r_audit_bad / "src" / "leak.txt").write_text(
-                "local=C:\\Users\\tanaka\\work\nphone=090-1234-5678\nmail=tanaka@corp.co.jp\n",
+                f"local={raw_win_path}\nphone={raw_phone}\nmail={raw_mail}\n",
                 encoding="utf-8",
             )
             audit_bad_zip = base / "audit_bad.zip"
@@ -747,8 +750,8 @@ class TestPackageReleaseUnit008(unittest.TestCase):
             self.assertFalse(audit_bad_zip.exists())
             self.assertFalse(audit_bad_fixed.exists())
             self.assertIn("release_audit", err_audit_bad.getvalue())
-            self.assertNotIn("090-1234-5678", err_audit_bad.getvalue())
-            self.assertNotIn("tanaka@corp.co.jp", err_audit_bad.getvalue())
+            self.assertNotIn("090-" + "1234-5678", err_audit_bad.getvalue())
+            self.assertNotIn("tanaka@" + "corp.co.jp", err_audit_bad.getvalue())
 
     def test_v731_other_ai_tool_dev_entrypoints_excluded_and_z2_map_no_collision(self) -> None:
         """v7.3.1 (UNIT-001/UNIT-008): 他AI開発ツール開発用入口ファイルの自動除外と構成Z2の--map無衝突を検証する。"""

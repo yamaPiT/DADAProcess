@@ -1,0 +1,13 @@
+{
+  "_comment": "UNIT-008 (REQ-001) / docs/dist/audit_config.json template example for release_audit.py and package_release.py --audit-config",
+  "exclude_paths": [
+    "docs/fixtures/*"
+  ],
+  "exclude_domains": [
+    "internal.example"
+  ],
+  "exclude_phones": [],
+  "exclude_patterns": [],
+  "forbidden_patterns": [],
+  "forbidden_files": []
+}
