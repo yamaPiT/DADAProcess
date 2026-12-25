@@ -1,4 +1,4 @@
-<!-- UNIT-013 (既存: UNIT-014 / UNIT-004) / REQ-007, REQ-005, REQ-006 | v7.3.2: UNIT-009 (REQ-003) -->
+<!-- UNIT-013 (既存: UNIT-014 / UNIT-004) / REQ-007, REQ-005, REQ-006 | v7.3.2: UNIT-009 (REQ-003) | v7.3.3: UNIT-007 (REQ-002, REQ-005, REQ-010) -->
 
 # 既存案件リポジトリ向け DADA アップグレードガイド
 
@@ -20,7 +20,7 @@ https://github.com/yamaPiT/DADAProcess.git の最新版から、この案件リ�
 
 【厳守事項】
 1. 作業前に作業ブランチ（chore/upgrade-dada）を切るか現在の作業ブランチ上で実施し、main へ直接コミットしない。
-2. https://github.com/yamaPiT/DADAProcess.git を一時フォルダ（例: ../_dada_tmp_new）へ `git clone --depth 1` で取得し、docs/guidelines/upgrade_guide.md の「4. 上書き対象ファイル群」のみを取り込む。
+2. https://github.com/yamaPiT/DADAProcess.git を一時フォルダ（Worktree・サンドボックス環境では親ディレクトリが参照不能になるため、ツール所定のスクラッチ領域または OS 一時ディレクトリを使用。完了後削除）へ `git clone --depth 1` で取得し、docs/guidelines/upgrade_guide.md の「4. 上書き対象ファイル群」のみを取り込む。
 3. 「5. 案件保護対象リスト」（ルート README.md / LICENSE / docs/artifacts / docs/manual / docs/dist / 案件コード・独自スキル・独自テスト）は一切変更しない。tests_template/ と scratch/ も取り込まない。
 4. 取り込み後、一時フォルダを削除し、案件側 `.gitignore` の除外設定（7項目）を確認したうえで「7. 組み込み後の検証コマンド」4 本（および他ツール利用時は第 8 章の追従手順）を実行して結果を報告する。
 ```
@@ -75,7 +75,7 @@ eval_work/
 
 1. **作業ブランチまたは Worktree の作成**: いきなり `main` ブランチへ上書きせず、必ず作業用ブランチ（例: `chore/upgrade-dada-v730`）または Antigravity App の「Work in a New Worktree」を作成して作業します。
 2. **現状のクリーン確認**: `git status` で未コミットの変更や未追跡ファイルが残っていない状態にしてから開始します。
-3. **新版 DADAProcess の参照方法（GitHub URL 直指定を推奨）**: AI エージェントへ GitHub の URL（`https://github.com/yamaPiT/DADAProcess.git`）をそのまま渡し、一時フォルダへ `git clone --depth 1` してから必要ファイルだけを取り込ませます。ネットワーク制限・オフライン環境で GitHub に接続できない場合のみ、別フォルダへ事前取得したローカル版（例: `../DADAProcess_new/`）を指定します。
+3. **新版 DADAProcess の参照方法（GitHub URL 直指定を推奨）**: AI エージェントへ GitHub の URL（`https://github.com/yamaPiT/DADAProcess.git`）をそのまま渡し、一時フォルダへ `git clone --depth 1` してから必要ファイルだけを取り込ませます。Worktree＋標準サンドボックス環境ではワークスペース親ディレクトリが参照不能になりやすいため、一時クローン先はツール所定のスクラッチ領域または OS 一時ディレクトリ（完了後削除）としてください。`main` ブランチへのマージ時はメインリポジトリ側（`git -C <main-repo>`）で操作します。ネットワーク制限・オフライン環境で GitHub に接続できない場合のみ、別フォルダへ事前取得したローカル版（例: `../DADAProcess_new/`）を指定します。
 
 ---
 
@@ -85,11 +85,11 @@ AI エージェントは、新版 DADAProcess から以下の DADA 本体資産�
 
 | カテゴリ | 上書き対象パス | 補足・注意点 |
 | :--- | :--- | :--- |
-| **ワークスペース憲法** | `.agents/AGENTS.md` | 12,288 bytes 以下の正本ルール。案件固有追記がある場合はマージ確認 |
+| **ワークスペース憲法・版数正本** | `.agents/AGENTS.md`, `.agents/DADA_VERSION` | 憲法は 12,288 bytes 以下の正本ルール（案件固有追記がある場合はマージ確認）。`.agents/DADA_VERSION` は導入版数正本（`python -B tools/dada_verify.py --version` で確認可能） |
 | **DADA 標準スキル 17 本** | `.agents/skills/architect/`, `architecture-reviewer/`, `asdoq-reviewer/`, `code-reviewer/`, `context-reset/`, `context7-mcp/`, `dada-check/`, `dada-process/`, `document-writer/`, `JP-Humanizer/`, `office-document/`, `programmer/`, `requirements-engineer/`, `requirements-reviewer/`, `test-engineer/`, `test-reviewer/`, `unit-test-generator/` | 案件独自スキル（`.agents/skills/<案件スキル>/`）には触れない |
 | **DADA 標準ツール 17 ファイル** | `tools/agent_def_check.py`, `tools/asdoq_dictionary.json`, `tools/asdoq_lint.py`, `tools/dada_benchmark.py`, `tools/dada_check.py`, `tools/dada_impact.py`, `tools/dada_metrics.py`, `tools/dada_regression.py`, `tools/dada_verify.py`, `tools/eval_harness.py`, `tools/export_skillset.py`, `tools/office_io.py`, `tools/package_release.py`, `tools/release_audit.py`, `tools/setup_adapter.py`, `tools/style_check.py`, `tools/README.md` | 案件独自ツール（`tools/<独自スクリプト>.py`）には触れない |
 | **ガイドライン・テンプレート・例** | `docs/guidelines/`, `docs/templates/`, `docs/examples/` | 全体設計・配布標準・他ツール導入ガイド（`docs/guidelines/dada_architecture_overview.md`, `docs/guidelines/agent_distribution_guide.md`, `docs/guidelines/multi_tool_setup_guide.md`）および `docs/templates/dist/` の配布テンプレート一式（`workflows/release.yml`, `workflows/pages.yml`, `site/index.html`, `USER_MANUAL_TEMPLATE.md`, `release_config.example.json`, `README.md`）を含む。`docs/guidelines/coding_guidelines.md` に言語固有規約を追記済みの場合は差分マージする |
-| **DADA 共通自動テスト** | `tests/test_agent_def_check.py`, `tests/test_asdoq_lint_decision2.py`, `tests/test_cli_input_aliases.py`, `tests/test_dada_benchmark.py`, `tests/test_dada_check.py`, `tests/test_dada_impact.py`, `tests/test_dada_metrics.py`, `tests/test_dada_regression.py`, `tests/test_dada_verify.py`, `tests/test_eval_harness.py`, `tests/test_export_skillset.py`, `tests/test_office_io_v723.py`, `tests/test_package_release.py`, `tests/test_release_audit.py`, `tests/test_setup_adapter.py`, `tests/test_v720_enhancements.py`, `tests/test_v721_enhancements.py`, `tests/test_v725_enhancements.py`, `tests/test_v732_improvements.py` | 案件独自テスト（例: `tests/test_<案件名>.py`）はそのまま維持する |
+| **DADA 共通自動テスト** | `tests/test_agent_def_check.py`, `tests/test_asdoq_lint_decision2.py`, `tests/test_cli_input_aliases.py`, `tests/test_dada_benchmark.py`, `tests/test_dada_check.py`, `tests/test_dada_impact.py`, `tests/test_dada_metrics.py`, `tests/test_dada_regression.py`, `tests/test_dada_verify.py`, `tests/test_eval_harness.py`, `tests/test_export_skillset.py`, `tests/test_office_io_v723.py`, `tests/test_package_release.py`, `tests/test_release_audit.py`, `tests/test_setup_adapter.py`, `tests/test_v720_enhancements.py`, `tests/test_v721_enhancements.py`, `tests/test_v725_enhancements.py`, `tests/test_v732_improvements.py`, `tests/test_v733_improvements.py` | 案件独自テスト（例: `tests/test_<案件名>.py`）はそのまま維持する |
 
 ---
 
@@ -122,23 +122,32 @@ AI エージェントは、新版 DADAProcess から以下の DADA 本体資産�
 
 ## 7. 解説：組み込み後の検証コマンド（AI が最後に実行・全終了コード 0 を確認）
 
-アップグレード完了後、AI エージェントは作業ブランチ上で以下の 4 本を順に実行し、すべて終了コード `0`・失敗 0・スキップ 0 で通過することを確認します。
+アップグレード完了後、AI エージェントは作業ブランチ上で **`PYTHONDONTWRITEBYTECODE=1` と `python -B` を併用**して以下の検証（版数確認＋4 本）を順に実行し、子プロセスによる `__pycache__` 生成を防ぎながら全終了コード `0`・失敗 0・スキップ 0 を確認します。
 
-```bash
-# 1. 案件テスト＋DADA 共通ツールテストの全件回帰（ルート README 置換後でも完走）
-python -m unittest discover -s tests
-
-# 2. 開発文書・コード・キャッシュ・報告書整合の統合機械検証
-python tools/dada_verify.py --phase 4 --summary
-
-# 3. エージェント定義（スキル・コマンド整合・UNIT パス）の機械検証
-python tools/agent_def_check.py all --summary
-
-# 4. ワークスペース憲法サイズ・読込削減率ベンチマークの検証
-python tools/dada_benchmark.py --summary
+```powershell
+# PowerShell: 環境変数と -B を併用する
+$env:PYTHONDONTWRITEBYTECODE="1"
+python -B tools/dada_verify.py --version
+python -B -m unittest discover -s tests
+python -B tools/dada_verify.py --phase 4 --summary
+python -B tools/agent_def_check.py all --summary
+python -B tools/dada_benchmark.py --summary
 ```
 
-※ 配布パッケージの同梱除外を事前確認したい場合は `python tools/package_release.py --root . --dry-run` を実行し、`.git` や開発用資産が配布 ZIP へ混入しないことも併せて確認します。
+```bash
+# bash: 環境変数と -B を併用する
+export PYTHONDONTWRITEBYTECODE=1
+python -B tools/dada_verify.py --version
+python -B -m unittest discover -s tests
+python -B tools/dada_verify.py --phase 4 --summary
+python -B tools/agent_def_check.py all --summary
+python -B tools/dada_benchmark.py --summary
+```
+
+- **既存案件テスト内のダミー PII 対処**: 案件テスト内に PII 検知用の生ダミー電話番号等があると `release_audit.py` が違反検知します。対処は **(1) 文字列連結化**（例: `"090-" + "2222-3333"`）、または **(2) `docs/dist/audit_config.json` の `exclude_paths` 設定** のいずれかで行ってください。
+- **Worktree 環境での履歴監査注意**: Worktree では `.git` 参照がワークスペース外を指すため、`release_audit.py --scope all` の履歴走査が `warning_unavailable` になります。通常クローンまたは CI 側で `--scope git-history` を実行して担保してください。
+
+※ 配布パッケージの同梱除外を事前確認したい場合は `python -B tools/package_release.py --root . --dry-run` を実行し、`.git` や開発用資産・`.agents/DADA_VERSION` が配布 ZIP へ混入しないことも併せて確認します。
 
 ---
 
@@ -163,7 +172,7 @@ Codex・Claude Code・Grok Build・GitHub Copilot を併用している既存案
    python tools/setup_adapter.py generate --root . --client auto --force
    ```
 4. **(4) 検証コマンド 4 本＋`release_audit.py` 確認**:
-   第 7 章の検証コマンド 4 本（単体テスト・`dada_verify.py`・`agent_def_check.py`・`dada_benchmark.py`）を実行します。あわせて個人情報・機密情報・キャッシュの混入有無を確認するため、以下の監査コマンドも実行し、全終了コード `0` を確認してください。
+   第 7 章の検証コマンド（`PYTHONDONTWRITEBYTECODE=1` と `python -B` 併用）を実行します。あわせて個人情報・機密情報・キャッシュの混入有無を確認するため、以下の監査コマンドも実行し、全終了コード `0` を確認してください（Worktree 環境で `warning_unavailable` 時は通常クローンまたは CI 側で履歴監査を実施）。
    ```bash
-   python tools/release_audit.py --root . --scope all --summary
+   PYTHONDONTWRITEBYTECODE=1 python -B tools/release_audit.py --root . --scope all --summary
    ```

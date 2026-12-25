@@ -103,9 +103,12 @@ DADAプロセスで開発を開始してください。最初に、要求の壁�
 > [!TIP]
 > Step 5 で 2 系統の `README` / `LICENSE` を AI に初稿作成させる際は、いきなりコミットさせず「人間が確認すべき箇所を報告して」と添えると品質が安定します。
 
-### 補足：DADA プロセス自身のバージョンアップ（必要時のみ）
+### 補足：DADA プロセス自身のバージョンアップ（必要時のみ・全AI開発ツール共通の案内）
 
-GitHub 上の DADA プロセスに新版が公開されたときに、すでに進行中・完了済みの自分のプロジェクトへ新版を取り込む**別手順**です（新規開発の Step 1〜5 とは独立しています）。保護対象ルールに沿って安全に更新する手順は [`docs/guidelines/upgrade_guide.md`](docs/guidelines/upgrade_guide.md) を参照してください。
+GitHub 上の DADA プロセスに新版が公開されたときに、すでに進行中・完了済みの自分のプロジェクトへ新版を取り込む**別手順**です（新規開発の Step 1〜5 とは独立しています）。お使いの AI 開発ツールによって手順が異なるため、以下に該当する方を選んで進めてください。
+
+- **Antigravity をお使いの場合**: 入口ファイル（道案内ファイル）の追従は不要です。[`docs/guidelines/upgrade_guide.md`](docs/guidelines/upgrade_guide.md) 第 1 章のチャット指示例に沿って、案件の保護対象を守りながら DADA 本体を取り込んでください。
+- **Antigravity 以外の AI 開発ツール（Codex / Claude Code / Grok Build / GitHub Copilot）をお使いの場合**: DADA 本体の更新に加えて、リポジトリ直下の入口ファイル（`AGENTS.md` / `CLAUDE.md` 等）の点検・追従が必要です。本体更新から追従・検証までをまとめた **[7.2 DADAプロセスがGitHubでバージョンアップした場合の、他のAI開発ツールでの追従](#72-dadaプロセスがgithubでバージョンアップした場合の他のai開発ツールでの追従)** のチャット例文を使ってください。
 
 ---
 
@@ -343,9 +346,11 @@ docs/guidelines/multi_tool_setup_guide.md を読み、既存の .agents/・docs/
 
 ### 7.2 DADAプロセスがGitHubでバージョンアップした場合の、他のAI開発ツールでの追従
 
-他のAI開発ツールは DADA 本体の `.agents/AGENTS.md` を直接読めないため、リポジトリ直下の「道案内ファイル（入口ファイル）」経由で DADA を動かしています。DADA 本体が更新された際、その道案内ファイルが古いままにならないよう点検・同期します。
+本節は **Codex / Claude Code / Grok Build / GitHub Copilot** 向けのバージョンアップ手順です。Antigravity をお使いの場合は入口ファイルが不要なため、[2. 使い方の補足](#補足dada-プロセス自身のバージョンアップ必要時のみ全ai開発ツール共通の案内) から `upgrade_guide.md` 第 1 章の手順のみで完了します。
 
-案件フォルダを開いた AI開発ツールのチャットへ、次をそのまま貼り付けてください（入口の上書きが必要な場合のみ AI が差分を示して承認を求めます。詳細: [`docs/guidelines/upgrade_guide.md`](docs/guidelines/upgrade_guide.md)）。
+Antigravity 以外の AI開発ツールは DADA 本体の `.agents/AGENTS.md` を直接読めないため、リポジトリ直下の「道案内ファイル（入口ファイル）」経由で DADA を動かしています。DADA 本体が更新された際は、本体の取り込みとあわせて道案内ファイルが古いままにならないよう点検・同期します。
+
+案件フォルダを開いた AI開発ツールのチャットへ、次をそのまま貼り付けてください（本体更新・入口点検・検証まで一括で進み、入口の上書きが必要な場合のみ AI が差分を示して承認を求めます。詳細: [`docs/guidelines/upgrade_guide.md`](docs/guidelines/upgrade_guide.md)）。
 
 ```text
 docs/guidelines/upgrade_guide.md を読み、GitHub（https://github.com/yamaPiT/DADAProcess.git）の最新版へ
@@ -354,22 +359,20 @@ docs/guidelines/upgrade_guide.md を読み、GitHub（https://github.com/yamaPiT
 1. 作業ブランチ上で最新版を一時取得し、案件のコードや文書（保護対象）を変えずに DADA 本体だけを更新する。
 2. 第 8 章に従い、既存入口ファイルの互換確認と python tools/setup_adapter.py check --root . を実行する。
 3. 入口ファイルの更新が必要な場合は、--force を使う前に差分を提示して人間の承認を待つ。
-4. 検証コマンド 4 本と python tools/release_audit.py --root . --scope all --summary を実行し、結果を報告してください。
+4. PYTHONDONTWRITEBYTECODE=1 と python -B を併用して版数確認・検証コマンド 4 本と python -B tools/release_audit.py --root . --scope all --summary を実行し、結果を報告してください。
 ```
 
 ---
 
 ## 8. 開発成果の配布
 
-DADA で開発した成果物（従来型プログラム、エージェント定義）は、開発リポジトリを手元に残したまま **開発成果だけを取り出して配布** する運用をおすすめします。
-
-**ガイドを事前に読まなくても、AI 開発ツールのチャット欄へ次の 1 文を送るだけで、AI がガイドに沿って対話しながら公開手続きを進めてくれます。**
+DADA で開発した成果物（従来型プログラム、エージェント定義）は、開発リポジトリを今後の改訂用に手元へ残したまま、**成果物だけを切り出して配布**します。配布時には、配布形態に応じた配布用ページの開設や、成果物のインストールマニュアルの作成、機密・個人情報混入の安全監査なども必要です。それらを、AI 開発ツールのチャット欄へ次の 1 文を送るだけで、AI と対話しながら進めることができます。
 
 ```text
 docs/guidelines/agent_distribution_guide.md に沿って、この案件の開発成果を公開したいです。最初に必要な確認から案内してください。
 ```
 
-手順や技術解説の詳細は、[エージェント・開発成果の配布標準ガイド（開発者・非エンジニア両対応）](docs/guidelines/agent_distribution_guide.md) を参照してください。
+仕組みや詳細な手順を知りたい方は、[エージェント・開発成果の配布標準ガイド（開発者・非エンジニア両対応）](docs/guidelines/agent_distribution_guide.md) を参照してください。
 
 ---
 
@@ -378,6 +381,7 @@ docs/guidelines/agent_distribution_guide.md に沿って、この案件の開発
 | パス | 役割 | 主な中身 |
 | :--- | :--- | :--- |
 | [`.agents/AGENTS.md`](.agents/AGENTS.md) | ワークスペース憲法 | 常時読込の不変条件正本（`10,500 bytes` 以下目標 / 上限 `12,288B`） |
+| [`.agents/DADA_VERSION`](.agents/DADA_VERSION) | 版数正本 | 導入済み DADA プロセスの版数正本（`dada_verify.py --version` で確認可能） |
 | [`.agents/skills/`](.agents/skills/) | Agent Skills（17本） | 工程・レビュー・単体スキル（`dada-process`, `asdoq-reviewer`, `JP-Humanizer`, `office-document` ほか） |
 | [`docs/guidelines/`](docs/guidelines/README.md) | オンデマンドガイド | 全体設計・配布・他ツール・更新・ASDoQ・モデル配分・改訂手順 |
 | [`docs/templates/`](docs/templates/README.md) | ひな形一式 | `IEEE29148_2018_SRS.md`, [`agent/`](docs/templates/agent/README.md), [`dist/`](docs/templates/dist/README.md), [`office/`](docs/templates/office/README.md) |

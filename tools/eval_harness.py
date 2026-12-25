@@ -13,7 +13,7 @@
     最低基準・ベースライン緩和違反および eval_logs/ 混入検知、
     ならびに docs/process/eval_report.md 形式への集計表書き出しを提供する。
 対応機能ID（トレーサビリティ）：
-    UNIT-005 (REQ-004)
+    UNIT-005 (REQ-004) / v7.3.3: UNIT-004 (REQ-007)
 """
 
 from __future__ import annotations
@@ -843,10 +843,54 @@ def _execute_single_trial(
     }
 
 
+def _extract_existing_remediation_rows(report_path: Path) -> List[str]:
+    """
+    関数名：_extract_existing_remediation_rows
+    戻り値：既存 eval_report.md の「## 未達への対応記録」から抽出した非空データ行リスト
+    引数：report_path (Path) - 既存集計レポートパス
+    関数の概要：
+        再集計時の履歴消失を防ぐため、「## 未達への対応記録」テーブルの既存行を読み取る。
+        ファイル不在・節欠落・「（なし）」行は例外を出さず除外する。
+    対応機能ID（トレーサビリティ）：UNIT-004 (REQ-007)
+    """
+    if not report_path.is_file():
+        return []
+    try:
+        text = report_path.read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        return []
+
+    section_match = re.search(
+        r"^##\s+未達への対応記録\s*$(.*?)(?=^##\s+|\Z)",
+        text,
+        re.MULTILINE | re.DOTALL,
+    )
+    if not section_match:
+        return []
+
+    preserved: List[str] = []
+    for raw_line in section_match.group(1).splitlines():
+        line = raw_line.strip()
+        if not line.startswith("|") or not line.endswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if not cells:
+            continue
+        # ヘッダ行・区切り線・「（なし）」プレースホルダ行を除外する
+        if cells[0] in ("評価ID", "") or all(set(c) <= {"-", ":", " "} for c in cells):
+            continue
+        if cells[0] in ("（なし）", "(なし)"):
+            continue
+        if line not in preserved:
+            preserved.append(line)
+    return preserved
+
+
 def _render_eval_report(
     cases_path: Path,
     results: List[Dict[str, Any]],
     all_passed: bool,
+    existing_remediation_rows: Optional[List[str]] = None,
 ) -> str:
     """
     関数名：_render_eval_report
@@ -923,13 +967,19 @@ def _render_eval_report(
         "| 評価ID | 未達の原因 | 対応（①指示の具体化 / ②プログラムレイヤーへ移行 / ③許容範囲の再合意） | 再実行後の合格率 |",
         "| :--- | :--- | :--- | :--- |",
     ])
+    # 既存履歴行を先頭に非破壊保持し、今回新規の未達行を重複なく追記する
+    remediation_rows: List[str] = list(existing_remediation_rows or [])
     if failed_ids:
         for r in results:
             if not r["passed"]:
                 pct = round(r["pass_rate"] * 100.0, 1)
-                lines.append(
+                new_row = (
                     f"| {r['ev_id']} | 合格率 {pct:.1f}%（基準 {r['pass_rate_threshold'] * 100:.1f}% 未満） | 要対応 | - |"
                 )
+                if new_row not in remediation_rows:
+                    remediation_rows.append(new_row)
+    if remediation_rows:
+        lines.extend(remediation_rows)
     else:
         lines.append("| （なし） | （なし） | （なし） | （なし） |")
 
@@ -1123,10 +1173,16 @@ def run_eval(
             "trial_logs": trial_logs,
         })
 
-    # 7. eval_report.md 集計表の書き出し
+    # 7. eval_report.md 集計表の書き出し（既存「未達への対応記録」を非破壊保持）
     out_report = Path(report_path)
+    existing_remediation_rows = _extract_existing_remediation_rows(out_report)
     out_report.parent.mkdir(parents=True, exist_ok=True)
-    report_md = _render_eval_report(cases_file, results, all_passed)
+    report_md = _render_eval_report(
+        cases_file,
+        results,
+        all_passed,
+        existing_remediation_rows=existing_remediation_rows,
+    )
     out_report.write_text(report_md, encoding="utf-8")
 
     exit_code = 0 if all_passed else 1

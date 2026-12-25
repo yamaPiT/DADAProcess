@@ -14,7 +14,7 @@
     --input / --file 共通化、--target ファイル誤指定案内、docs/process/.verify_cache.json 統合キャッシュ、
     および docs/process/check_report.md 出力を行う。
 対応機能ID（トレーサビリティ）：
-    UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003 (REQ-003), UNIT-005 (REQ-006), UNIT-008 / v7.3.2: UNIT-006 (REQ-006)
+    UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003 (REQ-003), UNIT-005 (REQ-006), UNIT-008 / v7.3.2: UNIT-006 (REQ-006) / v7.3.3: UNIT-002 (REQ-003, REQ-004, REQ-005)
 """
 
 from __future__ import annotations
@@ -82,9 +82,15 @@ DEFAULT_DADA_SKILLS: frozenset[str] = frozenset({
     "test-reviewer", "unit-test-generator",
 })
 
-# 統合レポートおよびキャッシュファイルの相対パス（ルート固定パス）
+# 統合レポート・キャッシュ・版数正本ファイルの相対パス（ルート固定パス）
 CHECK_REPORT_REL = Path("docs/process/check_report.md")
 VERIFY_CACHE_REL = Path("docs/process/.verify_cache.json")
+DADA_VERSION_REL = Path(".agents/DADA_VERSION")
+LAST_PHASE_SUMMARY_REL = Path("docs/process/last_phase_summary.md")
+
+# 変更セット行抽出用正規表現（太字接頭辞許容・単一行対象）
+CHANGESET_LINE_RE = re.compile(r"^\s*[-*+]\s*\*{0,2}変更セット\*{0,2}\s*[:：]\s*(.+)$", re.MULTILINE)
+CHANGESET_ID_RE = re.compile(r"\b(?:REQ|UNIT)-\d{1,4}\b")
 
 # 1カテゴリあたりの最大表示件数（トークン節約上限）
 MAX_RENDER_ITEMS = 50
@@ -107,6 +113,71 @@ ASDOQ_SKELETON_RULE_IDS = {"RULE-803"}
 # ---------------------------------------------------------------------------
 # 汎用ヘルパ関数
 # ---------------------------------------------------------------------------
+
+def read_dada_version(root: Path) -> str:
+    """
+    関数名：read_dada_version
+    戻り値：導入済み DADA バージョン文字列（不在・空ファイル時は 'unknown'）
+    引数：root (Path) - リポジトリルート
+    関数の概要：root/.agents/DADA_VERSION から 1 行版数文字列を読み取る。
+    対応機能ID（トレーサビリティ）：UNIT-002 (REQ-005)
+    """
+    ver_file = root / DADA_VERSION_REL
+    if not ver_file.is_file():
+        return "unknown"
+    try:
+        first_line = ver_file.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    except OSError:
+        return "unknown"
+    cleaned = first_line[0].strip() if first_line else ""
+    return cleaned if cleaned else "unknown"
+
+
+def _extract_changed_ids_from_summary(root: Path) -> List[str]:
+    """
+    関数名：_extract_changed_ids_from_summary
+    戻り値：単一行「変更セット:」から抽出した重複排除済み REQ-ID / UNIT-ID リスト
+    引数：root (Path) - リポジトリルート
+    関数の概要：
+        docs/process/last_phase_summary.md の単一行「変更セット:」（太字 **変更セット**: 許容）から
+        明記された REQ-ID / UNIT-ID を抽出する（範囲表記は展開しない）。
+        サマリー不在または有効 ID 0 件時は ValueError を送出する。
+    対応機能ID（トレーサビリティ）：UNIT-002 (REQ-004)
+    """
+    summary_file = root / LAST_PHASE_SUMMARY_REL
+    if not summary_file.is_file():
+        raise ValueError(
+            f"--changed-ids auto が指定されましたが {LAST_PHASE_SUMMARY_REL.as_posix()} が存在しません。"
+        )
+    try:
+        text = summary_file.read_text(encoding="utf-8-sig", errors="replace")
+    except OSError as exc:
+        raise ValueError(
+            f"--changed-ids auto の読込に失敗しました ({LAST_PHASE_SUMMARY_REL.as_posix()}): {exc}"
+        ) from exc
+
+    m = CHANGESET_LINE_RE.search(text)
+    if not m:
+        raise ValueError(
+            f"--changed-ids auto が指定されましたが {LAST_PHASE_SUMMARY_REL.as_posix()} に '変更セット:' 行がありません。"
+        )
+    line_val = m.group(1)
+    # 範囲表記（例: REQ-001〜REQ-005 / UNIT-001〜UNIT-003）は展開せず、明記された単独 ID トークンのみ抽出する
+    line_without_ranges = re.sub(
+        r"\b(?:REQ|UNIT)-\d{1,4}\s*[〜～~]\s*(?:(?:REQ|UNIT)-)?\d{1,4}\b",
+        " ",
+        line_val,
+    )
+    extracted: List[str] = []
+    for tok in CHANGESET_ID_RE.findall(line_without_ranges):
+        if tok not in extracted:
+            extracted.append(tok)
+    if not extracted:
+        raise ValueError(
+            f"--changed-ids auto が指定されましたが {LAST_PHASE_SUMMARY_REL.as_posix()} の '変更セット:' 行から有効 ID が 0 件でした。"
+        )
+    return extracted
+
 
 def _rel_path(root: Path, path: Path) -> str:
     """
@@ -347,6 +418,11 @@ def _collect_scope_files(
             if p.name.startswith(("SW105", "SWP6", "SW205", "REV101", "BUG101")):
                 tracked.add(p.resolve())
 
+    # --changed-ids auto のキャッシュキー整合のため last_phase_summary.md を常時追跡する
+    summary_file = root / LAST_PHASE_SUMMARY_REL
+    if summary_file.is_file():
+        tracked.add(summary_file.resolve())
+
     if phase in ("3", "4", "all"):
         agents_dir = root / ".agents"
         if agents_dir.is_dir():
@@ -359,9 +435,6 @@ def _collect_scope_files(
         eval_rep = root / "docs" / "process" / "eval_report.md"
         if eval_rep.is_file():
             tracked.add(eval_rep.resolve())
-        summary_file = root / "docs" / "process" / "last_phase_summary.md"
-        if summary_file.is_file():
-            tracked.add(summary_file.resolve())
 
     if phase in ("4", "all"):
         for sub in ("tools", "tests"):
@@ -555,13 +628,16 @@ def _resolve_asdoq_targets(
     input_path: Optional[Path],
     profile: str,
     docs: Dict[str, Any],
+    skip_report: bool = False,
 ) -> List[Tuple[Path, str]]:
     """
     関数名：_resolve_asdoq_targets
     戻り値：(検査対象ファイルPath, プロファイル名) のリスト
-    引数：root, phase, input_path, profile, docs
-    関数の概要：--input または --phase に応じて ASDoQ / Style 検査の対象ファイル群を決定する。
-    対応機能ID（トレーサビリティ）：UNIT-008 (REQ-003, REQ-004)
+    引数：root, phase, input_path, profile, docs, skip_report
+    関数の概要：
+        --input または --phase に応じて ASDoQ / Style 検査の対象ファイル群を決定する。
+        Phase 4 かつ --input 省略かつ --skip-report 未指定時は SWP6 を自動包含する。
+    対応機能ID（トレーサビリティ）：UNIT-008 (REQ-003, REQ-004) / v7.3.3: UNIT-002 (REQ-003)
     """
     if input_path is not None:
         return [(input_path, profile)]
@@ -571,7 +647,7 @@ def _resolve_asdoq_targets(
         "1": [("SW105", "sw105")],
         "2": [("SWP6", "swp6")],
         "3": [("SW205", "sw205")],
-        "4": [],
+        "4": [] if skip_report else [("SWP6", "swp6")],
         "all": [("SW105", "sw105"), ("SWP6", "swp6"), ("SW205", "sw205")],
     }
     for doc_id, default_prof in phase_doc_map.get(phase, []):
@@ -681,7 +757,16 @@ def run_verification(
         raise ValueError(f"不正な --target 指定です: {target}")
     start_ts = time.perf_counter()
 
-    norm_changed_ids = dada_regression._normalize_id_tokens(changed_ids)
+    raw_changed_tokens = dada_regression._normalize_id_tokens(changed_ids)
+    # --changed-ids auto 指定時は last_phase_summary.md の「変更セット:」行から ID を抽出・重複排除マージする
+    norm_changed_ids: List[str] = []
+    for tok in raw_changed_tokens:
+        if tok.lower() == "auto":
+            for auto_id in _extract_changed_ids_from_summary(root):
+                if auto_id not in norm_changed_ids:
+                    norm_changed_ids.append(auto_id)
+        elif tok not in norm_changed_ids:
+            norm_changed_ids.append(tok)
     has_all_changed = any(tok.lower() == "all" for tok in norm_changed_ids)
     effective_scale = "major" if (scale == "major" or has_all_changed) else "minor"
     docs = dada_check.load_docs(root)
@@ -832,6 +917,11 @@ def run_verification(
                 scale=effective_scale,
             )
             notes.append(f"[dada_regression] 文書デグレード検証実行 (scale={effective_scale}, High={len(doc_reg['findings'])})")
+            if not norm_changed_ids and doc_reg["findings"]:
+                notes.append(
+                    "[dada_regression] ヒント: マイナ改訂のベースライン更新前は "
+                    "--changed-ids <起点REQ-ID> または --changed-ids auto を指定してください"
+                )
             for df in doc_reg["findings"]:
                 d_file, d_line = _parse_location(df["location"])
                 raw_findings.append({
@@ -915,7 +1005,7 @@ def run_verification(
             })
 
     # 4. asdoq_lint と style_check を対象文書に対して単一パスで実行する
-    asdoq_targets = _resolve_asdoq_targets(root, phase, input_path, profile, docs)
+    asdoq_targets = _resolve_asdoq_targets(root, phase, input_path, profile, docs, skip_report=skip_report)
     observed_d1_modes: List[str] = []
     if asdoq_targets:
         local_dict = root / "tools" / "asdoq_dictionary.json"
@@ -1338,6 +1428,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="docs/process/check_report.md への出力を抑止する",
     )
     parser.add_argument(
+        "--version",
+        action="store_true",
+        help="導入済み DADA プロセスの版数（.agents/DADA_VERSION）を表示して終了する",
+    )
+    parser.add_argument(
         "--root",
         default=None,
         help="リポジトリルートパス（既定: 本ツールの親の親）",
@@ -1364,6 +1459,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not root.is_dir():
         print(f"[ERROR] 指定されたルートディレクトリが存在しません: {root}", file=sys.stderr)
         return 2
+
+    # 1.2 --version 指定時は .agents/DADA_VERSION を表示して終了コード 0 を返す（UNIT-002 / REQ-005）
+    if args.version:
+        print(f"DADAProcess v{read_dada_version(root)}")
+        return 0
 
     # 1.5 --target 指定値の検証（ファイルパス誤指定時は --input 案内を出して終了コード 2）
     raw_target = str(args.target)

@@ -1,4 +1,4 @@
-<!-- UNIT-006 / REQ-001, REQ-002 | UNIT-005 / REQ-004 | UNIT-011 / REQ-003, REQ-004, REQ-008 -->
+<!-- UNIT-006 / REQ-001, REQ-002 | UNIT-005 / REQ-004 | UNIT-011 / REQ-003, REQ-004, REQ-008 | v7.3.3: UNIT-008 (REQ-006, REQ-007) -->
 
 # エージェント定義 開発差分ガイドライン（Phase 0〜4）
 
@@ -35,4 +35,10 @@ Phase 0 で「エージェント定義」と判定された場合のみ読み込
 5. **採点ログ領域と作業中間領域の物理分離**: `eval_logs/`（`--logs-dir` 既定・ADR-002 準拠の採点済み JSON 専用）と `eval_work/`（`--work-dir` 既定・生応答や中間生成物専用）を必ず別ディレクトリへ物理分離する（同一パス指定は終了コード `2` で停止、`eval_logs/` への作業中間ファイル混入や破損 JSON は `agent_def_check.py eval` および `eval_harness.py` が終了コード `1` で検知）。
 
 - **標準実行例（`SW205` 表 5-5 一致）**:
-  `python tools/eval_harness.py --cases docs/process/eval_cases.json --logs-dir eval_logs --work-dir eval_work --skip-existing --judge-mode decision2_first --summary`
+  `python -B tools/eval_harness.py --cases docs/process/eval_cases.json --logs-dir eval_logs --work-dir eval_work --skip-existing --judge-mode decision2_first --summary`
+
+### 評価ログ永続化・未達記録保持・中水準安定化指針（必須運用）
+- **評価ログ JSON の永続保存義務**: 採点済み評価ログ JSON は一時スクラッチ領域に放置せず、必ずリポジトリ永続領域（既定 `eval_logs/` または `docs/process/eval_logs/`）へ保存し、`tools/eval_harness.py` の再集計で同一結果が再現できることを Phase 4 完了条件とする。
+- **`## 未達への対応記録` の自動非破壊保持**: `tools/eval_harness.py` は既存 `eval_report.md` の `## 未達への対応記録` から非空履歴行（`（なし）` 除外）を自動保持し、新規未達行のみ重複なく追記する。過去の未達・改善証跡を手動削除してはならない。
+- **決定論アサーションと独立 Judge の役割分担**: 決定論アサーションはフィクスチャ実態と整合する同義表現を許容して過剰制約を避け、意味的な厳格判定は独立 Judge と役割分担する。
+- **中水準（標準）モデル安定化 5 パターン**: Phase 3〜4 の設計・実装では `docs/guidelines/agent_design_principles.md` 第 5.1 節の 5 パターン（対応表直書き・中間 JSON 引き継ぎ・補助検算＋SHA-256・視覚グリッド 3 行メモ＋自己矛盾 1 回＋目視 2 点・入口補完＋出口検知）を参照し、中水準モデルでも品質が安定再現できる構造とする。

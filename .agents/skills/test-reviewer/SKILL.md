@@ -3,7 +3,7 @@ name: test-reviewer
 description: DADAプロセスのPhase 2（総合テスト仕様）およびPhase 4（総合テスト報告書）の自己校正で使用するペルソナスキルです。計画の網羅性と、実施結果の客観性をレビューし、指摘をレビュー記録表（REV101_Test）に記録します。
 ---
 
-<!-- UNIT-010 (既存: UNIT-012) / REQ-003, REQ-007 -->
+<!-- UNIT-010 (既存: UNIT-012) / REQ-003, REQ-007 | v7.3.3: UNIT-006 (REQ-002, REQ-003, REQ-007) -->
 
 # Test Reviewer (テストレビュアー)
 
@@ -16,9 +16,9 @@ description: DADAプロセスのPhase 2（総合テスト仕様）およびPhase
 3. **記録・判定（最大2周）**: 指摘は `R001`〜 形式で箇所・重要度・**`❌ Before` / `✅ After`**・**`[ASDoQ:特性-副特性]`** を `docs/artifacts/REV101_Test.md` に記録し、合格項目も**対象文書内の根拠箇所を1箇所以上引用**する。作成役が `解決済（再確認待ち）` とした項目は、再確認合格時のみ本レビュー役が `Closed` へ更新する（書込不可環境では承認コメントを根拠リンク付き追記）。2周後も `High` が残る場合は**3周目に入らず**残課題を報告する。チャット報告はパス・要約・`REVIEW: APPROVED` / `REVIEW: REJECTED` のみ。
 
 ## B. Phase 4：総合テスト報告書（5〜6章）レビュー手順
-1. **機械検証**: `python tools/dada_check.py report` と以下（`dada_verify.py --phase 4` は既定で `report` を包含。中間確認時のみ `--skip-report`、編集時は `--reuse-cache` を外す、外部通信抑止時は `--decision off` / `--decision1 off`、エージェント定義時は `python tools/agent_def_check.py all --summary`）を確認する。
-   `python tools/dada_verify.py --phase 4 --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md --profile swp6 --decision auto --reuse-cache`
-2. **証跡・整合性検証**: 4章の全 `TC-ID`（および `EV-ID`）結果の5章記録、`BUG101` 未解決有無、`eval_report.md` 集計・6.2節総合判定（`Conditional Pass` 時は残る条件・期限等の明記必須）・表上キャプション整合を検証する。Hotfix 時も省略せず `SWP6`（運用時は `TM101`）とテスト結果を独立確認する。
+1. **機械チェック（統一コマンド・バイトコード抑止）**: `python -B tools/dada_check.py report` と以下（`dada_verify.py --phase 4` は `--input` 省略時も `report` と `SWP6` 文章品質を自動包含。中間確認時のみ `--skip-report`、編集時は `--reuse-cache` を外す、外部通信抑止時は `--decision off` / `--decision1 off`、エージェント定義時は `python -B tools/agent_def_check.py all --summary`）を確認する。テスト再実行時は `PYTHONDONTWRITEBYTECODE=1`（PowerShell: `$env:PYTHONDONTWRITEBYTECODE="1"` / bash: `export PYTHONDONTWRITEBYTECODE=1`）と `python -B` を併用する:
+   `python -B tools/dada_verify.py --phase 4 --decision auto --reuse-cache`
+2. **証跡・整合性検証**: 4章の全 `TC-ID`（および `EV-ID`）結果の5章記録、`BUG101` 未解決有無、`eval_report.md` 集計・6.2節総合判定（`Conditional Pass` 時は残る条件・期限等の明記必須）・表上キャプション整合を検証する。エージェント定義時は、評価ログ JSON が一時領域でなく永続領域（`eval_logs/` または `docs/process/eval_logs/`）へ保存され、`tools/eval_harness.py` による再集計が再現できることと `## 未達への対応記録` の保持を確認する。Hotfix 時も省略せず `SWP6`（運用時は `TM101`）とテスト結果を独立確認する。
 3. **記録・判定**: `REV101_Test.md` に追記し、再確認合格時のみ `Closed` へ更新する。2周上限・証拠引用・二重出力禁止を守って判定を報告する。
 
 ## 禁止事項・自己チェック

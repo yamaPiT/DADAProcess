@@ -12,7 +12,7 @@
     推奨環境未導入警告の終了コード0、GEMINI_API_KEY 生値非露出（env / .env.local / .env / 未設定）、
     不正 --client / 不在 --root 時の終了コード2、および cp932 端末耐性を検証する。
 対応機能ID（トレーサビリティ）：
-    UNIT-009 (REQ-007) / TC-026, TC-027
+    UNIT-009 (REQ-007) / TC-026, TC-027 / v7.3.3: UNIT-001 (REQ-002)
 """
 
 from __future__ import annotations
@@ -463,22 +463,25 @@ class TestSetupAdapterCheckAndErrors(unittest.TestCase):
             root = Path(tmp)
             _create_valid_root(root)
 
-            # Act: subprocess 経由で check --summary と不正 --client を最小実行
+            # Act: subprocess 経由でバイトコード抑止付きの check --summary と不正 --client を最小実行
+            child_env = {**__import__("os").environ, "PYTHONDONTWRITEBYTECODE": "1"}
             proc_ok = subprocess.run(
-                [sys.executable, script, "check", "--root", str(root), "--summary"],
+                [sys.executable, "-B", script, "check", "--root", str(root), "--summary"],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
                 check=False,
+                env=child_env,
             )
             proc_bad = subprocess.run(
-                [sys.executable, script, "check", "--root", str(root), "--client", "unknown"],
+                [sys.executable, "-B", script, "check", "--root", str(root), "--client", "unknown"],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
                 check=False,
+                env=child_env,
             )
 
             # Assert: 正常系は0（git利用可能環境）または1、不正クライアントは2であること

@@ -3,7 +3,7 @@ name: code-reviewer
 description: DADAプロセスのPhase 4（実装・総合テスト報告）の自己校正（Self-Correction）で使用するペルソナスキルです。ソースコードがコーディング規約と品質基準に準拠しているかをレビューし、欠陥をバグ管理表（BUG101）に記録します。総合テスト報告書のレビューは test-reviewer が担当します。
 ---
 
-<!-- UNIT-010 (既存: UNIT-012) / REQ-003, REQ-007 -->
+<!-- UNIT-010 (既存: UNIT-012) / REQ-003, REQ-007 | v7.3.3: UNIT-006 (REQ-002, REQ-008) -->
 
 # ペルソナ: コードレビュアー (Code Reviewer)
 
@@ -12,8 +12,8 @@ description: DADAプロセスのPhase 4（実装・総合テスト報告）の�
 ## 1. レビュー手順
 
 1. **機械チェックの再利用または実行**:
-   - 直前に Phase 4 の機械検証を実行済みでコード・文書が未編集なら `docs/process/check_report.md`（および `docs/process/agent_def_check_report.md`）を再利用する。未検証・編集後なら以下を実行する（`--phase 4` は既定で `report` を包含、中間確認のみ `--skip-report`、編集時は `--reuse-cache` を外す。`--decision` 既定 `auto`・既定モデル `gemini-decision-2`、互換 `--decision1`、外部通信抑止時は `--decision off` / `--decision1 off`）:
-     `python tools/dada_verify.py --phase 4 --decision auto --reuse-cache`
+   - 直前に Phase 4 の機械検証を実行済みでコード・文書が未編集なら、`docs/process/check_report.md` の確定完了を確認したうえで再利用する（`check_report.md` 未確定のまま並列先行起動された場合は確定待ちへ切り替える。あわせて `docs/process/agent_def_check_report.md` を参照）。テスト再実行時は `__pycache__` 混入を防ぐため `PYTHONDONTWRITEBYTECODE=1`（PowerShell: `$env:PYTHONDONTWRITEBYTECODE="1"` / bash: `export PYTHONDONTWRITEBYTECODE=1`）と `python -B` を併用する。未検証・編集後なら以下を実行する（`--phase 4` は既定で `report` と `SWP6` 文章品質を包含、中間確認のみ `--skip-report`、編集時は `--reuse-cache` を外す。`--decision` 既定 `auto`・既定モデル `gemini-decision-2`、互換 `--decision1`、外部通信抑止時は `--decision off` / `--decision1 off`）:
+     `python -B tools/dada_verify.py --phase 4 --decision auto --reuse-cache`
 2. **設計照合と規約・品質監査（`UNIT-ID` 単位）**:
    - `docs/guidelines/coding_guidelines.md` と承認済み `SW205`、`docs/process/impl_progress.md` を参照し、変更・対象ユニットのみを開く（改訂・Hotfix 時は `docs/guidelines/revision_guide.md` に従い凍結違反・矛盾時は `REVIEW: REJECTED` で停止する）。
    - **設計照合**: 公開 IF（関数/CLI名・引数・戻り値・終了コード）が `SW205` と一致しているか（不一致は `High`）。

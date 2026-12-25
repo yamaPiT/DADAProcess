@@ -12,7 +12,7 @@
     変更ID内数値/否定語減少を検出する。verify-tests で自動テスト件数非減少・skip排除・
     Carry-over 厳格資格を検証する。UTF-8 BOM 読込許容／BOM なし書込・外部通信なし。
 対応機能ID（トレーサビリティ）：
-    UNIT-001 (REQ-004, REQ-006) / 互換: UNIT-003 (REQ-004, REQ-005) / v7.3.2: UNIT-005 (REQ-006)
+    UNIT-001 (REQ-004, REQ-006) / 互換: UNIT-003 (REQ-004, REQ-005) / v7.3.2: UNIT-005 (REQ-006) / v7.3.3: UNIT-003 (REQ-002)
 """
 
 from __future__ import annotations
@@ -313,6 +313,9 @@ def _run_local_test_cmd(root: Path, test_cmd: str) -> Dict[str, Any]:
     if not cmd_parts:
         raise RegressionError("テストコマンドが空です")
     try:
+        # 子プロセスでの __pycache__ / .pyc 生成を抑止するため PYTHONDONTWRITEBYTECODE=1 を自動補完する
+        child_env = dict(os.environ)
+        child_env.setdefault("PYTHONDONTWRITEBYTECODE", "1")
         proc = subprocess.run(
             cmd_parts,
             cwd=str(root),
@@ -321,6 +324,7 @@ def _run_local_test_cmd(root: Path, test_cmd: str) -> Dict[str, Any]:
             encoding="utf-8",
             errors="replace",
             check=False,
+            env=child_env,
         )
     except OSError as exc:
         raise RegressionError(f"テストコマンドを実行できません: {test_cmd!r} ({exc})") from exc

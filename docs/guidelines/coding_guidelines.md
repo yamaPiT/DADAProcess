@@ -1,4 +1,4 @@
-<!-- UNIT-009 / REQ-006 | UNIT-011 / REQ-003 -->
+<!-- UNIT-009 / REQ-006 | UNIT-011 / REQ-003 | v7.3.3: UNIT-007 (REQ-002, REQ-008) -->
 # DADA コーディング規約 (Coding Guidelines)
 
 本ガイドラインは、DADAプロセスにおいて実装されるすべてのソースコードおよびテストコードに対して適用される標準ルールです。保守性、可読性、およびドキュメント（要求仕様・設計）とのトレーサビリティを確保することを目的とします。
@@ -44,3 +44,10 @@
     6. `pytest.mark.skip`
     7. `pytest.mark.skipif`
   - **任意拡張依存の許可コメント例外**: 任意拡張依存（`janome`、Office 変換ライブラリ等）が未導入の場合の任意テストに限り、スキップ行または直前注記へ許可コメント（`# dada:allow-optional-skip <理由>`）を明記した場合のみ例外として許容する。必須検証や理由なきスキップへの使用は禁止する。
+- **バイトコード生成抑止規約（`__pycache__` 混入防止）**:
+  - テスト実行・独立レビュー再実行時は、親プロセスと子プロセス双方での `__pycache__` / `.pyc` 生成を防ぐため、`PYTHONDONTWRITEBYTECODE=1` と `python -B` を併用する。
+    - PowerShell: `$env:PYTHONDONTWRITEBYTECODE="1"; python -B -m unittest discover -s tests`
+    - bash: `PYTHONDONTWRITEBYTECODE=1 python -B -m unittest discover -s tests`
+  - テスト内で `subprocess.run([sys.executable, ...])` を呼ぶ場合は必ず `"-B"` と `PYTHONDONTWRITEBYTECODE=1` を付与する。
+- **連続マイナ改訂における版数固定テスト自壊防止**:
+  - 配布マニュアル等の版数検証テストでは、次期マイナ改訂時に最新ヘッダが更新されて既存テストが自壊しないよう、最新ヘッダ固定文字列（例: `'v2.2.0'`）への過度な依存を避け、更新履歴欄の検証または正規表現（例: `r"v\d+\.\d+\.\d+"`）を用いる。
