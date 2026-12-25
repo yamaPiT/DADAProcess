@@ -11,6 +11,7 @@
 対応機能ID（トレーサビリティ）：
     UNIT-001, UNIT-002, UNIT-003, UNIT-004, UNIT-005, UNIT-006, UNIT-007, UNIT-008, UNIT-009
     / TC-001, TC-002, TC-003, TC-004, TC-005, TC-006, TC-007, TC-008, TC-009, TC-010, TC-011, TC-012, TC-013, TC-014, TC-015
+    / v7.3.3: UNIT-001 (REQ-001)
 """
 
 from __future__ import annotations
@@ -113,12 +114,18 @@ class TestV732Improvements(unittest.TestCase):
     """DADA v7.3.2 マイナ改訂の単体・総合テスト（TC-001〜TC-015）。"""
 
     def test_tc001_repo_release_audit_clean_without_config(self) -> None:
-        """TC-001 (UNIT-002 / REQ-001): 実リポジトリで release_audit.py --scope all が設定なしで違反0件になる。"""
-        res = release_audit.audit_repository(REPO_ROOT, scope="all")
+        """TC-001 (UNIT-002 / REQ-001, v7.3.3 UNIT-001): 模擬クリーンリポジトリで release_audit.py --scope all が設定なしで違反0件になる。"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir) / "clean_proj"
+            _make_minimal_dist_project(root)
+            res = release_audit.audit_repository(root, scope="all")
         self.assertEqual(res["exit_code"], 0, msg=res["findings"])
         self.assertEqual(res["violation_count"], 0)
-        # 実ホーム絶対パスが出力ルートに露出しないことも確認
-        self.assertNotIn("Users/mail", res["root"])
+        # 実ホーム絶対パスおよびユーザー名が出力ルートに露出しないことを汎用検証する
+        self.assertEqual(res["root"], "<repo-root>")
+        home_name = Path.home().name
+        if home_name:
+            self.assertNotIn(home_name, res["root"])
 
     def test_tc002_package_release_audit_config_three_paths_and_errors(self) -> None:
         """TC-002 (UNIT-001, UNIT-002, UNIT-008 / REQ-001): --audit-config 3経路・異常系終了コード2・__pycache__検知。"""

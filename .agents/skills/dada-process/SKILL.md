@@ -3,7 +3,7 @@ name: dada-process
 description: ソフトウェアの新規開発・機能追加・修正・バグ対応の依頼を受けた時に必ず使用します。要求定義・総合テスト仕様・設計・実装の全工程を、DADAプロセス（Phase 0〜5）に基づきオーケストレーションする標準開発ワークフローです。
 ---
 
-<!-- UNIT-010 (既存: UNIT-005 / UNIT-008 / v7.2.0 UNIT-009) / REQ-001, REQ-003, REQ-006, REQ-008 -->
+<!-- UNIT-010 (既存: UNIT-005 / UNIT-008 / v7.2.0 UNIT-009) / REQ-001, REQ-003, REQ-006, REQ-008 | v7.3.3: UNIT-006 (REQ-008) -->
 
 # DADAプロセス 標準開発ワークフロー
 
@@ -32,7 +32,7 @@ description: ソフトウェアの新規開発・機能追加・修正・バグ�
 サブエージェントへ渡すのは「適用スキルパス・`docs/process/last_phase_summary.md`・承認済み文書パス・出力先パス・PO指示原文」のみとし、会話履歴要約は渡さない。
 
 1. **作成（ワンパス執筆＋統合検証）**: 作成スキルが `docs/guidelines/asdoq_writing_rules.md` と `JP-Humanizer` 観点で初回執筆し、編集直後に `python tools/dada_verify.py`（`--decision auto` 既定・既定モデル `gemini-decision-2`、互換 `--decision1`、抑止時は `--decision off` / `--decision1 off`）を先行実行する。指摘1件以上なら局所推敲と `style_check.py verify`（上限2回）で解消する。
-2. **自己校正レビュー（最大2周）**: レビュースキルが直前検証再利用（`--reuse-cache`）または編集後再検証を行い、`REV101_*.md` に記録する。作成役は `解決済（再確認待ち）` 止めとし、再確認合格後にレビュー役が `Closed` へ更新する（書込不可時は承認コメントを根拠リンク付き追記）。2周で High 未解消なら3周目に入らず残課題として報告する。
+2. **自己校正レビュー（最大2周）**: **必ず `dada_verify.py` 完了による `docs/process/check_report.md` 確定を確認してから独立レビューを起動する（並列起動禁止。確定前に起動すると旧レポートを参照する競合が起きる）。** レビュースキルが直前検証再利用（`--reuse-cache`）または編集後再検証を行い、`REV101_*.md` に記録する。作成役は `解決済（再確認待ち）` 止めとし、再確認合格後にレビュー役が `Closed` へ更新する（書込不可時は承認コメントを根拠リンク付き追記）。2周で High 未解消なら3周目に入らず残課題として報告する。
 3. **ゲート遷移**:
    - **承認ゲート型（5-A）**: 成果文書パス・機械検証要約・自己レビュー結果・TBD・手順逸脱有無を報告し、Product Owner の明示的承認を待つ（全文再掲禁止）。
    - **自律型（5-B）**: `.agents/AGENTS.md` 第6節の自律ゲート6条件を確認し、`docs/process/autoloop_log.md` へ1行追記して `PROCEED` / `HALT`（停止し選択肢提示）を判定する。
@@ -48,7 +48,7 @@ description: ソフトウェアの新規開発・機能追加・修正・バグ�
 
 ## 4. Phase 4〜5 の実行
 
-- **Phase 4（実装・総合テスト報告）**: `programmer`（`.agents/skills/programmer/SKILL.md`）が `docs/process/impl_progress.md` に沿って下層から実装・単体テスト（`unit-test-generator`、同一失敗5回停止）を行い、`SWP6` 5〜6章を締結する。並列指示かつ対応環境なら `antigravity_adapter.md` を参照し、非対応環境は順次／標準サブエージェントで実行する。エージェント定義時は `docs/guidelines/agent_def_phase_addon.md` に従い `python tools/agent_def_check.py all --summary` と `docs/process/eval_report.md` を完了する。`dada_verify.py --phase 4` は既定で `report` を包含する（中間のみ `--skip-report`）。検証後、`code-reviewer`（コード差分）と `test-reviewer`（テスト結果と `SWP6`）で独立して自己検閲（最大2周、Hotfix でも省略禁止）し、ゲート通過後に `context-reset` で Phase 5 へ渡す。
+- **Phase 4（実装・総合テスト報告）**: `programmer`（`.agents/skills/programmer/SKILL.md`）が `docs/process/impl_progress.md` に沿って下層から実装・単体テスト（`unit-test-generator`、同一失敗5回停止）を行い、`SWP6` 5〜6章を締結する。並列指示かつ対応環境なら `antigravity_adapter.md` を参照し、非対応環境は順次／標準サブエージェントで実行する。エージェント定義時は `docs/guidelines/agent_def_phase_addon.md` に従い `python -B tools/agent_def_check.py all --summary` と `docs/process/eval_report.md` を完了する。`dada_verify.py --phase 4` は既定で `report` および `SWP6` 文章品質を包含する（中間のみ `--skip-report`）。**`dada_verify.py` 完了（`check_report.md` 確定）後にのみ**、`code-reviewer`（コード差分）と `test-reviewer`（テスト結果と `SWP6`）で独立して自己検閲（並列先行起動禁止・最大2周、Hotfix でも省略禁止）し、ゲート通過後に `context-reset` で Phase 5 へ渡す。
 - **Phase 5（人間評価・改修クローズ5点セット）**: 実行モードによらず Product Owner が評価する（`docs/process/phase5_evaluation_guide.md`）。`BUG101` 時は Phase 4 へ戻り、改修時は **Phase 5 改修クローズ5点セット**（1. `BUG101` 更新、2. 全回帰テスト再実行、3. `SWP6` 該当TCと6.3節反映、4. `impl_progress.md` と `last_phase_summary.md` 更新、5. CLI5本 `style_check.py`・`dada_verify.py`・`dada_check.py`・`agent_def_check.py`［エージェント定義時］・`dada_regression.py snapshot` 実行）および `code-reviewer`/`test-reviewer` 独立確認・`BUG101`/`SWP6`（運用時は `TM101`）同期更新を完了する。要求変更時は Phase 1→2→(3)→4 へ戻る。
 
 ## 5. 禁止事項

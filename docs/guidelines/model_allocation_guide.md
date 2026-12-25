@@ -1,4 +1,4 @@
-<!-- UNIT-005 / REQ-001, REQ-002 | UNIT-011 / REQ-004, REQ-008 -->
+<!-- UNIT-005 / REQ-001, REQ-002 | UNIT-011 / REQ-004, REQ-008 | v7.3.3: UNIT-007 (REQ-008) -->
 
 # 全環境共通 モデル配分ガイドライン (Model Allocation Guide)
 
@@ -74,6 +74,7 @@ DADA プロセスで上位推論層から **軽量・高速層** へ作業を委
 2. **通常開発 Phase 4・2 周目レビューでの積極抽出**: 中断復帰時や大規模開発だけでなく、通常の Phase 4 実装および自己校正 2 周目レビューでも `SW105` / `SW205` / `SWP6` 全文を再読込せず、以下の CLI で必要最小限の仕様スライスと未解決状態のみを取得します（`dada_verify.py` の SHA-256 スライスキャッシュと併用）。
    - `python tools/dada_impact.py extract --ids <UNIT-ID>`
    - `python tools/dada_check.py status --open-only --summary`
+3. **`check_report.md` 確定前のレビュー並列起動禁止ガード**: `dada_verify.py` 実行と独立レビュー（`code-reviewer` / `test-reviewer` / 各フェーズレビュアー）を並列起動してはなりません。必ず `dada_verify.py` 完了による `docs/process/check_report.md` 確定を確認した後にレビュー役を起動し、旧レポート参照競合を防止します。
 
 ---
 

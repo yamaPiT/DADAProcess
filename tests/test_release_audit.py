@@ -12,7 +12,7 @@
     および不在--root/不正引数/破損JSON終了コード2・Git不在時1行警告フォールバック・
     cp932端末耐性（TC-021）を検証する単体テストスイート。
 対応機能ID（トレーサビリティ）：
-    UNIT-007 (REQ-005) / TC-019, TC-020, TC-021
+    UNIT-007 (REQ-005) / TC-019, TC-020, TC-021 / v7.3.3: UNIT-001 (REQ-002)
 """
 
 from __future__ import annotations
@@ -352,22 +352,25 @@ class TestReleaseAuditUnit007(unittest.TestCase):
             _create_clean_workspace(root)
             script = str(TOOLS_DIR / "release_audit.py")
 
-            # Act (実行): 正常系と不在--root異常系を CLI 実行する
+            # Act (実行): 正常系と不在--root異常系をバイトコード抑止付きで CLI 実行する
+            child_env = {**__import__("os").environ, "PYTHONDONTWRITEBYTECODE": "1"}
             ok_proc = subprocess.run(
-                [sys.executable, script, "--root", str(root), "--scope", "artifacts", "--summary"],
+                [sys.executable, "-B", script, "--root", str(root), "--scope", "artifacts", "--summary"],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
                 timeout=15,
+                env=child_env,
             )
             err_proc = subprocess.run(
-                [sys.executable, script, "--root", str(root / "nonexistent")],
+                [sys.executable, "-B", script, "--root", str(root / "nonexistent")],
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
                 timeout=15,
+                env=child_env,
             )
 
         # Assert (検証): 終了コードがそれぞれ 0 と 2 であること

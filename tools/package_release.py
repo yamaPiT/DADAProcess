@@ -14,7 +14,7 @@
     直下マニュアルPDF検証（--require-manual）・未署名スクリプト阻止（--forbid-unsigned-scripts）・
     事前安全監査連携（--audit）を適用したクリーンな配布用 ZIP アーカイブを生成する汎用 CLI ツール。
 対応機能ID（トレーサビリティ）：
-    UNIT-001 (REQ-001, REQ-002) / UNIT-003 (v7.2.3 REQ-003) / UNIT-008 (REQ-006) / v7.3.2: UNIT-001 (REQ-001, REQ-003)
+    UNIT-001 (REQ-001, REQ-002) / UNIT-003 (v7.2.3 REQ-003) / UNIT-008 (REQ-006) / v7.3.2: UNIT-001 (REQ-001, REQ-003) / v7.3.3: UNIT-005 (REQ-005, REQ-009)
 
 終了コード：
     0 = 成功（ZIP 生成またはドライラン完了）
@@ -29,6 +29,7 @@ import fnmatch
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import uuid
@@ -100,14 +101,26 @@ DEFAULT_EXCLUDED_DOCS_DIRS = frozenset({
     "docs/dist",
 })
 
-# 既定で除外する特定相対パスファイル（DADA 本体憲法および setup_adapter.py が生成する開発用入口ファイル）
+# 既定で除外する特定相対パスファイル（DADA 本体憲法・版数正本および setup_adapter.py が生成する開発用入口ファイル）
 DEFAULT_EXCLUDED_REL_FILES = frozenset({
     ".agents/AGENTS.md",
+    ".agents/DADA_VERSION",
     "AGENTS.md",
     "CLAUDE.md",
     ".cursor/rules/dada.mdc",
     ".github/copilot-instructions.md",
 })
+
+# 軽量版数同期チェック対象の配布文書相対パス一覧（最大4文書）
+VERSION_SYNC_TARGET_RELS: Tuple[str, ...] = (
+    "site/index.html",
+    "docs/dist/README_DIST.md",
+    "docs/dist/manual.md",
+    "README.md",
+)
+
+# 小文字セマンティックバージョン表記抽出パターン（vX.Y.Z）
+SEMVER_LOWER_RE = re.compile(r"v\d+\.\d+\.\d+")
 
 # ルート直下限定で除外する開発用ディレクトリ
 DEFAULT_EXCLUDED_ROOT_DIRS = frozenset({
@@ -866,6 +879,53 @@ def _copy_file_atomic(src_path: Path, dst_path: Path) -> None:
                 pass
 
 
+def _check_version_sync_warnings(
+    root: Path,
+    out_zip: Path,
+    cfg: Dict[str, Any],
+) -> List[str]:
+    """
+    関数名：_check_version_sync_warnings
+    戻り値：List[str]（警告メッセージ一覧。不一致なし・対象外時は空リスト）
+    引数：root - リポジトリルート / out_zip - 出力ZIPパス / cfg - 設定辞書
+    関数の概要：
+        out_zip.name を優先し、非含有時のみ cfg.get("output") ファイル名から小文字 vX.Y.Z を抽出する。
+        抽出成功時のみ対象 4 文書（site/index.html, docs/dist/README_DIST.md, docs/dist/manual.md, README.md）を走査し、
+        最新版数が 1 回も含まれず別の vX.Y.Z が含まれる文書にのみ軽量警告を返す。
+        UTF-8 読込不能ファイルは例外停止せずスキップする。
+    対応機能ID（トレーサビリティ）：UNIT-005 (REQ-009)
+    """
+    target_ver: Optional[str] = None
+    m_out = SEMVER_LOWER_RE.search(out_zip.name)
+    if m_out:
+        target_ver = m_out.group(0)
+    elif cfg.get("output"):
+        m_cfg = SEMVER_LOWER_RE.search(Path(str(cfg["output"])).name)
+        if m_cfg:
+            target_ver = m_cfg.group(0)
+
+    if not target_ver:
+        return []
+
+    warnings: List[str] = []
+    for rel in VERSION_SYNC_TARGET_RELS:
+        fpath = root / rel
+        if not fpath.is_file():
+            continue
+        try:
+            content = fpath.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        found_versions = set(SEMVER_LOWER_RE.findall(content))
+        if not found_versions or target_ver in found_versions:
+            continue
+        old_list = ", ".join(sorted(found_versions))
+        warnings.append(
+            f"配布文書の版数同期確認: {rel} に {target_ver} が見当たらず旧版数 ({old_list}) のみが含まれています。"
+        )
+    return warnings
+
+
 def build_release_zip(entries: Sequence[Tuple[Path, str]], output_zip: Path) -> None:
     """
     関数名：build_release_zip
@@ -1079,6 +1139,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         elif args.audit_config is not None:
             # --audit 未指定でも明示指定された --audit-config の存在を事前検証する
             _resolve_audit_config_path(root_path, cli_arg=args.audit_config, cfg_val=None)
+
+        # 配布文書間の軽量版数同期チェック（警告のみ、終了コードは変更しない）
+        for ver_warn in _check_version_sync_warnings(root_path, out_zip, cfg):
+            _safe_print(f"[WARN] {ver_warn}", sys.stderr)
 
         # 3. ドライラン表示または原子的 ZIP 生成・固定名 ZIP 同時出力
         sha256_hex: Optional[str] = None

@@ -1,4 +1,4 @@
-<!-- UNIT-012 / REQ-005, REQ-006 | v7.3.2: UNIT-009 (REQ-002, REQ-003, REQ-007, REQ-008) -->
+<!-- UNIT-012 / REQ-005, REQ-006 | v7.3.2: UNIT-009 (REQ-002, REQ-003, REQ-007, REQ-008) | v7.3.3: UNIT-009 (REQ-009, REQ-010) -->
 # エージェント・開発成果の配布標準ガイド（開発者・非エンジニア両対応）
 
 本ガイドは、DADA プロセスで開発したプログラムやエージェント定義を、開発リポジトリから安全に切り出して配布するための**開発者向け標準手順書**です（**実際に開発が終わって配布する成果物 ZIP には含まれません**）。
@@ -176,6 +176,30 @@ GitHub（origin）へプッシュしてください。
 
   - **GitHub 画面から手動起動**: リポジトリ画面の **`Actions`** タブ → 左側の `Release Package` → 右側の **`Run workflow`** ボタンを押す（必要に応じて `release_tag` を入力）。
   - **改訂時の注意**: 既存タグは再利用せず、必ず新しいバージョン番号を付けてください。固定名 ZIP（`*_latest.zip`）と公開 URL は変わらないため、利用者への URL 再案内は不要です。
+  - **方式 R2（配布専用 Public リポジトリ）でのバージョンアップ標準手順**:
+    - Private 開発リポジトリから Public 配布専用リポジトリへ転送する最小 5 ファイルを厳守し、配布専用リポジトリ直下 `README.md` は `docs/dist/README_DIST.md` の先頭へ「公開ページ誘導リンク 1 行」を付与します。
+    - 最小 5 ファイル転送チェックリスト:
+      1. `.github/workflows/pages.yml`
+      2. `LICENSE`（配布用 `LICENSE_DIST.txt` から配置）
+      3. `README.md`（`docs/dist/README_DIST.md` 先頭に公開ページ誘導リンク 1 行を付与）
+      4. `docs/dist/manual.pdf`（事前検査済み）
+      5. `site/index.html`（禁止開発用語 8 語 0 件・最新版数反映済み）
+    - **PDF 生成・事前レイアウト検査**: `tools/office_io.py export` は `--format` を取らず出力拡張子で自動判定します。公開前に必ず `inspect` で `warnings=0` を確認してください。
+      ```bash
+      python -B tools/office_io.py export --input docs/dist/manual.md --output docs/dist/manual.pdf --summary
+      python -B tools/office_io.py inspect --input docs/dist/manual.pdf
+      ```
+    - **方式 R2 バージョンアップ用チャット例文**:
+      ```text
+      docs/guidelines/agent_distribution_guide.md の方式 R2 手順に従い、vX.Y.Z を公開してください。
+      1. manual.pdf を office_io.py export（--format 不要）で生成し、inspect で warnings=0 を確認する。
+      2. package_release.py の版数同期 [WARN] が 0 件であることと安全監査（audit）合格を確認する。
+      3. 配布専用 Public リポジトリへ最小 5 ファイル（README.md 冒頭誘導リンク付与）のみ転送し、
+         vX.Y.Z タグ＋gh release create でアセット 3 点を公開する。
+      ```
+  - **Worktree・サンドボックス環境の運用注意**:
+    - 一時クローン先は親ディレクトリが参照不能になりやすいため、ツール所定のスクラッチ領域または OS 一時ディレクトリ（完了後削除）を使用します。
+    - Worktree 環境では `.git` 参照がワークスペース外を指すため `release_audit.py` の履歴走査が `warning_unavailable` になります。通常クローンまたは CI 側で `--scope git-history` を実行して担保し、`main` マージ時はメインリポジトリ側（`git -C <main-repo>`）で操作してください。
   - **方式 R1（既存開発リポジトリ公開）の補足**:
     - 既存リポジトリに同名タグ（例: `v4.8.0`）が既にある場合は、上書きせず新しいタグ（例: `v5.0.0`）を発行するか、`Actions` タブの `Release Package` から `workflow_dispatch`（`Run workflow`）を手動起動してください。
     - 初回 Pages 設定（Step 4 操作 A）より先にワークフローが走って失敗した場合は、操作 A 完了後に `Actions` タブ → `Deploy Download Page` → **`Run workflow`**（または再実行）を行ってください。

@@ -24,6 +24,7 @@ from __future__ import annotations
 import ast
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -563,19 +564,21 @@ class TestTemplateReadmeAndGuidesUnit002(unittest.TestCase):
                 shutil.rmtree(artifacts_dir)
             artifacts_dir.mkdir(parents=True, exist_ok=True)
             (tmp_root / "README.md").write_text(
-                "# 案件独自システム (LandValue)\n\n本ファイルは案件プロジェクト専用の README です。\n",
+                "# 案件独自システム (SampleProject)\n\n本ファイルは案件プロジェクト専用の README です。\n",
                 encoding="utf-8",
             )
             (tmp_root / "LICENSE").write_text("Project License\n", encoding="utf-8")
 
             t0 = time.perf_counter()
+            child_env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
             proc = subprocess.run(
-                [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+                [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests"],
                 cwd=str(tmp_root),
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
+                env=child_env,
             )
             elapsed = time.perf_counter() - t0
 
@@ -660,14 +663,16 @@ class TestTemplateReadmeAndGuidesUnit002(unittest.TestCase):
                     if isinstance(node.func, ast.Attribute) and node.func.attr == "skipTest":
                         found_bad_refs.append(f"{tf.name}: skipTest call found")
 
+        child_env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
         proc = subprocess.run(
-            [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+            [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests"],
             cwd=str(REPO_ROOT),
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
             timeout=60,
+            env=child_env,
         )
         combined = proc.stdout + "\n" + proc.stderr
         ran_match = re.search(r"Ran (\d+) tests?", combined)
@@ -826,6 +831,28 @@ class TestTemplateReadmeAndGuidesUnit002(unittest.TestCase):
         self.assertTrue(any("レビュー性能" in e for e in bad_errs), msg=bad_errs)
         self.assertTrue(any("特定モデル名" in e for e in bad_errs), msg=bad_errs)
         self.assertTrue(any("対象外" in e for e in bad_errs), msg=bad_errs)
+
+    def test_v733_repo_release_audit_clean_without_config_and_version_file(self) -> None:
+        """v7.3.3 UNIT-001 (REQ-001, REQ-005): DADAProcess 本体リポジトリ無設定クリーン監査と .agents/DADA_VERSION を検証する。"""
+        tools_dir = REPO_ROOT / "tools"
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+        import release_audit  # noqa: E402
+
+        # Arrange / Act: 本体リポジトリ無設定監査および版数正本ファイル読込
+        res = release_audit.audit_repository(REPO_ROOT, scope="all")
+        ver_file = REPO_ROOT / ".agents" / "DADA_VERSION"
+
+        # Assert: 違反 0 件・実ホーム非露出・版数正本が有効なセマンティックバージョンであること
+        self.assertEqual(res["exit_code"], 0, msg=res["findings"])
+        self.assertEqual(res["violation_count"], 0)
+        self.assertEqual(res["root"], "<repo-root>")
+        home_name = Path.home().name
+        if home_name:
+            self.assertNotIn(home_name, res["root"])
+        self.assertTrue(ver_file.is_file())
+        ver_text = ver_file.read_text(encoding="utf-8").strip()
+        self.assertRegex(ver_text, r"^\d+\.\d+\.\d+$")
 
 
 if __name__ == "__main__":
