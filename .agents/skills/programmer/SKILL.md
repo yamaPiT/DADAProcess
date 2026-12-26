@@ -3,7 +3,7 @@ name: programmer
 description: DADAプロセスのPhase 4（実装・総合テスト報告）で使用するペルソナスキルです。承認済みの設計書（SW205）に忠実にソースコードを実装し、SWP6の全テストを実施して報告書を締結し、バグ管理表（BUG101）へ記録します。
 ---
 
-<!-- UNIT-010 (既存: UNIT-011) / REQ-001, REQ-002, REQ-003, REQ-006, REQ-007, REQ-008 | v7.3.3: UNIT-006 (REQ-002, REQ-003, REQ-007) -->
+<!-- UNIT-010 (既存: UNIT-011) / REQ-001, REQ-002, REQ-003, REQ-006, REQ-007, REQ-008 | v7.3.3: UNIT-006 (REQ-002, REQ-003, REQ-007) | v7.3.4: UNIT-008 (REQ-006) -->
 
 # ペルソナ: プログラマー (Programmer)
 
@@ -21,11 +21,11 @@ description: DADAプロセスのPhase 4（実装・総合テスト報告）で�
    - `SW205` の公開 IF・検証条件を確認し、ファイル/関数ヘッダに対応 `UNIT-ID`・`REQ-ID` を明記して実装する。
    - `.agents/skills/unit-test-generator/SKILL.md` で単体テストをグリーンにし（前提欠落時の `Skip` 禁止、`Fail`/`Fatal` で失敗させる）、`impl_progress.md` を更新する。
 4. **総合テスト実施・編集直後チェック・SWP6 5〜6章締結**:
-   - `SWP6` の全項目（自動・手動、エージェント定義時は評価を含む）を AI が実施し、5 章（実行結果）と 6 章（総合判定）を `asdoq_writing_rules.md` と `JP-Humanizer` 観点で書き出す。
+   - `SWP6` の全項目（自動・手動、エージェント定義時は評価を含む）を AI が実施し、5 章（実行結果）と 6 章（総合判定）を `asdoq_writing_rules.md` と `JP-Humanizer` 観点で書き出す。**修正後の最終再テスト実行ログの値を単一参照元として `BUG101` と `SWP6` へ転記する**（中間実行ログと混用しない / `IMP-033`）。
    - **バグ・指摘の `解決済（再確認待ち）` 止め**: 修正時、`docs/artifacts/BUG101_バグ管理表.md` / `REV101_*.md` に原因・修正内容を追記して更新できるのは **`解決済（再確認待ち）` まで** とする。緊急時や更新指示があっても作成役による **`Closed` への無断更新は明確に拒否** し、再確認合格したレビュー役（`code-reviewer` / `test-reviewer` / `architecture-reviewer`）へ委ねる。レビュー役が書込不可環境の場合は、レビュー役の承認コメントを根拠リンク付きで記録表へ追記する運用を案内する。
-   - **編集直後の先行セルフチェックと局所推敲（上限2回）**: 文書編集直後・レビュー依頼前に、`PYTHONDONTWRITEBYTECODE=1`（PowerShell: `$env:PYTHONDONTWRITEBYTECODE="1"` / bash: `export PYTHONDONTWRITEBYTECODE=1`）と `python -B` を併用して統合検証を先行実行し、`High=0`・解消可能 `Mid=0` を確認する（`--phase 4` は `--input` 省略時も `report` と `SWP6` 文章品質を自動包含。中間確認のみ `--skip-report` 指定、`--decision` 既定 `auto`・既定モデル `gemini-decision-2`、互換 `--decision1`、外部通信抑止時は `--decision off` / `--decision1 off`）:
-     `python -B tools/dada_verify.py --phase 4 --decision auto --summary`
-     および必要に応じ `python -B tools/dada_check.py report` を実行する。エージェント定義時は評価ログ JSON を一時領域へ放置せず永続領域（既定 `eval_logs/` または `docs/process/eval_logs/`）へ保存し、`tools/eval_harness.py` で再集計再現できることを完了条件とする。指摘 1 件以上なら `python -B tools/style_check.py snapshot --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md --summary` 後、局所修正し `python -B tools/style_check.py verify --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md` で意味保持を確認する（上限 2 回）。
+   - **編集直後の先行セルフチェックと局所推敲（上限2回）**: 文書編集直後・レビュー依頼前に、`PYTHONDONTWRITEBYTECODE=1`（PowerShell: `$env:PYTHONDONTWRITEBYTECODE="1"` / bash: `export PYTHONDONTWRITEBYTECODE=1`）と `python -B` を併用して **`--pre-review` 付き統合検証** を先行実行し、`High=0`・解消可能 `Mid=0` を確認する（`--pre-review` は `解決済（再確認待ち）` の High のみ `要確認` とし `mode=pre-review` を明記する。`対応中`/`未対応`/`Open` は `High` 停止。`--phase 4` は `--input` 省略時も `report` と `SWP6` 文章品質を自動包含。中間確認のみ `--skip-report` 指定、`--decision` 既定 `auto`・既定モデル `gemini-decision-2`、互換 `--decision1`、外部通信抑止時は `--decision off` / `--decision1 off`）:
+     `python -B tools/dada_verify.py --phase 4 --decision auto --pre-review --no-cache --summary`
+     およびレビュー役による `Closed` 更新後に `python -B tools/dada_verify.py --phase 4 --decision auto --no-cache --summary` と `python -B tools/dada_check.py report` を最終実行する。エージェント定義時は評価ログ JSON を一時領域へ放置せず永続領域（既定 `eval_logs/` または `docs/process/eval_logs/`）へ保存し、`tools/eval_harness.py` で再集計再現できることを完了条件とする。指摘 1 件以上なら `python -B tools/style_check.py snapshot --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md --summary` 後、局所修正し `python -B tools/style_check.py verify --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md` で意味保持を確認する（上限 2 回）。
 5. **Phase 5 改修クローズ5点セット・Hotfix 独立レビュー・引き継ぎ**:
    - **Hotfix 独立レビューと同期更新**: Hotfix でも省略せず、`code-reviewer`（コード差分）と `test-reviewer`（テスト結果および `SWP6`）による独立レビューを受け、`BUG101`・`SWP6`（運用時は `TM101`）を同一変更単位で同期更新する（`Minor(設計無変更)` の新規 `TC-ID` 追加時は `SW205` 表も同期追記）。
    - **Phase 5 改修クローズ5点セット（バグ修正完了時の必須5手順）**:

@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 DADA Process 日本語推敲・AI-Slop検出・意味保持検証ツール (style_check.py)
-対応ユニット: UNIT-002 (REQ-001, REQ-002, REQ-003, REQ-006) / DADAプロセス v7.2.0
+対応ユニット: UNIT-002 (REQ-001, REQ-002, REQ-003, REQ-006) / DADAプロセス v7.2.0 / v7.3.4: UNIT-005 (REQ-004)
 
 目的:
     1. AIエージェント特有の「AIっぽい不自然な日本語（AI-Slop）」や「構造的な読みにくさ」を
@@ -138,7 +138,23 @@ DENSE_FIELD_MID_CHARS = 320
 DENSE_FIELD_HEAD_RE = re.compile(
     r"^[-*+]\s*\*\*(入力\s*/\s*処理\s*/\s*出力|異常系|検証条件|公開インターフェース|公開IF|適用するポカヨケ)\*\*\s*[:：]\s*(.*)$"
 )
+# ID列挙主体のメタ行ラベル（110字長文チェックから除外する / v7.3.4 UNIT-005）
+ID_LIST_META_HEAD_RE = re.compile(
+    r"^\s*[-*+]\s*\*\*(?:対応要求|対応テスト|対応ユニット|依存先|対象要件|関連ID|対応TC|対応REQ|影響ID|影響TC|影響UNIT)\*\*\s*[:：]\s*(.*)$"
+)
 SUB_BULLET_LINE_RE = re.compile(r"^\s+[-*+]\s+")
+
+
+def _measure_prose_len_compact_code(text: str, max_code_len: int = 12) -> int:
+    """インラインコード1件の文字数を上限12文字相当へ丸めて段落文字数を返す（v7.3.4 UNIT-005）。"""
+    def _cap(m: re.Match) -> str:
+        inner = m.group(1)
+        return inner[:max_code_len] if len(inner) > max_code_len else inner
+
+    plain = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+    plain = re.sub(r"\*\*([^*]+)\*\*", r"\1", plain)
+    plain = re.sub(r"`([^`]+)`", _cap, plain)
+    return len(plain)
 
 
 def split_table_row(line: str) -> List[str]:
@@ -334,14 +350,21 @@ def lint_markdown_style(path: Path) -> Tuple[List[Dict[str, Any]], str]:
                     "hint": hint,
                 })
 
-        # 5. 一文の長さ・読点過多（表以外の通常段落・箇条書きで検査）
+        # 5. 一文の長さ・読点過多（表以外の通常段落・箇条書きで検査。ID列挙メタ行は長文除外 / v7.3.4 UNIT-005）
         if not is_table and not clean_line.strip().startswith("#"):
+            m_meta = ID_LIST_META_HEAD_RE.match(raw_line)
+            is_id_list_meta = False
+            if m_meta:
+                meta_val = re.sub(r"[`*,、・/\s()（）\-〜～~]+", " ", m_meta.group(1)).strip()
+                id_tokens = re.findall(r"\b(?:REQ|TC|UNIT|EV|IMP|BUG|REV|ADR|H)-\d{1,5}\b|\b[RB]\d{1,5}\b", m_meta.group(1))
+                if id_tokens and len(meta_val) <= len(" ".join(id_tokens)) + 16:
+                    is_id_list_meta = True
             # 行頭の箇条書きラベル（`- **項目**:`）を除外して文単位に分割
             body_part = re.sub(r"^\s*(?:[-*+]|\d+\.)\s*(?:\*\*[^*]+\*\*\s*[:：]\s*)?", "", clean_line)
             sentences = [s.strip() for s in re.split(r"[。！？]", body_part) if s.strip()]
             for sent in sentences:
                 plain_s = re.sub(r"\*\*([^*]+)\*\*", r"\1", sent)
-                if len(plain_s) > MAX_SENTENCE_CHARS:
+                if not is_id_list_meta and len(plain_s) > MAX_SENTENCE_CHARS:
                     findings.append({
                         "severity": MID,
                         "line": lineno,
@@ -393,7 +416,7 @@ def lint_markdown_style(path: Path) -> Tuple[List[Dict[str, Any]], str]:
         plain = re.sub(r"`([^`]+)`", r"\1", plain)
         sentences = [s.strip() for s in re.split(r"[。！？]", plain) if s.strip()]
         sent_cnt = len(sentences)
-        char_cnt = len(plain)
+        char_cnt = _measure_prose_len_compact_code(joined)
         sev = None
         if sent_cnt > LONG_PARA_MID_SENTENCES or char_cnt > LONG_PARA_MID_CHARS:
             sev = MID

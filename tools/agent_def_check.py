@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 DADA Process エージェント定義チェッカ (agent_def_check.py)
-対応ユニット: UNIT-006 (REQ-005)
+対応ユニット: UNIT-006 (REQ-005) / v7.3.4: UNIT-006 (REQ-005)
 
 目的:
     開発対象が「エージェント定義」の場合に、自然言語レイヤー（SKILL.md / AGENTS.md /
@@ -782,17 +782,18 @@ def check_pokayoke(root: Path, files: list) -> Section:
 # 実行
 # ---------------------------------------------------------------------------
 
-def build_report(root: Path, command: str, scan_dirs) -> tuple:
+def build_report(root: Path, command: str, scan_dirs, skills_only: bool = False) -> tuple:
     files = iter_definition_files(root, scan_dirs)
     sections = []
     if command in ("all", "skill"):
         sections.append(check_skill(root, files))
     if command in ("all", "command"):
         sections.append(check_command(root, files))
-    if command in ("all", "unit"):
-        sections.append(check_unit(root))
-    if command in ("all", "eval"):
-        sections.append(check_eval(root))
+    if not skills_only:
+        if command in ("all", "unit"):
+            sections.append(check_unit(root))
+        if command in ("all", "eval"):
+            sections.append(check_eval(root))
     if command in ("all", "skill"):
         sections.append(check_pokayoke(root, files))
 
@@ -835,6 +836,8 @@ def main(argv=None) -> int:
     parser.add_argument("--summary", action="store_true", help="サマリ1行のみ出力する")
     parser.add_argument("--no-report", action="store_true",
                         help="docs/process/agent_def_check_report.md を書き出さない")
+    parser.add_argument("--skills-only", action="store_true",
+                        help="skill と command 検査のみ実行し、SW205/SWP6 のエージェント専用欄検証をスキップする")
     args = parser.parse_args(argv)
 
     root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parents[1]
@@ -843,7 +846,7 @@ def main(argv=None) -> int:
         return 2
 
     scan_dirs = args.scan if args.scan else list(DEFAULT_SCAN_DIRS)
-    report, summary, totals = build_report(root, args.command, scan_dirs)
+    report, summary, totals = build_report(root, args.command, scan_dirs, skills_only=args.skills_only)
 
     if not args.no_report:
         out_dir = root / "docs" / "process"

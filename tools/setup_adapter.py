@@ -12,7 +12,7 @@
     既存ファイル上書き保護付きで生成し、必須環境（Python 3.8+ / Git / .gitignore）と
     推奨環境（janome / GEMINI_API_KEY［生値非表示］）を区分診断する。
 対応機能ID（トレーサビリティ）：
-    UNIT-009 (REQ-007 / TC-026, TC-027) / v7.3.2: UNIT-003 (REQ-003)
+    UNIT-009 (REQ-007 / TC-026, TC-027) / v7.3.2: UNIT-003 (REQ-003) / v7.3.4: UNIT-006 (REQ-005)
 
 終了コード：
     0 = 正常（generate の既存ファイル保護スキップ、check の推奨項目未導入警告を含む）
@@ -58,7 +58,7 @@ CLIENT_PATH_HINTS: Dict[str, Tuple[str, ...]] = {
     "codex": ("AGENTS.md", ".codex"),
     "claude": ("CLAUDE.md", ".claude"),
     "grok": (".cursor", ".cursor/rules/dada.mdc", ".grok"),
-    "copilot": (".github/copilot-instructions.md", ".github"),
+    "copilot": (".github/copilot-instructions.md",),
 }
 
 # --client auto 判定時に参照する環境変数ヒント
@@ -309,19 +309,23 @@ def generate_entries(
     client: str = "auto",
     force: bool = False,
     env: Optional[Mapping[str, str]] = None,
+    dry_run: bool = False,
+    existing_only: bool = False,
 ) -> Dict[str, Any]:
     """
     関数名：generate_entries
-    戻り値：Dict[str, Any] - 実行結果辞書（exit_code, auto_fallback, entries）
+    戻り値：Dict[str, Any] - 実行結果辞書（exit_code, auto_fallback, entries, dry_run, existing_only）
     引数：
         root (Path) - リポジトリルート
         client (str) - 対象クライアント（auto/codex/claude/grok/copilot/all）
         force (bool) - 既存ファイルの上書き許可フラグ
         env (Optional[Mapping[str, str]]) - 環境変数マップ（テスト用DI）
+        dry_run (bool) - 実ファイルを変更せず予定操作のみ返すフラグ
+        existing_only (bool) - 既存入口ファイルが存在するクライアントのみ対象にするフラグ
     関数の概要：
         指定クライアント向けの薄い入口ファイルを生成する。既存ファイルが存在し --force が
         未指定の場合は無断上書きせず、差分警告付きでスキップ記録を返す（終了コード 0）。
-    対応機能ID（トレーサビリティ）：UNIT-009 (REQ-007, TC-026, TC-027)
+    対応機能ID（トレーサビリティ）：UNIT-009 (REQ-007, TC-026, TC-027) / v7.3.4: UNIT-006 (REQ-005)
     """
     targets, auto_fallback = resolve_target_clients(root, client, env=env)
     results: List[Dict[str, Any]] = []
@@ -329,6 +333,8 @@ def generate_entries(
     for target_client in targets:
         rel_path = CLIENT_OUTPUT_PATHS[target_client]
         dest_path = root / rel_path
+        if existing_only and not dest_path.exists():
+            continue
         proposed = render_entry_content(target_client)
 
         # 既存ファイルがある場合は --force の有無で保護スキップまたは上書きを分岐する
@@ -348,13 +354,14 @@ def generate_entries(
                 )
                 continue
 
-            dest_path.parent.mkdir(parents=True, exist_ok=True)
-            dest_path.write_text(proposed, encoding="utf-8", newline="\n")
+            if not dry_run:
+                dest_path.parent.mkdir(parents=True, exist_ok=True)
+                dest_path.write_text(proposed, encoding="utf-8", newline="\n")
             results.append(
                 {
                     "client": target_client,
                     "path": rel_path,
-                    "action": "overwritten",
+                    "action": "would_overwrite" if dry_run else "overwritten",
                     "has_diff": False,
                     "added_lines": 0,
                     "removed_lines": 0,
@@ -363,13 +370,14 @@ def generate_entries(
             continue
 
         # 新規作成
-        dest_path.parent.mkdir(parents=True, exist_ok=True)
-        dest_path.write_text(proposed, encoding="utf-8", newline="\n")
+        if not dry_run:
+            dest_path.parent.mkdir(parents=True, exist_ok=True)
+            dest_path.write_text(proposed, encoding="utf-8", newline="\n")
         results.append(
             {
                 "client": target_client,
                 "path": rel_path,
-                "action": "created",
+                "action": "would_create" if dry_run else "created",
                 "has_diff": False,
                 "added_lines": 0,
                 "removed_lines": 0,
@@ -380,6 +388,8 @@ def generate_entries(
         "exit_code": 0,
         "requested_client": client,
         "auto_fallback": auto_fallback,
+        "dry_run": dry_run,
+        "existing_only": existing_only,
         "entries": results,
     }
 
@@ -396,9 +406,16 @@ def format_generate_output(result: Dict[str, Any], summary: bool = False) -> str
     created = sum(1 for item in entries if item["action"] == "created")
     overwritten = sum(1 for item in entries if item["action"] == "overwritten")
     skipped = sum(1 for item in entries if item["action"] == "skipped")
+    would_create = sum(1 for item in entries if item["action"] == "would_create")
+    would_overwrite = sum(1 for item in entries if item["action"] == "would_overwrite")
     clients_csv = ",".join(item["client"] for item in entries)
 
     if summary:
+        if result.get("dry_run"):
+            return (
+                f"SETUP-GENERATE | status=OK | mode=dry-run | would_create={would_create} "
+                f"| would_overwrite={would_overwrite} | skipped={skipped} | clients={clients_csv}"
+            )
         return (
             f"SETUP-GENERATE | status=OK | created={created} | overwritten={overwritten} "
             f"| skipped={skipped} | clients={clients_csv}"
@@ -415,8 +432,12 @@ def format_generate_output(result: Dict[str, Any], summary: bool = False) -> str
         client = item["client"]
         if action == "created":
             lines.append(f"[CREATED] {client} -> {rel_path}")
+        elif action == "would_create":
+            lines.append(f"[DRY-RUN CREATE] {client} -> {rel_path}")
         elif action == "overwritten":
             lines.append(f"[OVERWRITTEN] {client} -> {rel_path} (--force)")
+        elif action == "would_overwrite":
+            lines.append(f"[DRY-RUN OVERWRITE] {client} -> {rel_path} (--force)")
         else:
             if item["has_diff"]:
                 lines.append(
@@ -709,6 +730,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="既存の入口ファイルを上書き許可する（未指定時は保護スキップ）",
     )
     parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="実ファイルを変更せず予定操作のみ表示する",
+    )
+    parser.add_argument(
+        "--existing-only",
+        action="store_true",
+        help="既存の入口ファイルがあるクライアントのみ対象とし新規作成しない",
+    )
+    parser.add_argument(
         "--summary",
         action="store_true",
         help="1行要約のみを標準出力へ表示する",
@@ -749,6 +780,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 root=root_path,
                 client=args.client,
                 force=bool(args.force),
+                dry_run=bool(args.dry_run),
+                existing_only=bool(args.existing_only),
             )
             safe_print(format_generate_output(gen_result, summary=bool(args.summary)))
             return int(gen_result["exit_code"])

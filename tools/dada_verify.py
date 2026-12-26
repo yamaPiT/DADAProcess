@@ -14,7 +14,7 @@
     --input / --file 共通化、--target ファイル誤指定案内、docs/process/.verify_cache.json 統合キャッシュ、
     および docs/process/check_report.md 出力を行う。
 対応機能ID（トレーサビリティ）：
-    UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003 (REQ-003), UNIT-005 (REQ-006), UNIT-008 / v7.3.2: UNIT-006 (REQ-006) / v7.3.3: UNIT-002 (REQ-003, REQ-004, REQ-005)
+    UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003 (REQ-003), UNIT-005 (REQ-006), UNIT-008 / v7.3.2: UNIT-006 (REQ-006) / v7.3.3: UNIT-002 (REQ-003, REQ-004, REQ-005) / v7.3.4: UNIT-003 (REQ-002, REQ-003, REQ-004)
 """
 
 from __future__ import annotations
@@ -303,6 +303,12 @@ def normalize_category(finding: Dict[str, Any]) -> str:
     if source == "asdoq_lint" and rule_id in ASDOQ_SKELETON_RULE_IDS:
         return "skeleton_leftover"
 
+    # 6. check_status と check_report で重複計上される未解決 High / 再確認待ち High を1件へ集約 (IMP-029 / v7.3.4 UNIT-003)
+    if source == "dada_check" and "未解決の重要度 High 項目" in message:
+        return "tracker_high_open"
+    if source == "dada_check" and "レビュー再確認待ちの重要度 High 項目" in message:
+        return "tracker_pre_review_wait"
+
     # 非重複カテゴリの個別キー生成
     tag = rule_id or category or "general"
     return f"{source}:{tag}:{message[:40]}"
@@ -417,6 +423,8 @@ def _collect_scope_files(
         for p in art_dir.glob("*.md"):
             if p.name.startswith(("SW105", "SWP6", "SW205", "REV101", "BUG101")):
                 tracked.add(p.resolve())
+            elif p.name.startswith("TM101") and phase in ("2", "3", "4", "all") and dada_check.is_filled_tm101(p):
+                tracked.add(p.resolve())
 
     # --changed-ids auto のキャッシュキー整合のため last_phase_summary.md を常時追跡する
     summary_file = root / LAST_PHASE_SUMMARY_REL
@@ -478,13 +486,14 @@ def _build_cache_key(
     decision_model: str = DEFAULT_DECISION_MODEL,
     skip_report: bool = False,
     scale: str = "minor",
+    pre_review: bool = False,
 ) -> str:
     """
     関数名：_build_cache_key
     戻り値：正規化されたJSON文字列のキャッシュキー
-    引数：phase, input_path, root, profile, decision1, changed_ids, focus_changed, baseline, skip_regression, api_key_configured, include_report, target, resolved_target, decision_model, skip_report, scale
+    引数：phase, input_path, root, profile, decision1, changed_ids, focus_changed, baseline, skip_regression, api_key_configured, include_report, target, resolved_target, decision_model, skip_report, scale, pre_review
     関数の概要：CLI引数一式とAPIキー有無フラグから一意なキャッシュキー文字列を構築する（キー値は含めない）。
-    対応機能ID（トレーサビリティ）：UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003, UNIT-005 / v7.3.2: UNIT-006 (REQ-006)
+    対応機能ID（トレーサビリティ）：UNIT-004 (REQ-001, REQ-002) / v7.3.4: UNIT-003 (REQ-002)
     """
     input_key = _rel_path(root, input_path) if input_path is not None else ""
     return json.dumps(
@@ -504,6 +513,7 @@ def _build_cache_key(
             "target": target,
             "resolved_target": resolved_target,
             "scale": scale,
+            "pre_review": bool(pre_review),
         },
         ensure_ascii=False,
         sort_keys=True,
@@ -654,6 +664,11 @@ def _resolve_asdoq_targets(
         if doc_id in docs:
             chosen_prof = profile if profile != "general" else default_prof
             targets.append((docs[doc_id].path, chosen_prof))
+    # 記入済みの TM101 が実在する場合のみ phase 2/3/4/all の検査対象へ自動包含 (IMP-008 / v7.3.4 UNIT-003)
+    if phase in ("2", "3", "4", "all"):
+        tm_path = dada_check.find_artifact(root, "TM101")
+        if tm_path is not None and dada_check.is_filled_tm101(tm_path):
+            targets.append((tm_path, "general"))
     return targets
 
 
@@ -722,6 +737,7 @@ def run_verification(
     decision_model: str = DEFAULT_DECISION_MODEL,
     skip_report: bool = False,
     scale: str = "minor",
+    pre_review: bool = False,
 ) -> Dict[str, Any]:
     """
     関数名：run_verification
@@ -803,6 +819,7 @@ def run_verification(
         decision_model=decision_model,
         skip_report=skip_report,
         scale=effective_scale,
+        pre_review=pre_review,
     )
     cache_file = root / VERIFY_CACHE_REL
     scope_label = f"phase={phase}" + (f",input={_rel_path(root, input_path)}" if input_path else "")
@@ -830,9 +847,10 @@ def run_verification(
                 or _resolve_effective_decision1(decision1, api_key_configured, [])
             )
             cached_model = str(entry.get("decision_model") or decision_model)
+            mode_tag = " | mode=pre-review" if pre_review else ""
             summary_line = (
                 f"DADA-VERIFY: {verdict} | scope={scope_label} | "
-                f"High={high_c} / Mid={mid_c} / 要確認={chk_c} | "
+                f"High={high_c} / Mid={mid_c} / 要確認={chk_c}{mode_tag} | "
                 f"cache=HIT | decision1={cached_eff_d1} | model={cached_model} | elapsed={elapsed}s"
             )
             report_md = str(entry.get("report_markdown", ""))
@@ -981,11 +999,11 @@ def run_verification(
     ]
     if phase in ("4", "all"):
         dada_sections.append(dada_check.check_code(root, docs))
-    dada_sections.append(dada_check.check_status(root))
+    dada_sections.append(dada_check.check_status(root, pre_review=pre_review))
     # Phase 4 は --skip-report 指定時を除き自動で report 検査を包含し、他フェーズは --include-report 時のみ実行する（UNIT-004）
     run_report = (not skip_report) if phase == "4" else bool(include_report)
     if run_report:
-        dada_sections.append(dada_check.check_report(root, docs))
+        dada_sections.append(dada_check.check_report(root, docs, pre_review=pre_review))
 
     for sec in dada_sections:
         for n in sec.notes:
@@ -1027,6 +1045,7 @@ def run_verification(
                 profile=target_prof,
                 characteristic="all",
                 max_items=25,
+                phase=phase,
             )
             if l1_fell_back:
                 # 先行文書で課金切れ・通信障害が発生済みのため後続文書へもローカル判定を引き継ぐ
@@ -1183,9 +1202,10 @@ def run_verification(
     elapsed = round(time.perf_counter() - start_ts, 4)
 
     effective_decision1 = _resolve_effective_decision1(decision1, api_key_configured, observed_d1_modes)
+    mode_tag = " | mode=pre-review" if pre_review else ""
     summary_line = (
         f"DADA-VERIFY: {verdict} | scope={scope_label} | "
-        f"High={counts[HIGH]} / Mid={counts[MID]} / 要確認={counts[CHECK]} | "
+        f"High={counts[HIGH]} / Mid={counts[MID]} / 要確認={counts[CHECK]}{mode_tag} | "
         f"cache={cache_status} | decision1={effective_decision1} | model={decision_model} | elapsed={elapsed}s"
     )
 
@@ -1202,6 +1222,7 @@ def run_verification(
         cache_status=cache_status,
         changed_ids=norm_changed_ids if focus_changed else None,
         decision_model=decision_model,
+        pre_review=pre_review,
     )
 
     # 7. レポート出力およびキャッシュ保存（--no-report 時はファイル出力を抑止）
@@ -1265,19 +1286,21 @@ def render_verify_report(
     cache_status: str,
     changed_ids: Optional[List[str]] = None,
     decision_model: str = DEFAULT_DECISION_MODEL,
+    pre_review: bool = False,
 ) -> str:
     """
     関数名：render_verify_report
     戻り値：Markdown形式の統合検証レポート文字列
-    引数：summary_line, verdict, counts, findings, notes, removed_count, phase, profile, decision1, cache_status, changed_ids, decision_model
+    引数：summary_line, verdict, counts, findings, notes, removed_count, phase, profile, decision1, cache_status, changed_ids, decision_model, pre_review
     関数の概要：統合機械検証の全指摘と直交重複排除結果を人間・AIが読みやすいMarkdownに整形する。
-    対応機能ID（トレーサビリティ）：UNIT-004 (REQ-007)
+    対応機能ID（トレーサビリティ）：UNIT-004 (REQ-007) / v7.3.4: UNIT-003 (REQ-002)
     """
+    mode_suffix = " / mode=`pre-review`" if pre_review else ""
     lines = [
         "# DADA 統合機械検証レポート (dada_verify.py)",
         "",
         f"- 実行日時: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
-        f"- 対象フェーズ: `{phase}` / プロファイル: `{profile}` / `--decision`: `{decision1}` / `--decision-model`: `{decision_model}` / キャッシュ: `{cache_status}`",
+        f"- 対象フェーズ: `{phase}` / プロファイル: `{profile}` / `--decision`: `{decision1}` / `--decision-model`: `{decision_model}` / キャッシュ: `{cache_status}`{mode_suffix}",
         f"- 判定: **{verdict}**（High {counts[HIGH]} / Mid {counts[MID]} / 要確認 {counts[CHECK]} / 重複統合 {removed_count} 件）",
         "",
         "## 1. 検査サマリ情報",
@@ -1389,6 +1412,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--include-report",
         action="store_true",
         help="Phase 4 以外で SWP6 5〜6章（dada_check.py report 相当）の総合テスト報告書検証を実行する（後方互換）",
+    )
+    parser.add_argument(
+        "--pre-review",
+        action="store_true",
+        help="独立レビュー前モード（解決済（再確認待ち）の High のみ要確認扱いとし mode=pre-review を明記）",
     )
     parser.add_argument(
         "--changed-ids",
@@ -1525,6 +1553,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             decision_model=args.decision_model,
             skip_report=args.skip_report,
             scale=args.scale,
+            pre_review=bool(args.pre_review),
         )
     except (asdoq_lint.InputDocumentError, asdoq_lint.DictionaryValidationError, ValueError, RuntimeError) as exc:
         print(f"[ERROR] 検証実行エラー: {exc}", file=sys.stderr)

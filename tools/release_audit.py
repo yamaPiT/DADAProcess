@@ -12,7 +12,7 @@
     .bat / .ps1 / .exe）を Python 標準ライブラリのみで走査し、生機密値をマスクして
     監査レポートおよび終了コード（0/1/2）を返す安全監査ツール。
 対応機能ID（トレーサビリティ）：
-    UNIT-007 (REQ-005) / v7.3.2: UNIT-002 (REQ-001, REQ-004, REQ-007)
+    UNIT-007 (REQ-005) / v7.3.2: UNIT-002 (REQ-001, REQ-004, REQ-007) / v7.3.4: UNIT-001 (REQ-001)
 
 終了コード：
     0 = 違反なし（Git履歴走査未実施時の警告出力を含む）
@@ -954,19 +954,13 @@ def _scan_git_history(
 def _sanitize_root_display(root_path: Path) -> str:
     """
     関数名：_sanitize_root_display
-    戻り値：str（実ホーム絶対パスを除去したルート表記）
+    戻り値：str（常に `<repo-root>`）
     引数：root_path - 対象ルートディレクトリパス
-    関数の概要：レポート出力に個人ユーザー名付きホーム絶対パスが露出しないよう `<repo-root>` へ置換する。
-    対応機能ID（トレーサビリティ）：v7.3.2 UNIT-002 (REQ-007)
+    関数の概要：環境（Windowsホーム・Unixホーム・Linux /tmp・macOS /var/folders 等）によらず実絶対パスを露出させないよう `<repo-root>` を返す。
+    対応機能ID（トレーサビリティ）：v7.3.2 UNIT-002 (REQ-007) / v7.3.4 UNIT-001 (REQ-001)
     """
-    raw = root_path.as_posix()
-    for m in WIN_HOME_RE.finditer(raw):
-        if not _is_abstract_home_user(m.group(1)):
-            return "<repo-root>"
-    for m in UNIX_HOME_RE.finditer(raw):
-        if not _is_abstract_home_user(m.group(2)):
-            return "<repo-root>"
-    return raw
+    _ = root_path
+    return "<repo-root>"
 
 
 def audit_repository(
