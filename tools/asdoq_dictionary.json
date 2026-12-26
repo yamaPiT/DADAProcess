@@ -892,7 +892,7 @@
       "sub_characteristic": "2.2 持続可能性",
       "severity": "High",
       "pattern_type": "regex",
-      "pattern": "(?:TBD(?!項目)|未定(?!義)|ペンディング|検討中)(?![^\\n]*(?:Phase|phase|決定|確定|確認|期限|まで|時点|レビュー))",
+      "pattern": "(?:TBD(?!項目|解消|一覧|管理|解決済)|未定(?!義)|ペンディング|検討中)(?![^\\n]*(?:Phase|phase|決定|確定|確認|期限|まで|時点|レビュー|解決済|解消済|解消))",
       "hint": "未決定事項（TBD・未定・検討中）に解消計画（いつ・どうやって決めるか）が併記されていません（ASDoQ 2.2 / 執筆ルール第10条）。（❌ Before: データベース製品はTBDとする。 / ✅ After: データベース製品はTBD（Phase 3のADRで確定する）とする。）",
       "before_example": "データベース製品はTBDとする。",
       "after_example": "データベース製品はTBD（Phase 3のADRで確定する）とする。",

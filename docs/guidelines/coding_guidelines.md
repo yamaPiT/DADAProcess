@@ -1,4 +1,4 @@
-<!-- UNIT-009 / REQ-006 | UNIT-011 / REQ-003 | v7.3.3: UNIT-007 (REQ-002, REQ-008) -->
+<!-- UNIT-009 / REQ-006 | UNIT-011 / REQ-003 | v7.3.3: UNIT-007 (REQ-002, REQ-008) | v7.3.4: UNIT-007 (REQ-006) -->
 # DADA コーディング規約 (Coding Guidelines)
 
 本ガイドラインは、DADAプロセスにおいて実装されるすべてのソースコードおよびテストコードに対して適用される標準ルールです。保守性、可読性、およびドキュメント（要求仕様・設計）とのトレーサビリティを確保することを目的とします。
@@ -35,7 +35,7 @@
   - **隔離と速度目標**: 標準出力・標準エラー・環境変数の検査には `io.StringIO`・`contextlib.redirect_stdout` / `redirect_stderr`・`unittest.mock.patch`・`tempfile.TemporaryDirectory()` を用いてテスト間を完全隔離し、テストスイート全体の実行時間を 15 秒以内（1 ケースあたり 0.5 秒未満）に保つ。
 - **前提欠落時 `Skip` 禁止規約（`REQ-003`）**:
   - 回帰テストおよび必須検証テストにおいて、ブラウザや必須ツール等の実行前提が欠落している場合に `Skip` 扱いで擬似合格させてはならない。前提欠落時は必ず **`Fail` または `Fatal`** で失敗させ、環境不備を隠蔽しないこと。
-  - `python tools/dada_check.py code` は、以下の **検知対象 7 構文** が許可コメントなしでテストコード内に残存している場合に `High` 指摘（終了コード `1`）として検出する。
+  - `python tools/dada_check.py code` は、以下の **検知対象（Python 7 構文 + JS/TS/Playwright 6 構文）** が許可コメントなしでテストコード内に残存している場合に `High` 指摘（終了コード `1`）として検出する。
     1. `self.skipTest(`
     2. `unittest.skip`
     3. `unittest.skipIf`
@@ -43,7 +43,12 @@
     5. `pytest.skip(`
     6. `pytest.mark.skip`
     7. `pytest.mark.skipif`
-  - **任意拡張依存の許可コメント例外**: 任意拡張依存（`janome`、Office 変換ライブラリ等）が未導入の場合の任意テストに限り、スキップ行または直前注記へ許可コメント（`# dada:allow-optional-skip <理由>`）を明記した場合のみ例外として許容する。必須検証や理由なきスキップへの使用は禁止する。
+    8. `test.skip(` / `test.fixme(` / `it.skip(` / `describe.skip(` / `test.describe.skip(` / `test.describe.fixme(`
+  - **任意拡張依存の許可コメント例外**: 任意拡張依存（`janome`、Office 変換ライブラリ等）が未導入の場合の任意テストに限り、スキップ行または直前注記へ許可コメント（Python: `# dada:allow-optional-skip <理由>` / JS・TS: `// dada:allow-optional-skip <理由>`）を明記した場合のみ例外として許容する。必須検証や理由なきスキップへの使用は禁止する。
+- **仕様許容誤差定数の直接参照（`IMP-038` / v7.3.4）**:
+  - テストコード内の許容誤差や閾値のアサートではマジックナンバーの直書きを避け、実装側または仕様定義モジュールの定数を直接参照して乖離を防ぐ。
+- **連続テストスイート実行時の証跡保全（`IMP-031` 汎用原則 / v7.3.4）**:
+  - 複数のテストスイートを連続実行する際は、後続実行によって先行スイートのテスト証跡ディレクトリが上書き消去されないよう、出力先分離または事前退避で証跡を保全する。
 - **バイトコード生成抑止規約（`__pycache__` 混入防止）**:
   - テスト実行・独立レビュー再実行時は、親プロセスと子プロセス双方での `__pycache__` / `.pyc` 生成を防ぐため、`PYTHONDONTWRITEBYTECODE=1` と `python -B` を併用する。
     - PowerShell: `$env:PYTHONDONTWRITEBYTECODE="1"; python -B -m unittest discover -s tests`

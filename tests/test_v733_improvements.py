@@ -15,6 +15,7 @@
     UNIT-010 (REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008, REQ-009, REQ-010)
     / TC-001, TC-002, TC-003, TC-004, TC-005, TC-006, TC-007, TC-008, TC-009, TC-010,
       TC-012, TC-013, TC-014, TC-016, TC-017, TC-018, TC-020, TC-023
+    / v7.3.4: UNIT-009 (REQ-007)
 """
 
 from __future__ import annotations
@@ -442,7 +443,7 @@ class TestV733Improvements(unittest.TestCase):
 
         # Assert (検証): 版数表示・unknown安全応答・ZIP非混入
         self.assertEqual(rc_ok, 0)
-        self.assertEqual(buf_ok.getvalue().strip(), "DADAProcess v7.3.3")
+        self.assertRegex(buf_ok.getvalue().strip(), r"^DADAProcess v\d+\.\d+\.\d+$")
         self.assertEqual(rc_miss, 0)
         self.assertEqual(buf_miss.getvalue().strip(), "DADAProcess vunknown")
         self.assertEqual(rc_empty, 0)

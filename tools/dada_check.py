@@ -11,7 +11,7 @@
     コード照合、Skip構文7種検知、REV101/BUG101 4形式ID・状態集合・High判定、
     SWP6 総合テスト報告書および Conditional Pass 判定）を決定論的に実行する。
 対応機能ID（トレーサビリティ）：
-    UNIT-003 (REQ-002, REQ-003) / 既存: UNIT-008 (REQ-006), UNIT-005 (REQ-005)
+    UNIT-003 (REQ-002, REQ-003) / 既存: UNIT-008 (REQ-006), UNIT-005 (REQ-005) / v7.3.4: UNIT-002 (REQ-001, REQ-002, REQ-003, REQ-004)
 
 前提:
     Python 3.8 以降の標準ライブラリのみ。外部依存なし。
@@ -73,10 +73,10 @@ DEIXIS_PATTERNS = [
     (re.compile(r"同様"), "同様"),
 ]
 
-# TBDの解消計画（時期・方法）が併記されていると判断できる語
-TBD_PLAN_HINTS = ("Phase", "phase", "決定", "確定", "確認", "期限", "まで", "時点", "レビュー")
-# 「TBD項目」（表の見出し）と「未定義」（別語）を誤検出しないよう境界を付ける
-TBD_RE = re.compile(r"TBD(?!項目)|未定(?!義)")
+# TBDの解消計画（時期・方法）が併記されていると判断できる語 (v7.3.4 UNIT-002)
+TBD_PLAN_HINTS = ("Phase", "phase", "決定", "確定", "確認", "期限", "まで", "時点", "レビュー", "解決済", "解消済", "解消")
+# 「TBD項目」「TBD解消」等の既解消表現と「未定義」（別語）を誤検出しないよう境界を付ける (v7.3.4 UNIT-002)
+TBD_RE = re.compile(r"TBD(?!項目|解消|一覧|管理|解決済)|未定(?!義)")
 
 # 文書ID → (ファイル名の先頭一致, スケルトンの相対パス)
 DOC_SPECS = {
@@ -103,7 +103,7 @@ SOURCE_EXCLUDE_DIRS = {
     "target", "coverage", ".pytest_cache", ".mypy_cache", "vendor",
 }
 
-# 無許可時に High 扱いとする Python テスト Skip 構文 7 種（境界で skipIf/skipUnless/skipif の二重計上を防止）
+# 無許可時に High 扱いとする Python 7 種 + JS/TS/Playwright 6 種の Skip 構文 (v7.3.4 UNIT-002)
 SKIP_TAMPER_PATTERNS = [
     (re.compile(r"\bself\.skipTest\s*\("), "self.skipTest() によるスキップ"),
     (re.compile(r"\bunittest\.skipIf\b"), "unittest.skipIf によるスキップ"),
@@ -112,16 +112,22 @@ SKIP_TAMPER_PATTERNS = [
     (re.compile(r"\bpytest\.mark\.skipif\b"), "pytest.mark.skipif によるスキップ"),
     (re.compile(r"\bpytest\.mark\.skip\b"), "pytest.mark.skip によるスキップ"),
     (re.compile(r"\bpytest\.skip\s*\("), "pytest.skip() によるスキップ"),
+    (re.compile(r"\btest\.describe\.skip\s*\("), "test.describe.skip() によるスキップ"),
+    (re.compile(r"\btest\.describe\.fixme\s*\("), "test.describe.fixme() によるスキップ"),
+    (re.compile(r"\btest\.skip\s*\("), "test.skip() によるスキップ"),
+    (re.compile(r"\btest\.fixme\s*\("), "test.fixme() によるスキップ"),
+    (re.compile(r"\bit\.skip\s*\("), "it.skip() によるスキップ"),
+    (re.compile(r"\bdescribe\.skip\s*\("), "describe.skip() によるスキップ"),
 ]
 # High 判定対象となる Skip パターンラベル集合
 SKIP_TAMPER_LABELS = {label for _, label in SKIP_TAMPER_PATTERNS}
-# 任意拡張依存テストに限り Skip を許容するコメント形式（理由文字列が非空であること）
-ALLOW_OPTIONAL_SKIP_RE = re.compile(r"#\s*dada:allow-optional-skip[ \t]+(\S+)")
+# 任意拡張依存テストに限り Skip を許容するコメント形式（Python # および JS/TS // 対応、理由非空必須）
+ALLOW_OPTIONAL_SKIP_RE = re.compile(r"(?:#|//)\s*dada:allow-optional-skip[ \t]+(\S+)")
 
-# テスト改ざんの疑いがあるマーカー（Python Skip 7種 + 他言語のテスト除外・無効化マーカー）
+# テスト改ざんの疑いがあるマーカー（Python/JS/TS Skip + 他言語のテスト除外・無効化マーカー）
 TAMPER_PATTERNS = [
     *SKIP_TAMPER_PATTERNS,
-    (re.compile(r"(?<!\bpytest)(?<!\bunittest)\.skip\s*\("), "skip されたテスト"),
+    (re.compile(r"(?<!\bpytest)(?<!\bunittest)(?<!\btest)(?<!\bit)(?<!\bdescribe)\.skip\s*\("), "skip されたテスト"),
     (re.compile(r"\.only\s*\("), "only による他テストの除外"),
     (re.compile(r"\b(xit|xdescribe|xtest)\s*\("), "無効化されたテスト"),
     (re.compile(r"@Ignore\b"), "無効化されたテスト"),
@@ -641,7 +647,212 @@ def check_trace(root: Path, docs: dict) -> Section:
             sec.note("REQ↔UNIT 対応: {}/{} 件の要求に設計ユニットあり".format(
                 len(declared_reqs) - len(missing_units), len(declared_reqs)))
 
+            # --- SW205 内部双方向整合（3.2 UNIT定義 ↔ 8.3 トレーサビリティ表・表番号非依存 / v7.3.4 UNIT-002） ---
+            def_pairs = set()
+            for block in unit_blocks:
+                for r in normalize_id_list(sw205.field_value(block, "対応要求", "対応要件"), "REQ"):
+                    if not r.endswith("-EX"):
+                        def_pairs.add((block["id"], r))
+            table_pairs = set()
+            found_sw205_trace = False
+            for _hdr_no, hdr, t_rows in iter_tables(sw205.lines, sw205.kinds):
+                c_req = sw205.column(hdr, "要求ID", "要求")
+                c_unit = sw205.column(hdr, "設計ユニット", "UNIT")
+                if c_req < 0 or c_unit < 0:
+                    continue
+                found_sw205_trace = True
+                for _ln, cells in t_rows:
+                    if c_req >= len(cells) or c_unit >= len(cells):
+                        continue
+                    reqs = [r for r in normalize_id_list(cells[c_req], "REQ") if not r.endswith("-EX")]
+                    units = [u for u in normalize_id_list(cells[c_unit], "UNIT") if not u.endswith("-EX")]
+                    for r in reqs:
+                        for u in units:
+                            table_pairs.add((u, r))
+            if found_sw205_trace and table_pairs != def_pairs:
+                only_def = sorted(def_pairs - table_pairs)
+                only_tbl = sorted(table_pairs - def_pairs)
+                if only_def:
+                    sec.add(
+                        MID,
+                        sw205.rel,
+                        "SW205 3.2節UNIT定義にありトレーサビリティ表に未記載の組: {}".format(
+                            ", ".join(f"{u}↔{r}" for u, r in only_def[:10])
+                        ),
+                        "SW205 8.3節トレーサビリティ表（REQ↔UNIT）を3.2節UNIT定義と同期する",
+                    )
+                if only_tbl:
+                    sec.add(
+                        MID,
+                        sw205.rel,
+                        "SW205 トレーサビリティ表にあり3.2節UNIT定義にない組: {}".format(
+                            ", ".join(f"{u}↔{r}" for u, r in only_tbl[:10])
+                        ),
+                        "SW205 3.2節UNIT定義または8.3節トレーサビリティ表の記述を一致させる",
+                    )
+
+    # --- SWP6 網羅性確認件数と実テーブル件数の整合（IMP-018 汎用統合 / v7.3.4 UNIT-002） ---
+    if swp6 is not None:
+        _ph, p_rows = swp6.tc_table()
+        actual_tc_count = sum(
+            1 for _ln, cells in p_rows
+            if normalize_id_list(cells[0], "TC") and not normalize_id_list(cells[0], "TC")[0].endswith("-EX")
+        )
+        m_req_cnt = re.search(r"全REQ-ID数\s*[:：]\s*(\d+)\s*件", swp6.body_text)
+        m_tc_cnt = re.search(r"対応TC作成済み\s*[:：]\s*(\d+)\s*件", swp6.body_text)
+        if m_req_cnt and int(m_req_cnt.group(1)) != len(declared_reqs):
+            sec.add(
+                MID,
+                swp6.rel,
+                "SWP6 網羅性確認の「全REQ-ID数」（{}件）がSW105実件数（{}件）と一致しない".format(
+                    m_req_cnt.group(1), len(declared_reqs)
+                ),
+                "SWP6 網羅性の確認欄の件数をSW105の実REQ-ID数へ同期する",
+            )
+        if m_tc_cnt:
+            claimed_tc = int(m_tc_cnt.group(1))
+            if claimed_tc != actual_tc_count and claimed_tc != len(declared_reqs):
+                sec.add(
+                    MID,
+                    swp6.rel,
+                    "SWP6 網羅性確認の「対応TC作成済み」（{}件）が実テーブルTC件数（{}件）と一致しない".format(
+                        claimed_tc, actual_tc_count
+                    ),
+                    "SWP6 網羅性の確認欄の件数を実テスト項目テーブルの件数へ同期する",
+                )
+
+    # --- TM101 3者整合チェック（実在かつ非テンプレート時のみ / v7.3.4 UNIT-002） ---
+    _check_tm101_consistency(root, sw105, swp6, sw205, req_set, sec)
+
     return sec
+
+
+H_ID_RE = re.compile(r"\bH-\d{2,3}\b")
+
+
+def is_filled_tm101(tm_path: Path) -> bool:
+    """
+    関数名：is_filled_tm101
+    戻り値：bool（記入済みの実 TM101 なら True、初期テンプレート未記入時は False）
+    引数：tm_path (Path) - TM101 Markdown ファイルパス
+    関数の概要：記入例行・空行を除き、実 REQ-ID と UNIT/TC/H-XX のいずれかが記入されているか判定する。
+    対応機能ID（トレーサビリティ）：v7.3.4 UNIT-002 (REQ-003)
+    """
+    if not tm_path.is_file():
+        return False
+    lines = read_lines(tm_path)
+    kinds = classify_lines(lines)
+    for _hdr_no, hdr, rows in iter_tables(lines, kinds):
+        if not any("要求" in h or "REQ" in h.upper() for h in hdr):
+            continue
+        for _ln, cells in rows:
+            if any(c.startswith(("(例", "（例", "例:", "例：")) for c in cells):
+                continue
+            row_text = " ".join(cells)
+            reqs = [r for r in normalize_id_list(row_text, "REQ") if not r.endswith("-EX")]
+            units = [u for u in normalize_id_list(row_text, "UNIT") if not u.endswith("-EX")]
+            tcs = [t for t in normalize_id_list(row_text, "TC") if not t.endswith("-EX")]
+            hs = H_ID_RE.findall(row_text)
+            if reqs and (units or tcs or hs):
+                return True
+    return False
+
+
+def _check_tm101_consistency(root: Path, sw105, swp6, sw205, req_set: set, sec: Section) -> None:
+    """TM101 が実在かつ記入済みの場合に REQ/UNIT/TC/Phase 5 連携ID(H-XX) を双方向照合する（v7.3.4 UNIT-002）。"""
+    tm_path = find_artifact(root, "TM101")
+    if tm_path is None or not is_filled_tm101(tm_path):
+        return
+    tm_doc = Document("TM101", tm_path, root)
+    tm_reqs: set[str] = set()
+    tm_units: set[str] = set()
+    tm_tcs: set[str] = set()
+    tm_hs: set[str] = set()
+    has_c_req = False
+    has_c_unit = False
+    has_c_tc = False
+    for _hdr_no, hdr, rows in iter_tables(tm_doc.lines, tm_doc.kinds):
+        c_req = tm_doc.column(hdr, "要求ID", "要求")
+        c_unit = tm_doc.column(hdr, "設計ユニット", "UNIT")
+        c_tc = tm_doc.column(hdr, "テストID", "TC")
+        c_h = tm_doc.column(hdr, "Phase 5", "連携", "人間評価")
+        if c_req < 0 and c_tc < 0 and c_unit < 0:
+            continue
+        has_c_req = has_c_req or (c_req >= 0)
+        has_c_unit = has_c_unit or (c_unit >= 0)
+        has_c_tc = has_c_tc or (c_tc >= 0)
+        for _ln, cells in rows:
+            if any(c.startswith(("(例", "（例", "例:", "例：")) for c in cells):
+                continue
+            if 0 <= c_req < len(cells):
+                tm_reqs.update(r for r in normalize_id_list(cells[c_req], "REQ") if not r.endswith("-EX"))
+            if 0 <= c_unit < len(cells):
+                tm_units.update(u for u in normalize_id_list(cells[c_unit], "UNIT") if not u.endswith("-EX"))
+            if 0 <= c_tc < len(cells):
+                tm_tcs.update(t for t in normalize_id_list(cells[c_tc], "TC") if not t.endswith("-EX"))
+            if 0 <= c_h < len(cells):
+                tm_hs.update(H_ID_RE.findall(cells[c_h]))
+            # Phase 5 連携列がなくても備考等にある H-XX は回収する
+            tm_hs.update(H_ID_RE.findall(" ".join(cells)))
+
+    if has_c_req and tm_reqs != req_set:
+        diff_miss = sorted(req_set - tm_reqs)
+        diff_extra = sorted(tm_reqs - req_set)
+        if diff_miss or diff_extra:
+            sec.add(
+                MID,
+                tm_doc.rel,
+                "TM101 の REQ-ID 集合が SW105 と一致しない（不足: {} / 余剰: {}）".format(
+                    ", ".join(diff_miss) or "なし", ", ".join(diff_extra) or "なし"
+                ),
+                "TM101 の要求ID列を SW105 と同期する",
+            )
+    if sw205 is not None and has_c_unit:
+        sw205_units = {b["id"] for b in sw205.id_blocks("UNIT") if not b["id"].endswith("-EX")}
+        if tm_units != sw205_units:
+            diff_miss = sorted(sw205_units - tm_units)
+            diff_extra = sorted(tm_units - sw205_units)
+            sec.add(
+                MID,
+                tm_doc.rel,
+                "TM101 の UNIT-ID 集合が SW205 と一致しない（不足: {} / 余剰: {}）".format(
+                    ", ".join(diff_miss) or "なし", ", ".join(diff_extra) or "なし"
+                ),
+                "TM101 の設計ユニットID列を SW205 と同期する",
+            )
+    if swp6 is not None:
+        _ph, p_rows = swp6.tc_table()
+        swp6_tcs = {
+            normalize_id_list(cells[0], "TC")[0]
+            for _ln, cells in p_rows
+            if normalize_id_list(cells[0], "TC") and not normalize_id_list(cells[0], "TC")[0].endswith("-EX")
+        }
+        if has_c_tc and tm_tcs != swp6_tcs:
+            diff_miss = sorted(swp6_tcs - tm_tcs)
+            diff_extra = sorted(tm_tcs - swp6_tcs)
+            sec.add(
+                MID,
+                tm_doc.rel,
+                "TM101 の TC-ID 集合が SWP6 と一致しない（不足: {} / 余剰: {}）".format(
+                    ", ".join(diff_miss) or "なし", ", ".join(diff_extra) or "なし"
+                ),
+                "TM101 のテストID列を SWP6 と同期する",
+            )
+        swp6_hs = set(H_ID_RE.findall(swp6.body_text))
+        if (tm_hs or swp6_hs) and tm_hs != swp6_hs:
+            diff_miss = sorted(swp6_hs - tm_hs)
+            diff_extra = sorted(tm_hs - swp6_hs)
+            sec.add(
+                MID,
+                tm_doc.rel,
+                "TM101 と SWP6 の Phase 5 連携ID集合が一致しない（TM101不足: {} / SWP6不足: {}）".format(
+                    ", ".join(diff_miss) or "なし", ", ".join(diff_extra) or "なし"
+                ),
+                "SWP6 3.3節 PO連携表と TM101 Phase 5 連携列を同期する",
+            )
+    sec.note("TM101 3者整合照合を実施済（REQ {} / UNIT {} / TC {} / H {} 件）".format(
+        len(tm_reqs), len(tm_units), len(tm_tcs), len(tm_hs)
+    ))
 
 
 def summarize_ids(ids: list[str]) -> str:
@@ -853,7 +1064,8 @@ def check_lint(root: Path, docs: dict) -> Section:
                 if len(cells) != width:
                     sec.add(MID, "{}:{}".format(doc.rel, lineno),
                             "表の列数が見出し行（{}行目）と一致しない（{} 列 / 見出し {} 列）".format(
-                                header_no, len(cells), width))
+                                header_no, len(cells), width),
+                            "セル内またはインラインコード内の未エスケープ `|` による列分裂がないか確認し、`\\|` へエスケープする")
                     continue
                 empty = [header[i] or "第{}列".format(i + 1)
                          for i, c in enumerate(cells) if not c]
@@ -1038,7 +1250,7 @@ def check_code(root: Path, docs: dict) -> Section:
                             HIGH,
                             "{}:{}".format(location, lineno),
                             "{}（許可コメントなし）を検出".format(label),
-                            "前提欠落のSkipは禁止。Fail/Fatalへ修正するか、任意拡張不在に限り直前行または同行へ `# dada:allow-optional-skip <理由>` を明記する",
+                            "前提欠落のSkipは禁止。Fail/Fatalへ修正するか、任意拡張不在に限り直前行または同行へ `# dada:allow-optional-skip <理由>`（JS/TSは `// dada:allow-optional-skip <理由>`）を明記する",
                         )
                         break
                     sec.add(CHECK, "{}:{}".format(location, lineno),
@@ -1244,13 +1456,28 @@ def collect_open_status_rows(root: Path) -> list[dict]:
     ]
 
 
-def check_status(root: Path, open_only: bool = False) -> Section:
+# 作成役が止めるべき再確認待ちステータス集合 (v7.3.4 UNIT-002)
+PRE_REVIEW_WAITING_TOKENS = ("解決済（再確認待ち）", "解決済(再確認待ち)")
+# 役割分離準拠の共通誘導文言 (IMP-016 / v7.3.4 UNIT-002)
+ROLE_SEPARATION_HINT = (
+    "作成役は原因解消後に `解決済（再確認待ち）` 止めとし、再確認合格後にレビュー役のみ `Closed` / `解決済（承認済）` へ更新する"
+)
+# REV101 内の全角隅付き括弧 ASDoQ タグゆれ検出正規表現 (IMP-015 / v7.3.4 UNIT-002)
+FULLWIDTH_ASDOQ_TAG_RE = re.compile(r"【ASDoQ\s*[:：]\s*([^】]+)】")
+
+
+def _is_waiting_recheck(status: str) -> bool:
+    """ステータスが `解決済（再確認待ち）` であるか判定する（v7.3.4 UNIT-002）。"""
+    return any(tok in (status or "") for tok in PRE_REVIEW_WAITING_TOKENS)
+
+
+def check_status(root: Path, open_only: bool = False, pre_review: bool = False) -> Section:
     """
     関数名：check_status
     戻り値：Section（REV101 / BUG101 の未解決状況）
-    引数：root (Path) - リポジトリルート / open_only (bool) - True 時は未解決行のみコンパクト出力
-    関数の概要：REV101 / BUG101 帳票の4形式ID抽出・未解決/クローズ集計・重要度High判定を検査する。
-    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-002), UNIT-008 (REQ-006) / 互換: UNIT-005 (REQ-005)
+    引数：root (Path) - リポジトリルート / open_only (bool) - True 時は未解決行のみコンパクト出力 / pre_review (bool) - 独立レビュー前モード
+    関数の概要：REV101 / BUG101 帳票の4形式ID抽出・未解決/クローズ集計・重要度High判定・ASDoQタグ記法ゆれを検査する。
+    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-002), UNIT-008 (REQ-006) / v7.3.4: UNIT-002 (REQ-002)
     """
     sec = Section("4. 帳票の未解決状況（REV101 / BUG101）")
     art = root / "docs" / "artifacts"
@@ -1263,6 +1490,23 @@ def check_status(root: Path, open_only: bool = False) -> Section:
         sec.note("REV101 / BUG101 が見つからない。")
         return sec
 
+    # REV101 内の全角隅付き括弧 `【ASDoQ:...】` 記法ゆれを要確認案内 (IMP-015)
+    for tpath in targets:
+        if not tpath.name.startswith("REV101"):
+            continue
+        rel_t = rel(root, tpath)
+        for lineno, ln in enumerate(read_lines(tpath), start=1):
+            if "特性-副特性" in ln:
+                continue
+            m_tag = FULLWIDTH_ASDOQ_TAG_RE.search(ln)
+            if m_tag:
+                sec.add(
+                    CHECK,
+                    "{}:{}".format(rel_t, lineno),
+                    "ASDoQ タグ記法ゆれを検出: `{}`".format(m_tag.group(0)),
+                    "`[ASDoQ:特性-副特性]`（半角角括弧）形式へ統一する",
+                )
+
     if open_only:
         open_items = [r for r in records if r["is_open"]]
         if not open_items:
@@ -1270,7 +1514,8 @@ def check_status(root: Path, open_only: bool = False) -> Section:
             return sec
         sec.note("未解決行のみ抽出: {} 件".format(len(open_items)))
         for item in open_items:
-            sev = HIGH if item["is_high_open"] else CHECK
+            is_pre_wait = pre_review and _is_waiting_recheck(item["status"])
+            sev = CHECK if (not item["is_high_open"] or is_pre_wait) else HIGH
             msg = "{} | {} | {} | {}".format(
                 item["id"], item["status"], item["location_col"], item["summary"]
             )
@@ -1282,18 +1527,25 @@ def check_status(root: Path, open_only: bool = False) -> Section:
                 sev,
                 "{}:{}".format(item["file"], item["lineno"]),
                 msg,
-                "対応後にステータスを Closed / 解決済（承認済） にする",
+                ROLE_SEPARATION_HINT,
             )
         return sec
 
-    # ファイル単位で集計し、重要度 High 未解決は HIGH、それ以外の未解決は要確認として計上する
+    # ファイル単位で集計し、重要度 High 未解決は HIGH（--pre-review 時の再確認待ちのみ要確認）として計上する
     by_file: dict[str, list[dict]] = {rel(root, p): [] for p in targets}
     for r in records:
         by_file.setdefault(r["file"], []).append(r)
 
     for rel_p in sorted(by_file):
         file_recs = by_file[rel_p]
-        high_open = [r for r in file_recs if r["is_high_open"]]
+        high_open = [
+            r for r in file_recs
+            if r["is_high_open"] and not (pre_review and _is_waiting_recheck(r["status"]))
+        ]
+        pre_wait_high = [
+            r for r in file_recs
+            if r["is_high_open"] and pre_review and _is_waiting_recheck(r["status"])
+        ]
         other_open = [r for r in file_recs if r["is_open"] and not r["is_high_open"]]
         closed_recs = [r for r in file_recs if not r["is_open"]]
 
@@ -1302,7 +1554,14 @@ def check_status(root: Path, open_only: bool = False) -> Section:
                 HIGH,
                 "{}:{} / {}".format(rel_p, r["lineno"], r["id"]),
                 "未解決の重要度 High 項目がある（ステータス: {}）".format(r["status"]),
-                "原因を解消し、レビュー役の確認後にステータスを Closed / 解決済（承認済） にする",
+                ROLE_SEPARATION_HINT,
+            )
+        for r in pre_wait_high:
+            sec.add(
+                CHECK,
+                "{}:{} / {}".format(rel_p, r["lineno"], r["id"]),
+                "レビュー再確認待ちの重要度 High 項目（mode=pre-review / ステータス: {}）".format(r["status"]),
+                ROLE_SEPARATION_HINT,
             )
         if other_open:
             open_labels = ["{}({})".format(r["id"], r["lineno"]) for r in other_open]
@@ -1310,9 +1569,9 @@ def check_status(root: Path, open_only: bool = False) -> Section:
                 CHECK,
                 rel_p,
                 "未解決の行が {} 件ある: {}".format(len(open_labels), ", ".join(open_labels[:10])),
-                "対応してステータスを Closed / 解決済（承認済） にする。残す場合は承認ゲート報告で残課題として明示する",
+                ROLE_SEPARATION_HINT + "。残す場合は承認ゲート報告で残課題として明示する",
             )
-        if not high_open and not other_open:
+        if not high_open and not pre_wait_high and not other_open:
             if file_recs:
                 all_ids = [r["id"] for r in file_recs]
                 sec.note(
@@ -1346,10 +1605,19 @@ EMPTY_CONDITION_VALUES = {
 }
 
 
+PLACEHOLDER_JUDGE_RE = re.compile(
+    r"\bPass\s*/\s*(?:Conditional\s+Pass\s*/\s*)?Fail\b",
+    re.IGNORECASE,
+)
+
+
 def _cell_pass_fail(cell: str) -> str | None:
-    """Return 'Pass', 'Fail', or None if empty/invalid (both or neither)."""
-    has_p = bool(RESULT_PASS_RE.search(cell or ""))
-    has_f = bool(RESULT_FAIL_RE.search(cell or ""))
+    """Return 'Pass', 'Fail', or None if empty/invalid (slash placeholder or neither)."""
+    raw = cell or ""
+    if PLACEHOLDER_JUDGE_RE.search(raw):
+        return None
+    has_p = bool(RESULT_PASS_RE.search(raw))
+    has_f = bool(RESULT_FAIL_RE.search(raw))
     if has_p and not has_f:
         return "Pass"
     if has_f and not has_p:
@@ -1457,7 +1725,7 @@ def _is_valid_remaining_conditions(cond_text: str) -> bool:
     return True
 
 
-def check_report(root: Path, docs: dict) -> Section:
+def check_report(root: Path, docs: dict, pre_review: bool = False) -> Section:
     """SWP6の5〜6章が、4章の全TCについて記入されているかを見る。
 
     評価区分の試行回数・1回試行の禁止は `agent_def_check.py eval` が正である。
@@ -1563,8 +1831,9 @@ def check_report(root: Path, docs: dict) -> Section:
                         "4.3の評価IDが5.3の結果表に存在しない",
                         "eval_report.md の集計をSWP6の5.3へ転記する")
 
-    # REV101 / BUG101 の未解決 High 項目を報告書ゲートでも検証する
+    # REV101 / BUG101 の未解決 High 項目を報告書ゲートでも検証する（--pre-review 時は再確認待ちのみ要確認）
     _targets, status_records = _scan_status_records(root)
+    closed_bug_ids: set[str] = set()
     if status_records:
         high_open_cnt = 0
         open_cnt = 0
@@ -1573,27 +1842,61 @@ def check_report(root: Path, docs: dict) -> Section:
             if r["is_open"]:
                 open_cnt += 1
                 if r["is_high_open"]:
-                    high_open_cnt += 1
-                    sec.add(
-                        HIGH,
-                        "{}:{} / {}".format(r["file"], r["lineno"], r["id"]),
-                        "未解決の重要度 High 項目が残っている（ステータス: {}）".format(r["status"]),
-                        "原因を解消し、レビュー役の確認後にステータスを Closed / 解決済（承認済） にする",
-                    )
+                    if pre_review and _is_waiting_recheck(r["status"]):
+                        sec.add(
+                            CHECK,
+                            "{}:{} / {}".format(r["file"], r["lineno"], r["id"]),
+                            "レビュー再確認待ちの重要度 High 項目（mode=pre-review / ステータス: {}）".format(r["status"]),
+                            ROLE_SEPARATION_HINT,
+                        )
+                    else:
+                        high_open_cnt += 1
+                        sec.add(
+                            HIGH,
+                            "{}:{} / {}".format(r["file"], r["lineno"], r["id"]),
+                            "未解決の重要度 High 項目が残っている（ステータス: {}）".format(r["status"]),
+                            ROLE_SEPARATION_HINT,
+                        )
             else:
                 closed_cnt += 1
+                if Path(r["file"]).name.startswith("BUG101"):
+                    closed_bug_ids.add(r["id"])
         sec.note(
             "帳票（REV101/BUG101）照合: 抽出 {} 件 / クローズ {} 件 / 未解決 {} 件（うちHigh {} 件）".format(
                 len(status_records), closed_cnt, open_cnt, high_open_cnt
             )
         )
 
+    # BUG101 で Closed の ID に「再確認待ち」「未解決」「対応中」が SWP6 / TM101 の同一行へ残留していないか検査 (IMP-035)
+    if closed_bug_ids:
+        check_docs = [swp6]
+        tm_path = find_artifact(root, "TM101")
+        if tm_path is not None:
+            check_docs.append(Document("TM101", tm_path, root))
+        residual_words = ("再確認待ち", "未解決", "対応中")
+        for cdoc in check_docs:
+            for lineno, ln in enumerate(cdoc.lines, start=1):
+                if cdoc.kinds[lineno - 1] != "text":
+                    continue
+                if not any(w in ln for w in residual_words):
+                    continue
+                if not (ln.lstrip().startswith("|") or re.match(r"^\s*[-*+]\s+", ln)):
+                    continue
+                for bid in sorted(closed_bug_ids):
+                    if re.search(rf"\b{re.escape(bid)}\b", ln):
+                        sec.add(
+                            MID,
+                            "{}:{} / {}".format(cdoc.rel, lineno, bid),
+                            "BUG101 でクローズ済の {} と「再確認待ち/未解決/対応中」表記が同一行に残留している".format(bid),
+                            "BUG101 の最新ステータスに合わせて表記を同期更新する",
+                        )
+
     # 6.2 総合判定（Pass / Conditional Pass / 条件付きPass / Fail）
     judge_lines = _extract_swp6_judge_lines(swp6)
     judge = None
     for _lineno, ln in judge_lines:
-        if RESULT_PASS_RE.search(ln) and RESULT_FAIL_RE.search(ln):
-            continue  # 「判定: Pass / Conditional Pass / Fail」のプレースホルダ
+        if PLACEHOLDER_JUDGE_RE.search(ln):
+            continue  # 「判定: Pass / Conditional Pass / Fail」のスラッシュ区切りプレースホルダのみ除外 (IMP-030)
         m = JUDGE_RE.search(ln)
         if m:
             norm = re.sub(r"\s+", " ", m.group(1)).strip().lower()
@@ -1646,7 +1949,12 @@ def load_docs(root: Path) -> dict:
     return docs
 
 
-def build_report(root: Path, command: str, open_only: bool = False) -> tuple[str, str, dict]:
+def build_report(
+    root: Path,
+    command: str,
+    open_only: bool = False,
+    pre_review: bool = False,
+) -> tuple[str, str, dict]:
     docs = load_docs(root)
     sections = []
     if command in ("all", "trace"):
@@ -1656,9 +1964,9 @@ def build_report(root: Path, command: str, open_only: bool = False) -> tuple[str
     if command in ("all", "code"):
         sections.append(check_code(root, docs))
     if command in ("all", "status"):
-        sections.append(check_status(root, open_only=open_only))
+        sections.append(check_status(root, open_only=open_only, pre_review=pre_review))
     if command == "report":
-        sections.append(check_report(root, docs))
+        sections.append(check_report(root, docs, pre_review=pre_review))
 
     totals = {HIGH: 0, MID: 0, CHECK: 0}
     for sec in sections:
@@ -1667,8 +1975,9 @@ def build_report(root: Path, command: str, open_only: bool = False) -> tuple[str
 
     verdict = "NG（High指摘あり）" if totals[HIGH] else (
         "要対応（Mid指摘あり）" if totals[MID] else "OK")
-    summary = "DADA-CHECK: {} | High {} / Mid {} / 要確認 {} | 対象: {}".format(
-        verdict, totals[HIGH], totals[MID], totals[CHECK],
+    mode_tag = " | mode=pre-review" if pre_review else ""
+    summary = "DADA-CHECK: {} | High {} / Mid {} / 要確認 {}{} | 対象: {}".format(
+        verdict, totals[HIGH], totals[MID], totals[CHECK], mode_tag,
         ", ".join(sorted(docs)) or "文書未作成")
 
     header = [
@@ -1699,6 +2008,8 @@ def main(argv=None) -> int:
                         help="docs/process/check_report.md を書き出さない")
     parser.add_argument("--open-only", action="store_true",
                         help="status 指定時に解決済み行を除外し未解決行のみをコンパクト出力する")
+    parser.add_argument("--pre-review", action="store_true",
+                        help="独立レビュー前モード（解決済（再確認待ち）の High のみ要確認扱いとする）")
     args = parser.parse_args(argv)
 
     root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parents[1]
@@ -1706,7 +2017,9 @@ def main(argv=None) -> int:
         print("エラー: ルートディレクトリが見つからない: {}".format(root), file=sys.stderr)
         return 2
 
-    report, summary, totals = build_report(root, args.command, open_only=args.open_only)
+    report, summary, totals = build_report(
+        root, args.command, open_only=args.open_only, pre_review=args.pre_review
+    )
 
     if not args.no_report:
         out_dir = root / "docs" / "process"

@@ -13,7 +13,7 @@
     複合 SHA-256 スライスキャッシュ）構造化判定・閾値フィルタリング・CLI制御、
     および6大品質特性別専門レビュアー定義の構造検証関数を提供する。
 対応機能ID（トレーサビリティ）：
-    UNIT-001 (REQ-001, REQ-002) / v7.3.2: UNIT-004 (REQ-005)
+    UNIT-001 (REQ-001, REQ-002) / v7.3.2: UNIT-004 (REQ-005) / v7.3.4: UNIT-004 (REQ-004)
 """
 
 from __future__ import annotations
@@ -916,6 +916,7 @@ def _build_cross_reference(
     line_types: List[str],
     profile: str,
     tokenizer: Optional[Any],
+    phase: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     関数名：_build_cross_reference
@@ -1059,7 +1060,14 @@ def _build_cross_reference(
                 })
 
     sparse_sections: List[Dict[str, Any]] = []
+    skip_swp6_report_placeholders = (profile == "swp6" and str(phase) == "2")
+    in_swp6_report_section = False
     for h_idx, h in enumerate(headings_info):
+        if skip_swp6_report_placeholders:
+            if h["level"] == 2:
+                in_swp6_report_section = bool(re.match(r"^(?:5|6)(?:\.|\s|$)", h["title"]))
+            if in_swp6_report_section:
+                continue
         start_i = h["index"] + 1
         end_i = headings_info[h_idx + 1]["index"] if h_idx + 1 < len(headings_info) else len(lines)
         body_lines_in_sec = [
@@ -1083,12 +1091,17 @@ def _build_cross_reference(
                 "sentence_count": sentence_count,
             })
 
-    # 境界条件付き図表参照突合（「表現1」「代表2」「設計図10%」等の誤一致を抑止）
+    # 境界条件付き図表参照突合（「表現1」「代表2」「設計図10%」等の誤一致・外部文書修飾参照を抑止 / v7.3.4 UNIT-004）
     prose_no_inline = re.sub(r"`[^`]+`", "", prose_only_text)
-    defined_figures = set(re.findall(r"(?<![一-龠々ァ-ヶーA-Za-z0-9])\*\*図\s*([0-9０-９]+)\s*[：:]", prose_no_inline))
-    defined_tables = set(re.findall(r"(?<![一-龠々ァ-ヶーA-Za-z0-9])\*\*表\s*([0-9０-９]+)\s*[：:]", prose_no_inline))
-    referenced_figures = set(re.findall(r"(?<![一-龠々ァ-ヶーA-Za-z0-9])図\s*([0-9０-９]+)(?![0-9０-９%％])", prose_no_inline))
-    referenced_tables = set(re.findall(r"(?<![一-龠々ァ-ヶーA-Za-z0-9])表\s*([0-9０-９]+)(?![0-9０-９%％])", prose_no_inline))
+    prose_for_refs = re.sub(
+        r"(?<![A-Za-z0-9_])(?:SW105|SWP6|SW205|TM101|REV101|BUG101)\s*(?:の\s*)?(?:図|表)\s*[0-9０-９]+(?:[-－][0-9０-９]+)?",
+        "",
+        prose_no_inline,
+    )
+    defined_figures = set(re.findall(r"(?:^|\n)\s*\*{0,2}図\s*([0-9０-９]+)\s*[：:]", prose_no_inline))
+    defined_tables = set(re.findall(r"(?:^|\n)\s*\*{0,2}表\s*([0-9０-９]+)\s*[：:]", prose_no_inline))
+    referenced_figures = set(re.findall(r"(?<![一-龠々ァ-ヶーA-Za-z0-9])図\s*([0-9０-９]+)(?![0-9０-９%％])", prose_for_refs))
+    referenced_tables = set(re.findall(r"(?<![一-龠々ァ-ヶーA-Za-z0-9])表\s*([0-9０-９]+)(?![0-9０-９%％])", prose_for_refs))
 
     missing_figure_defs = sorted(referenced_figures - defined_figures)
     missing_table_defs = sorted(referenced_tables - defined_tables)
@@ -1159,6 +1172,24 @@ def _mask_quoted_speech_preserve_lines(text: str) -> str:
     return masked
 
 
+def _measure_prose_len_compact_code(text: str, max_code_len: int = 12) -> int:
+    """
+    関数名：_measure_prose_len_compact_code
+    戻り値：int（インラインコードを上限12文字相当に丸めた文字数）
+    引数：text (str) - 対象段落テキスト, max_code_len (int) - インラインコード1件あたりの上限換算長
+    関数の概要：長大な英語識別子・パスをインラインコード含む段落が長大段落へ誤検知されるのを防ぐ。
+    対応機能ID（トレーサビリティ）：v7.3.4 UNIT-004 (REQ-004)
+    """
+    def _cap(m: re.Match) -> str:
+        inner = m.group(1)
+        return inner[:max_code_len] if len(inner) > max_code_len else inner
+
+    plain = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+    plain = re.sub(r"\*\*([^*]+)\*\*", r"\1", plain)
+    plain = re.sub(r"`([^`]+)`", _cap, plain)
+    return len(plain)
+
+
 def _check_paragraph_and_dense_fields(
     lines: List[str],
     line_types: List[str],
@@ -1190,7 +1221,7 @@ def _check_paragraph_and_dense_fields(
         plain = re.sub(r"`([^`]+)`", r"\1", plain)
         sentences = [s.strip() for s in re.split(r"[。！？]", plain) if s.strip()]
         sent_cnt = len(sentences)
-        char_cnt = len(plain)
+        char_cnt = _measure_prose_len_compact_code(joined)
 
         sev = None
         if sent_cnt > LONG_PARA_MID_SENTENCES or char_cnt > LONG_PARA_MID_CHARS:
@@ -1335,6 +1366,7 @@ def analyze_document_layer0(
     characteristic: str = "all",
     max_items: int = 25,
     force_stdlib: bool = False,
+    phase: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     関数名：analyze_document_layer0
@@ -1437,15 +1469,24 @@ def analyze_document_layer0(
                 continue
             if rule["id"] == "RULE-606":
                 hit = None
+                # Markdown 表行ではエスケープ \| を保護しつつセル分割し、セル境界跨ぎの誤検知を防ぐ (v7.3.4 UNIT-004)
+                if clean_ln.lstrip().startswith("|"):
+                    protected = clean_ln.replace(r"\|", "\x00PIPE\x00")
+                    segments = [seg.replace("\x00PIPE\x00", "|") for seg in protected.split("|")]
+                else:
+                    segments = [clean_ln]
                 # 貪欲マッチで 3 個以上の「を」が結合されるのを防ぐため、隣接する「を」ペア単位で検査する
-                wo_positions = [idx for idx, ch in enumerate(clean_ln) if ch == "を"]
-                for p_start, p_end in zip(wo_positions, wo_positions[1:]):
-                    span_text = clean_ln[p_start:p_end + 1]
-                    inner = span_text[1:-1]
-                    if not (1 <= len(inner) <= 20) or "。" in inner or "、" in inner:
-                        continue
-                    if not _is_clause_crossing_double_wo(span_text):
-                        hit = (p_start, p_end, span_text)
+                for seg in segments:
+                    wo_positions = [idx for idx, ch in enumerate(seg) if ch == "を"]
+                    for p_start, p_end in zip(wo_positions, wo_positions[1:]):
+                        span_text = seg[p_start:p_end + 1]
+                        inner = span_text[1:-1]
+                        if not (1 <= len(inner) <= 20) or "。" in inner or "、" in inner:
+                            continue
+                        if not _is_clause_crossing_double_wo(span_text):
+                            hit = (p_start, p_end, span_text)
+                            break
+                    if hit is not None:
                         break
                 if hit is not None:
                     label = rule.get("asdoq_label") or _build_asdoq_label(
@@ -1488,6 +1529,7 @@ def analyze_document_layer0(
         line_types=line_types,
         profile=profile,
         tokenizer=tokenizer,
+        phase=phase,
     )
 
     # 4b. Mermaid 10ノード上限超過および孤立[接続N]を確定指摘へ追加
@@ -2490,11 +2532,25 @@ def evaluate_layer1_decision1(
                 except _NonRetryableFallbackDecision1Error as exc:
                     safe_msg = _redact_api_key_text(str(exc), api_key_for_redact)
                     fallback_reason = safe_msg
-                    print(
-                        f"[WARN] {decision_model} が課金切れ・利用不可応答を返したため、"
-                        f"ローカル判定へ自動切替します: {safe_msg}",
-                        file=sys.stderr,
+                    low_msg = safe_msg.lower()
+                    is_billing = (
+                        safe_msg.startswith("HTTP 402")
+                        or (
+                            not safe_msg.startswith("HTTP 403")
+                            and any(k in low_msg for k in ("billing", "quota", "resource_exhausted", "billing_not_enabled"))
+                        )
                     )
+                    if is_billing:
+                        warn_text = (
+                            f"[WARN] {decision_model} が課金切れ・クオータ超過応答を返したため、"
+                            f"ローカル判定へ自動切替します: {safe_msg}"
+                        )
+                    else:
+                        warn_text = (
+                            f"[WARN] {decision_model} は外部通信不可または認証・権限エラーを返したため、"
+                            f"ローカル判定へ自動切替します（オフライン環境では --decision off を推奨）: {safe_msg}"
+                        )
+                    print(warn_text, file=sys.stderr)
                     fell_back_to_local = True
                     break
                 except (_TransientDecision1Error, ConnectionError, TimeoutError, OSError, json.JSONDecodeError) as exc:
@@ -2727,7 +2783,7 @@ def render_markdown_report(
         mode_note = "疑義スライス0件のためAPI呼び出しをスキップ"
         sec4_title = f"## 4. Layer 1 {used_model}（質問0件スキップ）"
     elif d_mode == "off (local_fallback_after_error)":
-        mode_note = "課金切れまたは通信障害によりローカル判定へ自動切替"
+        mode_note = "外部通信不可・認証権限エラーまたは課金・クオータ障害によりローカル判定へ自動切替（オフライン時は `--decision off` 推奨）"
         sec4_title = "## 4. Layer 1 ローカル判定・保持スライス一覧（自動フォールバック）"
     else:
         mode_note = "ローカルルールベース選別・外部API通信なし"
@@ -2870,6 +2926,12 @@ def build_parser() -> argparse.ArgumentParser:
         default="general",
         choices=["sw105", "swp6", "sw205", "general"],
         help="文書種別プロファイル（既定: general）",
+    )
+    parser.add_argument(
+        "--phase",
+        default=None,
+        choices=["1", "2", "3", "4", "all"],
+        help="対象フェーズ（--profile swp6 --phase 2 時に5〜6章プレースホルダ節を希薄判定除外）",
     )
     parser.add_argument(
         "--characteristic",
@@ -3025,6 +3087,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             profile=args.profile,
             characteristic=args.characteristic,
             max_items=args.max_items,
+            phase=args.phase,
         )
         layer1 = evaluate_layer1_decision1(
             candidate_slices=layer0["candidate_slices"],

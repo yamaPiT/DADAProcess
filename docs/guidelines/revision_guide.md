@@ -1,4 +1,4 @@
-<!-- UNIT-013 (既存: UNIT-010) / REQ-002, REQ-003, REQ-004, REQ-006, REQ-007, REQ-008 | UNIT-006 / REQ-005 | UNIT-011 / REQ-003 | v7.3.2: UNIT-009 (REQ-007) | v7.3.3: UNIT-007 (REQ-004, REQ-008) -->
+<!-- UNIT-013 (既存: UNIT-010) / REQ-002, REQ-003, REQ-004, REQ-006, REQ-007, REQ-008 | UNIT-006 / REQ-005 | UNIT-011 / REQ-003 | v7.3.2: UNIT-009 (REQ-007) | v7.3.3: UNIT-007 (REQ-004, REQ-008) | v7.3.4: UNIT-007 (REQ-006) -->
 
 # DADA 改訂開発オンデマンドガイドライン (Revision Guide)
 
@@ -93,6 +93,22 @@ Phase 5 人間評価で発見された不具合の改修（Hotfix / Minor）を�
 3. **`SWP6` 該当 `TC`・6.3 節反映**: `docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md` の該当 `TC` 結果と 6.3 節（および必要時の 6.2 節判定）へ反映する。
 4. **進捗・引継ファイル更新**: `docs/process/impl_progress.md` と `docs/process/last_phase_summary.md` を最新化する。
 5. **検証 CLI 5 本の実行**: `tools/style_check.py`、`tools/dada_verify.py`、`tools/dada_check.py`、`tools/agent_def_check.py`（**エージェント定義時のみ**）、`tools/dada_regression.py snapshot` を実行し異常 0 件とベースライン最新化を確認する。
+
+## 8. 要件原点クリーンリビルド手順（`IMP-001` / v7.3.4）
+
+既存の `SW105` を要件原点として、コードや設計を白紙から再構築する場合は、以下の手順で保全と初期化を行う。
+
+1. **事前保全（必須・破壊的操作前確認）**: 初期化前に現在の状態を必ず `git commit` およびタグ（例: `pre-rebuild-vX.Y`）または退避ブランチへ保全する。Product Owner の明示承認なしに履歴や旧成果物を削除してはならない。
+2. **保全対象（初期化しないファイル）**:
+   - 原点となる `docs/artifacts/SW105_ソフトウェア要求仕様書.md`
+   - 外部連携・設定資産（`.env.local`・`.gitignore`・配布設定等）
+3. **初期化対象（クリーンリビルド時にリセットするファイル）**:
+   - `docs/process/.regression_baseline.json`（ベースラインリセット。再構築後の Phase 4 完了時に `dada_regression.py snapshot` で再生成する）
+   - 旧 `docs/artifacts/REV101_Requirements.md` / `REV101_Test.md` / `REV101_Design.md`（テンプレート状態へ戻す）
+   - 旧 `docs/artifacts/BUG101_バグ管理表.md`（テンプレート状態へ戻す）
+   - 旧 `docs/process/impl_progress.md` / `docs/process/eval_report.md`（該当案件分をリセット）
+   - 旧 `docs/artifacts/SWP6_*` / `SW205_*` / `TM101_*`（Phase 2〜3 で原点 `SW105` から再作成）
+4. **ベースライン再生成と検証**: リビルド中は `--scale major`（または初回同様ベースラインなし）で検証し、Phase 4 完了ゲート通過直前に `python -B tools/dada_regression.py snapshot --version <新X.Y> --summary` で新ベースラインを保存する。
 
 ## 禁止事項
 - **参照・記録時の個人ホーム絶対パス転記禁止**: レビュー記録（`REV101_*.md`）や報告書・進捗台帳へ、Worktree の `.git` 参照パスなど個人ユーザー名を含む実ホーム絶対パスを転記してはならない（相対パスまたは `<repo-root>` 表記を用いる）。

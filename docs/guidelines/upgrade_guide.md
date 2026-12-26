@@ -1,4 +1,4 @@
-<!-- UNIT-013 (既存: UNIT-014 / UNIT-004) / REQ-007, REQ-005, REQ-006 | v7.3.2: UNIT-009 (REQ-003) | v7.3.3: UNIT-007 (REQ-002, REQ-005, REQ-010) -->
+<!-- UNIT-013 (既存: UNIT-014 / UNIT-004) / REQ-007, REQ-005, REQ-006 | v7.3.2: UNIT-009 (REQ-003) | v7.3.3: UNIT-007 (REQ-002, REQ-005, REQ-010) | v7.3.4: UNIT-007 (REQ-006) -->
 
 # 既存案件リポジトリ向け DADA アップグレードガイド
 
@@ -75,7 +75,10 @@ eval_work/
 
 1. **作業ブランチまたは Worktree の作成**: いきなり `main` ブランチへ上書きせず、必ず作業用ブランチ（例: `chore/upgrade-dada-v730`）または Antigravity App の「Work in a New Worktree」を作成して作業します。
 2. **現状のクリーン確認**: `git status` で未コミットの変更や未追跡ファイルが残っていない状態にしてから開始します。
-3. **新版 DADAProcess の参照方法（GitHub URL 直指定を推奨）**: AI エージェントへ GitHub の URL（`https://github.com/yamaPiT/DADAProcess.git`）をそのまま渡し、一時フォルダへ `git clone --depth 1` してから必要ファイルだけを取り込ませます。Worktree＋標準サンドボックス環境ではワークスペース親ディレクトリが参照不能になりやすいため、一時クローン先はツール所定のスクラッチ領域または OS 一時ディレクトリ（完了後削除）としてください。`main` ブランチへのマージ時はメインリポジトリ側（`git -C <main-repo>`）で操作します。ネットワーク制限・オフライン環境で GitHub に接続できない場合のみ、別フォルダへ事前取得したローカル版（例: `../DADAProcess_new/`）を指定します。
+3. **新版 DADAProcess の参照方法（GitHub URL 直指定を推奨）**: AI エージェントへ GitHub の URL（`https://github.com/yamaPiT/DADAProcess.git`）をそのまま渡し、一時フォルダへ `git clone --depth 1` してから必要ファイルだけを取り込ませます。Worktree＋標準サンドボックス環境ではワークスペース親ディレクトリや `.git/worktrees/` 参照先が制限されて `git status` / `git diff` が失敗する場合があるため、一時クローン先はツール所定のスクラッチ領域または OS 一時ディレクトリ（完了後削除）とし、差分検証は `.regression_baseline.json` フォールバックまたはメインリポジトリ側（`git -C <main-repo>`）で操作します。ネットワーク制限・オフライン環境で GitHub に接続できない場合のみ、別フォルダへ事前取得したローカル版（例: `../DADAProcess_new/`）を指定します。
+4. **オフライン環境・従来型プログラム案件での運用目安（v7.3.4）**:
+   - サンドボックス等で外部通信が遮断されている場合は、`dada_verify.py` / `asdoq_lint.py` へ `--decision off` を明示すると不要な HTTP 403 警告を防げます。
+   - 従来型プログラム案件で `agent_def_check.py` を単体実行する場合は `--skills-only`（または `dada_verify.py --target program`）を指定すると、`SW205`/`SWP6` のエージェント専用欄不在による不要な Mid 警告を防げます。
 
 ---
 
@@ -88,8 +91,8 @@ AI エージェントは、新版 DADAProcess から以下の DADA 本体資産�
 | **ワークスペース憲法・版数正本** | `.agents/AGENTS.md`, `.agents/DADA_VERSION` | 憲法は 12,288 bytes 以下の正本ルール（案件固有追記がある場合はマージ確認）。`.agents/DADA_VERSION` は導入版数正本（`python -B tools/dada_verify.py --version` で確認可能） |
 | **DADA 標準スキル 17 本** | `.agents/skills/architect/`, `architecture-reviewer/`, `asdoq-reviewer/`, `code-reviewer/`, `context-reset/`, `context7-mcp/`, `dada-check/`, `dada-process/`, `document-writer/`, `JP-Humanizer/`, `office-document/`, `programmer/`, `requirements-engineer/`, `requirements-reviewer/`, `test-engineer/`, `test-reviewer/`, `unit-test-generator/` | 案件独自スキル（`.agents/skills/<案件スキル>/`）には触れない |
 | **DADA 標準ツール 17 ファイル** | `tools/agent_def_check.py`, `tools/asdoq_dictionary.json`, `tools/asdoq_lint.py`, `tools/dada_benchmark.py`, `tools/dada_check.py`, `tools/dada_impact.py`, `tools/dada_metrics.py`, `tools/dada_regression.py`, `tools/dada_verify.py`, `tools/eval_harness.py`, `tools/export_skillset.py`, `tools/office_io.py`, `tools/package_release.py`, `tools/release_audit.py`, `tools/setup_adapter.py`, `tools/style_check.py`, `tools/README.md` | 案件独自ツール（`tools/<独自スクリプト>.py`）には触れない |
-| **ガイドライン・テンプレート・例** | `docs/guidelines/`, `docs/templates/`, `docs/examples/` | 全体設計・配布標準・他ツール導入ガイド（`docs/guidelines/dada_architecture_overview.md`, `docs/guidelines/agent_distribution_guide.md`, `docs/guidelines/multi_tool_setup_guide.md`）および `docs/templates/dist/` の配布テンプレート一式（`workflows/release.yml`, `workflows/pages.yml`, `site/index.html`, `USER_MANUAL_TEMPLATE.md`, `release_config.example.json`, `README.md`）を含む。`docs/guidelines/coding_guidelines.md` に言語固有規約を追記済みの場合は差分マージする |
-| **DADA 共通自動テスト** | `tests/test_agent_def_check.py`, `tests/test_asdoq_lint_decision2.py`, `tests/test_cli_input_aliases.py`, `tests/test_dada_benchmark.py`, `tests/test_dada_check.py`, `tests/test_dada_impact.py`, `tests/test_dada_metrics.py`, `tests/test_dada_regression.py`, `tests/test_dada_verify.py`, `tests/test_eval_harness.py`, `tests/test_export_skillset.py`, `tests/test_office_io_v723.py`, `tests/test_package_release.py`, `tests/test_release_audit.py`, `tests/test_setup_adapter.py`, `tests/test_v720_enhancements.py`, `tests/test_v721_enhancements.py`, `tests/test_v725_enhancements.py`, `tests/test_v732_improvements.py`, `tests/test_v733_improvements.py` | 案件独自テスト（例: `tests/test_<案件名>.py`）はそのまま維持する |
+| **ガイドライン・テンプレート・例** | `docs/guidelines/`, `docs/templates/`, `docs/examples/` | 全体設計・配布標準・他ツール導入ガイド（`docs/guidelines/dada_architecture_overview.md`, `docs/guidelines/agent_distribution_guide.md`, `docs/guidelines/multi_tool_setup_guide.md`）、`docs/templates/TM101_トレーサビリティマトリクス.md`、および `docs/templates/dist/` の配布テンプレート一式（`workflows/release.yml`, `workflows/pages.yml`, `site/index.html`, `USER_MANUAL_TEMPLATE.md`, `release_config.example.json`, `README.md`）を含む。`docs/guidelines/coding_guidelines.md` に言語固有規約を追記済みの場合は差分マージする |
+| **DADA 共通自動テスト** | `tests/test_agent_def_check.py`, `tests/test_asdoq_lint_decision2.py`, `tests/test_cli_input_aliases.py`, `tests/test_dada_benchmark.py`, `tests/test_dada_check.py`, `tests/test_dada_impact.py`, `tests/test_dada_metrics.py`, `tests/test_dada_regression.py`, `tests/test_dada_verify.py`, `tests/test_eval_harness.py`, `tests/test_export_skillset.py`, `tests/test_office_io_v723.py`, `tests/test_package_release.py`, `tests/test_release_audit.py`, `tests/test_setup_adapter.py`, `tests/test_v720_enhancements.py`, `tests/test_v721_enhancements.py`, `tests/test_v725_enhancements.py`, `tests/test_v732_improvements.py`, `tests/test_v733_improvements.py`, `tests/test_v734_improvements.py` | 案件独自テスト（例: `tests/test_<案件名>.py`）はそのまま維持する |
 
 ---
 

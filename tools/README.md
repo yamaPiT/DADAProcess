@@ -1,4 +1,4 @@
-<!-- UNIT-014 (既存: UNIT-016) / REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007 | v7.3.2: UNIT-009 (REQ-008) | v7.3.3: UNIT-009 (REQ-003, REQ-004, REQ-005, REQ-007, REQ-009) -->
+<!-- UNIT-014 (既存: UNIT-016) / REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007 | v7.3.2: UNIT-009 (REQ-008) | v7.3.3: UNIT-009 (REQ-003, REQ-004, REQ-005, REQ-007, REQ-009) | v7.3.4: UNIT-008 (REQ-006) -->
 # tools（決定論的検証・評価・監査・回帰・変換ツール群）
 
 `tools/` には、DADAプロセスの開発文書・ソースコード・エージェント定義・改訂影響・配布パッケージ・Office文書を**決定論的に検証・評価・監査・計測・変換**するスクリプトを配置しています。
@@ -44,7 +44,7 @@
 - **`--phase 4` 時の `report` と `SWP6` 文章品質の既定包含**: `--phase 4` 指定時は `--input` 省略時も `SWP6` 5〜6 章（`dada_check.py report` 相当）および `SWP6` 文章品質検査（`asdoq_lint` / `style_check`）を既定で統合検証します。除外したい場合のみ `--skip-report` を指定します（`--include-report` は Phase 4 以外での後方互換用）。
 - **版数確認（`--version`）と `--changed-ids auto`**: `--version` で `.agents/DADA_VERSION` の導入版数を `DADAProcess v<version>` 形式で表示します（不在・空時は `unknown`）。マイナ改訂時に `--changed-ids auto` を指定すると、`docs/process/last_phase_summary.md` の単一行 `変更セット:`（太字許容・範囲非展開）から `REQ-ID` / `UNIT-ID` を抽出し、明示 ID と重複排除マージして展開します（不在または有効 ID 0 件時は終了コード `2`）。
 - **`--target` 誤指定案内と `--input` / `--file` 共通化**: `--target` は `auto` / `program` / `agent` を受け付けます。誤ってファイルパスを `--target` に渡した場合は、`--input` の使用を案内して終了コード `2` を返します。単一ファイル指定は `--input` または共通エイリアス `--file` を使います。
-- **キャッシュと差分フォーカス**: `docs/process/.verify_cache.json` の SHA-256 キャッシュ（`slice_decision_cache` 複合キー含む）は既定 ON です（強制再検証は `--no-cache`、`--reuse-cache` 後方互換維持）。`--changed-ids` と `--focus-changed` で改訂範囲の指摘を優先表示でき、Major 全面リベース時は **`--scale major`** または **`--changed-ids all`** で凍結改変 High を抑止しつつ ID 欠落・省略・テスト減退のみ検査できます。
+- **キャッシュと差分フォーカス**: `docs/process/.verify_cache.json` の SHA-256 キャッシュ（`slice_decision_cache` 複合キー含む）は既定 ON です（強制再検証は `--no-cache`、`--reuse-cache` 後方互換維持）。`--pre-review`（既定 OFF）を指定すると、独立レビュー前の `解決済（再確認待ち）` の High のみを `要確認` 扱いとし `mode=pre-review` を明記します（`対応中`/`未対応`/`Open` は `High` 停止維持）。記入済み `TM101` が実在する場合は `--phase 2/3/4/all` へ自動連動します。`--changed-ids` と `--focus-changed` で改訂範囲の指摘を優先表示でき、Major 全面リベース時は **`--scale major`** または **`--changed-ids all`** で凍結改変 High を抑止しつつ ID 欠落・省略・テスト減退のみ検査できます。
 
 ```bash
 # 基本実行（既定 --decision auto・--decision-model gemini-decision-2・--target auto・キャッシュ ON）
@@ -129,6 +129,10 @@ python tools/setup_adapter.py generate --root . --client auto --summary
 
 # 人間の明示承認後に特定クライアント入口ファイルを上書き再同期
 python tools/setup_adapter.py generate --root . --client codex --force
+
+# 実ファイルを変更せず予定操作のみ確認／既存入口ファイルがあるクライアントのみ対象
+python tools/setup_adapter.py generate --root . --client auto --dry-run
+python tools/setup_adapter.py generate --root . --client all --existing-only
 ```
 
 ---
@@ -139,6 +143,7 @@ python tools/setup_adapter.py generate --root . --client codex --force
 
 ```bash
 python tools/agent_def_check.py all --summary
+python tools/agent_def_check.py all --skills-only --summary  # 従来型案件向け（skill/commandのみ）
 python tools/agent_def_check.py skill      # AGENTS.md上限(12,288B)・4原則・SKILL.md frontmatter・死リンク検査
 python tools/agent_def_check.py command    # 手順中のコマンド行と実スクリプト引数の整合検査
 python tools/agent_def_check.py unit       # SW205「成果物パス」実在・UNIT-ID記載検査
@@ -185,6 +190,7 @@ ASDoQ 6大品質特性と拡張違反例辞書 86 件（`tools/asdoq_dictionary.
 ```bash
 python tools/asdoq_lint.py --validate-dict
 python tools/asdoq_lint.py --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105
+python tools/asdoq_lint.py --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md --profile swp6 --phase 2
 python tools/asdoq_lint.py --file docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --decision-model gemini-decision-1
 python tools/asdoq_lint.py --target docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --decision off
 ```
