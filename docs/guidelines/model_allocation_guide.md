@@ -1,4 +1,4 @@
-<!-- UNIT-005 / REQ-001, REQ-002 | UNIT-011 / REQ-004, REQ-008 | v7.3.3: UNIT-007 (REQ-008) -->
+<!-- UNIT-005 / REQ-001, REQ-002 | UNIT-011 / REQ-004, REQ-008 | v7.3.3: UNIT-007 (REQ-008) | v7.3.5: UNIT-007 (REQ-002) -->
 
 # 全環境共通 モデル配分ガイドライン (Model Allocation Guide)
 
@@ -75,18 +75,16 @@ DADA プロセスで上位推論層から **軽量・高速層** へ作業を委
    - `python tools/dada_impact.py extract --ids <UNIT-ID>`
    - `python tools/dada_check.py status --open-only --summary`
 3. **`check_report.md` 確定前のレビュー並列起動禁止ガード**: `dada_verify.py` 実行と独立レビュー（`code-reviewer` / `test-reviewer` / 各フェーズレビュアー）を並列起動してはなりません。必ず `dada_verify.py` 完了による `docs/process/check_report.md` 確定を確認した後にレビュー役を起動し、旧レポート参照競合を防止します。
+4. **独立操作の 1 ターンバッチ実行指針（ターン削減 / v7.3.5）**: 相互依存のないファイル読込・検索・検証コマンドは複数ターンへ分割せず 1 ターンにまとめて並列発行し、履歴再送信に伴うトークン消費と待ち時間を削減します。重複する機械検証の連続呼び出しも `--reuse-cache` および文書単位部分キャッシュ（`doc_verify_cache`）で省略します。
 
 ---
 
-## 7. エージェント定義 多試行評価ハーネス 5 原則
+## 7. エージェント定義 多試行評価ハーネス 5 原則（正本参照）
 
-`EV-ID` の多試行評価（軽量・高速層での試行実行と上位推論層／`gemini-decision-2` による採点分担）では、`tools/eval_harness.py` に基づく以下 5 原則を遵守します（`docs/guidelines/agent_def_phase_addon.md`・`docs/guidelines/antigravity_adapter.md` と統一）。
+`EV-ID` の多試行評価（`tools/eval_harness.py`）では、以下 5 原則を遵守します。詳細手順・閾値・コマンド仕様の正本は **`docs/guidelines/agent_def_phase_addon.md`「評価ハーネス 5 原則」** を参照してください（SSOT 集約により重複記述を省略）。
 
-1. **`skip_existing` レジューム**: `--skip-existing` 指定時は既存の `eval_logs/` を保持し、正常採点済（`PASS` / `FAIL`）かつ定義ハッシュ一致の試行のみスキップします。`FAIL (harness_error)` と定義ハッシュ不一致の試行は自動再実行します。
-2. **EV 単位バッチ独立 Judge ＋ `gemini-decision-2` 0/1 ルーブリック 1 次採点（`ADR-002`）**: `--judge-mode decision2_first`（ほか `ev_batch` / `per_trial`）により、EV 単位の独立 Judge と `gemini-decision-2` による 0/1 ルーブリック 1 次採点を行います。`passed == 0` の観点が 1 件以上あれば即 `FAIL` を優先し、全観点合格かつ `score >= 0.85` で合格（`PASS`）、`score <= 0.15` で不合格（`FAIL`）、中間帯（`0.15 < score < 0.85`）のみ `needs_llm_judge` として上位推論層 Judge へ委譲します。
-3. **局所エラー保護 ＋ 最大 1 回リトライ**: ハーネス例外時はバッチ全体を中断せず、`--max-retries`（既定 `1`、範囲 `0〜1`）までリトライします。再失敗時は該当試行のみ `FAIL (harness_error)` として記録し、残試行を完走させます。
-4. **マルチターン長文連携**: `--max-output-chars` は既定 `16000`（最小 `8001`）とし、4,000 字前後での途中切断を禁止します。超過時は `--full-file-ref`（既定 `True`、超過時は自動切替で無効化不可）によりファイル全文参照へ自動切替します。
-5. **領域の物理分離**: `eval_logs/`（採点済み JSON 専用）と `eval_work/`（生応答・中間物専用）を必ず分離します（同一パス指定は終了コード `2` で停止、混入時は終了コード `1` で検知）。
-
-- **標準実行例（`SW205` 表 5-5 一致）**:
-  `python tools/eval_harness.py --cases docs/process/eval_cases.json --logs-dir eval_logs --work-dir eval_work --skip-existing --judge-mode decision2_first --summary`
+1. **`skip_existing` レジューム**: `--skip-existing` で正常採点済かつ定義ハッシュ一致の試行のみスキップし、`harness_error`・不一致試行は再実行する。
+2. **EV 単位バッチ独立 Judge ＋ 0/1 ルーブリック 1 次採点**: `--judge-mode decision2_first` を既定とし、中間帯のみ上位推論層 Judge へ委譲する。
+3. **局所エラー保護（最大 1 回リトライ）**: 例外時はバッチを止めず該当試行のみ `FAIL (harness_error)` と記録し完走する。
+4. **マルチターン長文連携**: 既定 `16000` 字（最小 `8001` 字）超過時は全文ファイル参照へ自動切替する。
+5. **領域物理分離**: `eval_logs/`（採点済み JSON 専用）と `eval_work/`（生応答・中間物専用）を分離する。

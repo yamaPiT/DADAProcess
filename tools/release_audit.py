@@ -12,7 +12,7 @@
     .bat / .ps1 / .exe）を Python 標準ライブラリのみで走査し、生機密値をマスクして
     監査レポートおよび終了コード（0/1/2）を返す安全監査ツール。
 対応機能ID（トレーサビリティ）：
-    UNIT-007 (REQ-005) / v7.3.2: UNIT-002 (REQ-001, REQ-004, REQ-007) / v7.3.4: UNIT-001 (REQ-001)
+    UNIT-007 (REQ-005) / v7.3.2: UNIT-002 (REQ-001, REQ-004, REQ-007) / v7.3.4: UNIT-001 (REQ-001) / v7.3.5: UNIT-004 (REQ-007)
 
 終了コード：
     0 = 違反なし（Git履歴走査未実施時の警告出力を含む）
@@ -951,6 +951,39 @@ def _scan_git_history(
     return True, commit_count
 
 
+GIT_DELETED_WARNING_LINE = (
+    "WARNING: Git削除状態走査は未実施です（Git不在またはWorktree制限により実行不能）。"
+)
+
+
+def _scan_git_deleted_files(root: Path) -> Tuple[bool, List[str]]:
+    """
+    関数名：_scan_git_deleted_files
+    戻り値：Tuple[bool, List[str]]（(実行成否, 追跡済み削除ファイルの相対パス一覧)）
+    引数：root - 監査対象ルートディレクトリ
+    関数の概要：
+        git status --porcelain から作業ツリー・インデックス上の削除（D）状態の追跡済みファイルを検知する。
+        Git 不在または Worktree 制限時は (False, []) を返す。
+    対応機能ID（トレーサビリティ）：v7.3.5 UNIT-004 (REQ-007)
+    """
+    rc, out, _ = _run_git_command(root, ["status", "--porcelain", "-uall"])
+    if rc != 0:
+        return False, []
+    deleted_paths: List[str] = []
+    for raw_line in out.splitlines():
+        if len(raw_line) < 4:
+            continue
+        xy = raw_line[:2]
+        if "D" not in xy:
+            continue
+        rel_entry = raw_line[3:].strip()
+        if " -> " in rel_entry:
+            rel_entry = rel_entry.split(" -> ", 1)[1].strip()
+        if rel_entry:
+            deleted_paths.append(rel_entry.replace("\\", "/"))
+    return True, sorted(set(deleted_paths))
+
+
 def _sanitize_root_display(root_path: Path) -> str:
     """
     関数名：_sanitize_root_display
@@ -989,11 +1022,26 @@ def audit_repository(
     warnings: List[str] = []
     scanned_files = 0
     history_scan_status = "skipped_not_requested"
+    deleted_scan_status = "skipped_not_requested"
     history_warning: Optional[str] = None
 
     # スコープに応じた走査の実行
     if scope == "all":
         scanned_files += _scan_directory_tree(root_path, [root_path], cfg, findings)
+        del_ok, deleted_files = _scan_git_deleted_files(root_path)
+        if del_ok:
+            deleted_scan_status = "executed"
+            for rel_del in deleted_files:
+                findings.append({
+                    "rule": "git_deleted_file",
+                    "severity": "High",
+                    "file": rel_del,
+                    "line": 0,
+                    "message": f"Git 追跡済みファイルが削除（D）状態です: {rel_del}",
+                })
+        else:
+            deleted_scan_status = "warning_unavailable"
+            warnings.append(GIT_DELETED_WARNING_LINE)
         hist_ok, _ = _scan_git_history(root_path, cfg, findings)
         if hist_ok:
             history_scan_status = "executed"
@@ -1014,6 +1062,20 @@ def audit_repository(
         )
 
     elif scope == "git-tracked":
+        del_ok, deleted_files = _scan_git_deleted_files(root_path)
+        if del_ok:
+            deleted_scan_status = "executed"
+            for rel_del in deleted_files:
+                findings.append({
+                    "rule": "git_deleted_file",
+                    "severity": "High",
+                    "file": rel_del,
+                    "line": 0,
+                    "message": f"Git 追跡済みファイルが削除（D）状態です: {rel_del}",
+                })
+        else:
+            deleted_scan_status = "warning_unavailable"
+            warnings.append(GIT_DELETED_WARNING_LINE)
         rc_ls, out_ls, _ = _run_git_command(root_path, ["ls-files", "-z"])
         if rc_ls == 0 and (root_path / ".git").exists():
             for rel_item in sorted(out_ls.split("\x00")):
@@ -1053,6 +1115,7 @@ def audit_repository(
         "scanned_files": scanned_files,
         "violation_count": len(findings),
         "history_scan_status": history_scan_status,
+        "deleted_scan_status": deleted_scan_status,
         "history_warning": history_warning,
         "warnings": warnings,
         "findings": findings,

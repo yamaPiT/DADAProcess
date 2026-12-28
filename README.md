@@ -1,4 +1,4 @@
-<!-- UNIT-014 (既存: UNIT-006) / REQ-001, REQ-002, REQ-006, REQ-008, REQ-009 | v7.3.2: UNIT-009 (REQ-008) -->
+<!-- UNIT-014 (既存: UNIT-006) / REQ-001, REQ-002, REQ-006, REQ-008, REQ-009 | v7.3.2: UNIT-009 (REQ-008) | v7.3.5: UNIT-009 (REQ-008) -->
 # DADA Process：開発文書を中心に置いたAI駆動開発プロセステンプレート
 
 ![GitHub release (latest by date)](https://img.shields.io/github/v/release/yamaPiT/DADAProcess?label=最新バージョン)
@@ -6,7 +6,7 @@
 
 **「AI に実装は任せても、何を作るかと最終的な良し悪しは人間が握る」**
 
-本リポジトリは **Google Antigravity App** を主対象に、**DADA（Document-and-Agent-Driven Agile）プロセス** を提供する開発テンプレートです。Codex / Claude Code / Grok Build（旧 Cursor） / GitHub Copilot でも利用できます。
+本リポジトリは **Google Antigravity App** を主対象に、**DADA（Document-and-Agent-Driven Agile）プロセス** を提供する開発テンプレートです（現行版数: **v7.3.5**）。Codex / Claude Code / Grok Build（旧 Cursor） / GitHub Copilot でも利用できます。
 
 ---
 
@@ -286,13 +286,13 @@ flowchart TD
 
 各工夫の狙いと効果の要約です。技術詳細・コマンド引数は [`docs/guidelines/dada_architecture_overview.md`](docs/guidelines/dada_architecture_overview.md) および [`tools/README.md`](tools/README.md) を参照してください。
 
-1. **Markdown 正本＋指示 1 つで Office / PDF 変換**: 開発中は軽量で差分管理しやすい `.md` で進め、納品や承認時だけ Word / Excel / PowerPoint / PDF へ変換・差分反映します（Mermaid 図も編集可能な図形へ変換）。
+1. **Markdown 正本＋指示 1 つで Office / PDF 変換**: 開発中は軽量で差分管理しやすい `.md` で進め、納品や承認時だけ Word / Excel / PowerPoint / PDF へ変換・差分反映します（Mermaid 図の編集可能図形化や、PDF コード枠のコピー選択性改善にも対応）。
 2. **文書目次・Office 書式・社内用語の会社標準化**: 企業テンプレートや自社辞書を差し込むだけで、Python 本体を編集せずに社内標準へ合わせられます。
-3. **意味・数値を保った AI-Slop 除去（`JP-Humanizer`）**: 推敲前後のスナップショット比較により、数値・ID・条件・否定極性を変えずに不自然な AI 文体と長大段落を整えます。
-4. **ASDoQ 6 大品質特性の三層ロードと図表規則**: 執筆時は簡潔なルール、通常レビューは軽量チェックリスト、厳密校正時のみフル版を読み込み、トークン消費と品質を両立します。
-5. **3 層ハイブリッド検証**: 決定論的解析と形態素解析で疑義箇所だけを絞り込み、`gemini-decision-2`（既定 `auto`）で誤検知を除いたうえで、メイン LLM が真の違反候補に集中します。
-6. **モデル役割配分と Antigravity アダプター分離**: ツール非依存のコア資産を守りつつ、仕様確定済みの定型実装は軽量層、設計・監査は上位層へ配分します（[`model_allocation_guide.md`](docs/guidelines/model_allocation_guide.md) / [`antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md)）。
-7. **マイナ改訂の最適化・多層デグレード防止**: 変更規模を 4 分岐で判定し、凍結範囲・欠番再利用・テスト減退を機械的に阻止します（サンプル実測で経過時間 49.8% 削減）。
+3. **意味・数値を保った日本語推敲（`JP-Humanizer`）**: 推敲前後のスナップショット比較により、数値・ID・条件・否定極性を変えずに不自然な AI 文体・長大段落・多義的接続表現を整えます。
+4. **人間の理解モデルと ASDoQ 6 大品質特性の三層ロード**: 認知心理学・国語学・マニュアル理論（ISO/IEC/IEEE 26514 / DITA・IEC/IEEE 82079-1 一般原則）を組み込んだ執筆・反証レビューと図表規則を三層で使い分け、分かりやすさとトークン消費を両立します。
+5. **3 層ハイブリッド検証と差分キャッシュ**: 決定論的解析・文書単位部分キャッシュ・変更範囲フォーカスで疑義箇所だけを絞り込み、`gemini-decision-2`（既定 `auto`）で誤検知を除いたうえで、メイン LLM が真の違反候補に集中します。
+6. **モデル役割配分と決定論分離・Antigravity アダプター分離**: ツール非依存のコア資産を守りつつ、仕様確定済みの定型実装は軽量層・設計監査は上位層へ配分し、モデル間で精度差が出る処理は決定論ツールへ責務分離します（[`model_allocation_guide.md`](docs/guidelines/model_allocation_guide.md) / [`antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md)）。
+7. **マイナ改訂の最適化・多層デグレード防止・リリース前監査**: 変更規模を 4 分岐で判定し、凍結範囲・欠番再利用・テスト減退・意図しない削除ファイル混入を機械的に阻止します（サンプル実測で経過時間 49.8% 削減）。
 
 ---
 
@@ -421,5 +421,6 @@ DADA プロセス（ワークスペースルール・スキル定義・ガイド
   - 逆瀬川（`@gyakuse`）『[生成AI以前と以後でエンジニアの文章はどう変わったのか](https://nyosegawa.com/posts/qiita-writing-before-after-ai/)』
   - 情報処理推進機構（IPA）『[ESPR Ver.2.0：組込みソフトウェア向け開発プロセスガイド](https://www.ipa.go.jp/archive/publish/secbooks20071119.html)』
   - Anthropic『[Building Effective Agents](https://www.anthropic.com/research/building-effective-agents)』 / IEEE Std 29148-2018
+  - 認知心理学（先行オーガナイザー・認知負荷理論）・国語学（情報構造・修飾語順・多義的接続表現の単義化）・ISO/IEC/IEEE 26514 / OASIS DITA / IEC/IEEE 82079-1（JIS Z 82079-1） / ミニマリズム理論（v7.3.5 執筆・レビュー基準として参照）
 - **外部パッケージ／API**: `tools/*.py`・`tests/*.py`・`tests_template/*.py` は Python 3.8 以降の標準ライブラリのみで基本動作します。任意導入する `janome` や Office ライブラリ、API（`gemini-decision-2`, `gemini-decision-1`, `context7`）には各提供元の規約が適用されます。
 - **リポジトリ名変更のお知らせ**: 本リポジトリは **`AntigravityTemplate`** から **`DADAProcess`** へ名称変更しました（`https://github.com/yamaPiT/DADAProcess`）。既存クローンは `git remote set-url origin https://github.com/yamaPiT/DADAProcess.git` で更新できます。

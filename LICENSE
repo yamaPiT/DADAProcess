@@ -47,8 +47,8 @@ DADAプロセス（DADAProcess）全体（ワークスペースルール・ス�
 [利用条件および改変（派生著作物）の明示]
 上記対象ファイルは、システム開発文書品質研究会（ASDoQ）が定める「システム開発文書品質研究会著作物取扱規則」および「ASDoQドキュメントライセンス（ADL 1.1）」に基づき許諾・提供されています。ADLの下で、著作権表示・ライセンス表示・改変履歴の明示を条件として、無償で自由な利用・複製・改変（翻案）・再配布が認められています（無保証での提供）。
 - `docs/guidelines/asdoq_model_markdown.md`（『システム開発文書品質モデル Ver. 2.0a-3』）は、公開されている原著作物『システム開発文書品質モデル Ver. 2.0a』を元に、一部改訂を加えたうえでAIエージェントによる読み込みに適したMarkdown形式へ変換・整形した派生著作物です。
-- `docs/guidelines/asdoq_checklist.md`（軽量チェックリスト）、`docs/guidelines/asdoq_writing_rules.md`（執筆ルール12箇条＋段落分割・サブ箇条書き展開・助詞保持ガイド）、`tools/asdoq_dictionary.json`（拡張違反例辞書：8カテゴリ・86件）、および `.agents/skills/asdoq-reviewer/`（6大品質特性別の専門レビュアー定義 `C1`〜`C6` を含む）は、原著作物『システム開発文書品質モデル Ver. 2.0a』（および上記改訂版 Ver. 2.0a-3）の品質特性・副特性体系を基に、DADAProcessプロジェクトがAIエージェントの執筆・反証駆動レビュー工程向けに抜粋・再構成・翻案した派生著作物です（原著作物そのものではありません）。
-- また、`tools/asdoq_dictionary.json`（v7.2.0 で頻出偽陽性5パターン抑止を反映）および `tools/asdoq_lint.py`（v7.2.0 で長大段落・1行詰め込み記述の構造検査・かぎ括弧引用マスクを追加、v7.2.1 で `--decision1 auto` 既定化と課金切れ・通信障害時の自動ローカルフォールバックを追加、v7.2.5 で Mermaid 図（`sequenceDiagram` / `flowchart`）のノード計数誤検知抑止ロジックを追加）には、報道・技術文書・公用文の一般表記原則（NHK、共同通信社、TC協会、JTF、JIS Z 8301、文化庁「公用文作成の考え方」）を参照してDADAProcessプロジェクトが独自に作成した正規表現パターン・構造検査ロジック・Before/After改善例を含みます（JSONスキーマおよびスクリプト連携構造は MIT License の下で提供されます）。
+- `docs/guidelines/asdoq_checklist.md`（軽量チェックリスト）、`docs/guidelines/asdoq_writing_rules.md`（執筆ルール12箇条＋段落分割・サブ箇条書き展開・助詞保持ガイド・v7.3.5 人間の理解モデル［認知心理学・国語学・マニュアルライティング 3 分野統合および多義的接続表現の単義化］）、`tools/asdoq_dictionary.json`（拡張違反例辞書：8カテゴリ・86件）、および `.agents/skills/asdoq-reviewer/`（6大品質特性別の専門レビュアー定義 `C1`〜`C6` を含む。v7.3.5 で各特性へ 3 分野統合および多義的接続表現の単義化反証観点を追加）は、原著作物『システム開発文書品質モデル Ver. 2.0a』（および上記改訂版 Ver. 2.0a-3）の品質特性・副特性体系を基に、DADAProcessプロジェクトがAIエージェントの執筆・反証駆動レビュー工程向けに抜粋・再構成・翻案した派生著作物です（原著作物そのものではありません）。
+- また、`tools/asdoq_dictionary.json`（v7.2.0 で頻出偽陽性5パターン抑止を反映）および `tools/asdoq_lint.py`（v7.2.0 で長大段落・1行詰め込み記述の構造検査・かぎ括弧引用マスクを追加、v7.2.1 で `--decision1 auto` 既定化と課金切れ・通信障害時の自動ローカルフォールバックを追加、v7.2.5 で Mermaid 図（`sequenceDiagram` / `flowchart`）のノード計数誤検知抑止ロジックを追加、v7.3.5 で親見出し導入文欠落ヒント検知 `missing_intro_sections` / `STRUCT-MISSING-INTRO` を追加）には、報道・技術文書・公用文の一般表記原則（NHK、共同通信社、TC協会、JTF、JIS Z 8301、文化庁「公用文作成の考え方」）を参照してDADAProcessプロジェクトが独自に作成した正規表現パターン・構造検査ロジック・Before/After改善例を含みます（JSONスキーマおよびスクリプト連携構造は MIT License の下で提供されます）。
 
 ------------------------------------------------------------------------------
 2. 日本語推敲スキル JP-Humanizer および style_check.py（原著作物: yomiyasu）
@@ -62,7 +62,7 @@ DADAプロセス（DADAProcess）全体（ワークスペースルール・ス�
 - 解説記事: https://zenn.dev/algoartis/articles/0b1c731881b25c
 - 著作権者: Copyright (c) 2026 Aiichiro Oga (nanaism / ALGO ARTIS Inc.)
 - ライセンス: MIT License（全文は `.agents/skills/JP-Humanizer/LICENSE.md` に収録）
-- 改変の明示: DADAプロセスおよびASDoQシステム開発文書品質モデル向けに独自拡張・再構築し、決定論的検証ツール（`tools/style_check.py`：v7.2.0 では長大段落・1行詰め込み記述の検出、表内縦棒保護、`verify` 不一致時の `snapshot` 再取得案内を追加）を加えた派生スキルであり、原著作物との混同を防ぐため名称を `JP-Humanizer` としています。
+- 改変の明示: DADAプロセスおよびASDoQシステム開発文書品質モデル向けに独自拡張・再構築し、決定論的検証ツール（`tools/style_check.py`：v7.2.0 では長大段落・1行詰め込み記述の検出、表内縦棒保護、`verify` 不一致時の `snapshot` 再取得案内を追加）を加えた派生スキルであり、原著作物との混同を防ぐため名称を `JP-Humanizer` としています。v7.3.5 ではミニマリズム・修飾語順（長→短）・旧情報→新情報・多義的接続表現の単義化の推敲観点を追加しています。
 
 ------------------------------------------------------------------------------
 3. 参考文献・開発プロセス・表記基準の出典（References）
@@ -76,10 +76,16 @@ DADAプロセス（DADAProcess）全体（ワークスペースルール・ス�
   Anthropic『Building Effective Agents』(https://www.anthropic.com/research/building-effective-agents)（`docs/guidelines/agent_design_principles.md`）
 - 要求仕様書章構成の参照規格:
   IEEE Std 29148-2018 (Systems and software engineering — Life cycle processes — Requirements engineering)（`docs/templates/IEEE29148_2018_SRS.md` はDADAProcessが独自に記述した日本語ひな形であり、規格本文の転載ではありません）
+- 認知心理学・論理構成の参照知見（v7.3.5 執筆・レビュー基準）:
+  David Ausubel（先行オーガナイザー）、John Sweller（認知負荷理論: Cognitive Load Theory／近接の原理・段階的開示・熟達化の逆転効果）、Barbara Minto（ピラミッド原則）
+- 国語学・日本語文章論の参照知見（v7.3.5 執筆・レビュー基準）:
+  情報構造（旧情報「は」→新情報「が」）、修飾語順（長→短）と左分岐係り受け整理（本多勝一『日本語の作文技術』等）、多義的接続表現の単義化（1 語 1 機能による認知負荷低減）
+- マニュアル／テクニカルライティングの参照規格・理論（v7.3.5 執筆・レビュー基準）:
+  ISO/IEC/IEEE 26514 (Systems and software engineering — Design and development of information for users)、OASIS DITA（Concept / Task / Reference 情報タイピング）、John M. Carroll（ミニマリズム理論）、IEC/IEEE 82079-1 / JIS Z 82079-1（使用情報作成の一般原則：安全情報の直前配置・操作と結果の分離）
 
 ------------------------------------------------------------------------------
 4. 外部オプションパッケージおよび外部APIについて（同梱なし）
 ------------------------------------------------------------------------------
-- 本リポジトリのPythonスクリプト（`tools/*.py`：`dada_metrics.py`, `dada_impact.py`, `dada_regression.py`, `dada_verify.py`, `dada_benchmark.py`, `dada_check.py`, `agent_def_check.py`, `asdoq_lint.py`, `style_check.py`, `office_io.py`, `export_skillset.py`, `package_release.py`, `eval_harness.py`, `release_audit.py`, `setup_adapter.py` 等）および自動テスト（`tests/*.py`, `tests_template/*.py`：標準 `unittest`）は、Python 3.8 以降の標準ライブラリのみで基本動作します（v7.3.3 まで新規の外部パッケージ同梱なし。既定 `--decision auto`［互換 `--decision1 auto`］は利用者が `GEMINI_API_KEY` を設定した場合のみ `gemini-decision-2`［互換 `gemini-decision-1`］を呼び出し、未設定時・課金切れ/障害時・`--decision off` 抑止時、および計測/影響解析/回帰検証/安全監査/入口生成/配布ZIP生成CLIは外部通信を行いません）。サードパーティ製ライブラリのソースコードやバイナリは同梱していません。
+- 本リポジトリのPythonスクリプト（`tools/*.py`：`dada_metrics.py`, `dada_impact.py`, `dada_regression.py`, `dada_verify.py`, `dada_benchmark.py`, `dada_check.py`, `agent_def_check.py`, `asdoq_lint.py`, `style_check.py`, `office_io.py`, `export_skillset.py`, `package_release.py`, `eval_harness.py`, `release_audit.py`, `setup_adapter.py` 等）および自動テスト（`tests/*.py`, `tests_template/*.py`：標準 `unittest`）は、Python 3.8 以降の標準ライブラリのみで基本動作します（v7.3.5 まで新規の外部パッケージ同梱なし。既定 `--decision auto`［互換 `--decision1 auto`］は利用者が `GEMINI_API_KEY` を設定した場合のみ `gemini-decision-2`［互換 `gemini-decision-1`］を呼び出し、未設定時・課金切れ/障害時・`--decision off` 抑止時、および計測/影響解析/回帰検証/安全監査/入口生成/配布ZIP生成CLIは外部通信を行いません）。サードパーティ製ライブラリのソースコードやバイナリは同梱していません。
 - 利用者が任意で `pip install` して使用する外部パッケージ（`janome`, `python-docx`, `openpyxl`, `python-pptx`, `pypdf`, `pdfplumber`, `reportlab`, `pillow`, `lxml` 等）については、導入時に各パッケージ固有のオープンソースライセンス（Apache-2.0, MIT, BSD, LGPL 等）が適用されます。
 - 利用者が任意でAPIキーを設定して利用する外部サービス（Google Gemini Decisions API `gemini-decision-2` / `gemini-decision-1`、Upstash `context7` MCP 等）については、各サービス提供者の利用規約および料金体系が適用されます。

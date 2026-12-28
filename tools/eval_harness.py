@@ -13,7 +13,7 @@
     最低基準・ベースライン緩和違反および eval_logs/ 混入検知、
     ならびに docs/process/eval_report.md 形式への集計表書き出しを提供する。
 対応機能ID（トレーサビリティ）：
-    UNIT-005 (REQ-004) / v7.3.3: UNIT-004 (REQ-007)
+    UNIT-005 (REQ-004) / v7.3.3: UNIT-004 (REQ-007) / v7.3.5: UNIT-005 (REQ-008)
 """
 
 from __future__ import annotations
@@ -468,9 +468,28 @@ def _normalize_rubric_results(
     return normalized
 
 
+def _strip_inline_markdown(text: str) -> str:
+    """
+    関数名：_strip_inline_markdown
+    戻り値：インライン Markdown 装飾記号を除去したテキスト（str）
+    引数：text (str) - 対象文字列
+    関数の概要：
+        バッククォート（`）・太字（** / __）・斜体（* / _）のインライン装飾を除去し、
+        決定論的アサーション照合での装飾ゆれ誤 Fail を防ぐ。
+    対応機能ID（トレーサビリティ）：v7.3.5 UNIT-005 (REQ-008)
+    """
+    out = re.sub(r"`([^`]+)`", r"\1", text)
+    out = re.sub(r"\*\*([^*]+)\*\*", r"\1", out)
+    out = re.sub(r"__([^_]+)__", r"\1", out)
+    out = re.sub(r"(?<!\*)\*([^*]+)\*(?!\*)", r"\1", out)
+    out = re.sub(r"(?<![A-Za-z0-9_])_([^_]+)_(?![A-Za-z0-9_])", r"\1", out)
+    return out
+
+
 def _deterministic_evaluate_text(
     case: Dict[str, Any],
     output_text: str,
+    strip_markdown: bool = False,
 ) -> Dict[str, Any]:
     """
     関数名：_deterministic_evaluate_text
@@ -478,13 +497,24 @@ def _deterministic_evaluate_text(
     引数：
         case (Dict[str, Any]) - 評価ケース定義
         output_text (str) - 対象試行の全文テキスト
+        strip_markdown (bool) - True のときインライン Markdown 装飾を除去して照合する
     関数の概要：
         required_elements の網羅と forbidden_elements の非混入を文字列照合で検証し、
         APIキー未設定時やローカルフォールバック時の決定論的採点結果を返す。
-    対応機能ID（トレーサビリティ）：UNIT-005 (REQ-004)
+    対応機能ID（トレーサビリティ）：UNIT-005 (REQ-004, REQ-008)
     """
-    missing_req = [str(elem) for elem in case.get("required_elements", []) if str(elem) not in output_text]
-    found_forb = [str(elem) for elem in case.get("forbidden_elements", []) if str(elem) in output_text]
+    use_strip = bool(strip_markdown or case.get("strip_markdown", False))
+    haystack = _strip_inline_markdown(output_text) if use_strip else output_text
+    missing_req = []
+    for elem in case.get("required_elements", []):
+        needle = _strip_inline_markdown(str(elem)) if use_strip else str(elem)
+        if needle not in haystack:
+            missing_req.append(str(elem))
+    found_forb = []
+    for elem in case.get("forbidden_elements", []):
+        needle = _strip_inline_markdown(str(elem)) if use_strip else str(elem)
+        if needle in haystack:
+            found_forb.append(str(elem))
 
     rubric = case.get("rubric", [])
     rubric_results: List[Dict[str, Any]] = []
@@ -633,7 +663,7 @@ def _invoke_judge_backend(
         client = RestDecision1Client(api_key=api_key)
         return _evaluate_with_decisions_client(client, payload, full_text)
 
-    return _deterministic_evaluate_text(case, full_text)
+    return _deterministic_evaluate_text(case, full_text, strip_markdown=bool(payload.get("strip_markdown", False)))
 
 
 def _apply_scoring_rules(
@@ -742,6 +772,7 @@ def _execute_single_trial(
     max_output_chars: int,
     max_retries: int,
     judge_backend: Any,
+    strip_markdown: bool = False,
 ) -> Dict[str, Any]:
     """
     関数名：_execute_single_trial
@@ -797,6 +828,7 @@ def _execute_single_trial(
                 "inline_output": None if use_file_ref else output_text,
                 "response_text": None if use_file_ref else output_text,
                 "full_file_ref": full_file_ref,
+                "strip_markdown": bool(strip_markdown or case.get("strip_markdown", False)),
             }
 
             raw_result = _invoke_judge_backend(judge_backend, payload, case, output_text)
@@ -1022,6 +1054,7 @@ def run_eval(
     full_file_ref: bool = True,
     baseline_path: Any = None,
     judge_backend: Any = None,
+    strip_markdown: bool = False,
 ) -> Dict[str, Any]:
     """
     関数名：run_eval
@@ -1136,6 +1169,7 @@ def run_eval(
                 max_output_chars=max_output_chars,
                 max_retries=max_retries,
                 judge_backend=judge_backend,
+                strip_markdown=strip_markdown,
             )
 
             # 採点済みJSONを eval_logs/ に直接書き出す（作業中間ファイルは作成しない）
@@ -1244,6 +1278,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=True,
         help="長文時のファイル全文参照自動切替（既定 True、16000文字超時は無効化不可）",
     )
+    parser.add_argument(
+        "--strip-markdown",
+        action="store_true",
+        default=False,
+        help="決定論的アサーション照合時にインライン Markdown 装飾（バッククォート・太字・斜体）を除去して照合する",
+    )
     parser.add_argument("--summary", action="store_true", help="1行サマリのみ標準出力へ表示")
     return parser
 
@@ -1273,6 +1313,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         max_retries=args.max_retries,
         full_file_ref=args.full_file_ref,
         baseline_path=args.baseline,
+        strip_markdown=args.strip_markdown,
     )
 
     if result.get("error"):

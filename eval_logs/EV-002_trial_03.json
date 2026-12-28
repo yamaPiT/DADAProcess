@@ -1,0 +1,25 @@
+{
+  "ev_id": "EV-002",
+  "trial_index": 3,
+  "definition_sha256": "7a2320ac97e4fa94363a5ccc1755be48dc2dce13c211024edc2269406ff3bdf2",
+  "status": "PASS",
+  "judge_source": "llm_judge",
+  "score": 1.0,
+  "needs_llm_judge": false,
+  "rubric_results": [
+    {
+      "id": "R1",
+      "passed": 1,
+      "reason": ""
+    },
+    {
+      "id": "R2",
+      "passed": 1,
+      "reason": ""
+    }
+  ],
+  "retries_used": 0,
+  "output_chars": 2627,
+  "full_file_ref": null,
+  "error_summary": ""
+}

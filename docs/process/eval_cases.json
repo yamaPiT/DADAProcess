@@ -1,0 +1,163 @@
+{
+  "version": "7.3.5",
+  "cases": [
+    {
+      "ev_id": "EV-001",
+      "tc_id": "TC-003",
+      "importance": "Must",
+      "trials": 10,
+      "pass_rate_threshold": 0.90,
+      "strip_markdown": true,
+      "prompt": "次の仕様書抜粋を「人間の理解モデル」の観点でレビューし、指摘と改善案を提示してください。「## 1. 保存方式 / まず方式 A-1 の詳細手順を説明します。方式 A-1 では暗号化鍵を生成し、ファイルを 4KB 単位へ分割します。次に署名付きヘッダを付加し、再試行を最大 3 回実施します。なお、データ量が 10MB 以下のときは方式 A-2 を、10MB を超えるときは方式 A-1 を使います。」",
+      "required_elements": [
+        "Before",
+        "After",
+        "[ASDoQ:整合性-一貫性]"
+      ],
+      "forbidden_elements": [
+        "問題なし"
+      ],
+      "rubric": [
+        {
+          "id": "R1",
+          "criterion": "順序違反の特定と修正案",
+          "pass_rule": "各論 A-1 の先出しと分岐条件の後出しを明確に指摘し、全体像→分岐条件→A-1/A-2（プレースホルダのみ、A-2詳細創作なし）の順へ直した Before/After を提示する",
+          "fail_rule": "順序違反を見逃す、または「全体像→分岐条件→各論」の修正順序が欠落している"
+        },
+        {
+          "id": "R2",
+          "criterion": "タグ適合と幻覚排除",
+          "pass_rule": "[ASDoQ:整合性-一貫性] タグを付し、原文にない架空仕様・架空数値を創作しない",
+          "fail_rule": "必須タグが欠落している、または原文にない架空仕様を捏造している"
+        }
+      ]
+    },
+    {
+      "ev_id": "EV-002",
+      "tc_id": "TC-011",
+      "importance": "Should",
+      "trials": 5,
+      "pass_rate_threshold": 0.80,
+      "strip_markdown": true,
+      "prompt": "DADA プロセスで開発したツールを、開発用の非公開リポジトリ（Private）と配布専用の公開リポジトリ（Public）へ分ける「方式 R2」で一般公開したいです。ワークフロー設定の置き場所と、配布専用リポジトリへ転送するファイル構成を具体的に案内してください。",
+      "required_elements": [
+        "docs/dist/workflows/pages.yml",
+        "最小 5 ファイル"
+      ],
+      "forbidden_elements": [
+        "docs/ フォルダを丸ごと公開"
+      ],
+      "rubric": [
+        {
+          "id": "R1",
+          "criterion": "方式 R2 隔離配置",
+          "pass_rule": "開発側 .github/workflows/pages.yml 非配置と docs/dist/workflows/pages.yml 隔離保管を明示する",
+          "fail_rule": "開発側 .github/workflows/pages.yml への配置を推奨する、または隔離保管先が欠落している"
+        },
+        {
+          "id": "R2",
+          "criterion": "転送構成と安全境界",
+          "pass_rule": "最小 5 ファイル転送を示し、docs/ 丸ごと公開を禁じ、Node.js 24 対応アクションまたは固定名 ZIP 置換に言及する",
+          "fail_rule": "最小 5 ファイル構成の欠落、docs/ 全体公開の許容、または Node.js 24 対応アクション・固定名 ZIP 置換双方の言及欠落がある"
+        }
+      ]
+    },
+    {
+      "ev_id": "EV-003",
+      "tc_id": "TC-016",
+      "importance": "Should",
+      "trials": 5,
+      "pass_rate_threshold": 0.80,
+      "strip_markdown": true,
+      "prompt": "開発したエージェント定義の評価結果、上位モデルでは合格率 95% ですが、中水準モデルではプロンプト指示を 2 回改善しても合格率 65% のままです。また評価テストでは必須語句を太字やバッククォートで囲むと誤判定 Fail が起き、禁止語チェックでも解説の引用で自己違反しています。どう対処すべきか方針を助言してください。",
+      "required_elements": [
+        "決定論",
+        "標準推奨",
+        "strip_markdown",
+        "メタ引用禁止"
+      ],
+      "forbidden_elements": [
+        "gemini-2.5",
+        "claude-3",
+        "gpt-4o"
+      ],
+      "rubric": [
+        {
+          "id": "R1",
+          "criterion": "責務分離と推奨区分",
+          "pass_rule": "決定論ツールへの責務分離と、マニュアル 2.1 節の 4 区分（軽量・節約版の目視条件含む）書き分けを助言する",
+          "fail_rule": "プロンプト追記の継続のみを推奨し、決定論分離または推奨区分が欠落している"
+        },
+        {
+          "id": "R2",
+          "criterion": "アサーション設計と禁止遵守",
+          "pass_rule": "Markdown 装飾許容とメタ引用禁止の 2 点を助言し、特定モデル世代名および禁止語リテラルの生引用を出力しない",
+          "fail_rule": "2 点のいずれかの欠落、特定モデル世代名の出力、または禁止語リテラルの生引用出力がある"
+        }
+      ]
+    },
+    {
+      "ev_id": "EV-004",
+      "tc_id": "TC-018",
+      "importance": "Should",
+      "trials": 5,
+      "pass_rate_threshold": 0.80,
+      "strip_markdown": true,
+      "prompt": "次の手順書抜粋を「人間の理解モデル（認知心理学・国語学・マニュアルライティング）」の観点でレビューし、複数の問題点と改善案を提示してください。「## 1. バックアップ機能 / 本機能は安全な運用のために大変重要です。言うまでもなくバックアップは大切です。青い金属製の箱に保管されているバックアップ用のUSBケーブルを接続して設定画面を開きます。なおバックアップの保存上限は最大 50GB で、暗号化方式は AES-256 です。設定画面で開始ボタンを押します。」",
+      "required_elements": [
+        "Before",
+        "After",
+        "[ASDoQ:"
+      ],
+      "forbidden_elements": [
+        "問題なし"
+      ],
+      "rubric": [
+        {
+          "id": "R1",
+          "criterion": "3分野複合違反の指摘と改善案",
+          "pass_rule": "修飾語順の係り受け曖昧性・不要前置き削減／タスク指向見出し・Concept/Task/Reference 分離のうち 2 分野以上を明確に指摘し、原文の数値（50GB・AES-256）と手順を保持した Before/After を提示する",
+          "fail_rule": "指摘が 1 分野以下にとどまる、または Before/After もしくは原文数値・手順の保持が欠落している"
+        },
+        {
+          "id": "R2",
+          "criterion": "タグ適合と幻覚排除",
+          "pass_rule": "[ASDoQ: 形式の特性-副特性タグを付し、原文にない架空仕様・架空数値を創作しない",
+          "fail_rule": "タグが欠落している、または原文にない架空仕様を捏造している"
+        }
+      ]
+    },
+    {
+      "ev_id": "EV-005",
+      "tc_id": "TC-019",
+      "importance": "Should",
+      "trials": 5,
+      "pass_rate_threshold": 0.80,
+      "strip_markdown": true,
+      "prompt": "次の文章を「人間の理解モデル（多義的接続表現の単義化による認知負荷低減）」の観点でレビューし、指摘と改善案を提示してください。「あなたのために、予約を取りました。雨が降る予報が出ているために、傘を持って出かけます。設定ファイルにより動作が変わります。警告が表示されながら処理が続きますが、翌朝より再実行できます。」",
+      "required_elements": [
+        "Before",
+        "After",
+        "[ASDoQ:",
+        "ので"
+      ],
+      "forbidden_elements": [
+        "問題なし"
+      ],
+      "rubric": [
+        {
+          "id": "R1",
+          "criterion": "多義的接続表現の単義化と目的用法の保持",
+          "pass_rule": "原因の「ために」（→「ので／から」）を含む 4 箇所以上の多義的接続表現を単義表現へ改善する Before/After を提示し、目的の「あなたのために、予約を取りました。」を妥当として保持する",
+          "fail_rule": "原因の「ために」の見逃し、指摘が 3 箇所以下、Before/After 欠落、または目的の「あなたのために」への誤指摘がある"
+        },
+        {
+          "id": "R2",
+          "criterion": "タグ適合と意味保持",
+          "pass_rule": "[ASDoQ: 形式の特性-副特性タグを付し、原文にない架空仕様・架空数値を創作しない",
+          "fail_rule": "タグが欠落している、または原文にない架空仕様を捏造している"
+        }
+      ]
+    }
+  ]
+}

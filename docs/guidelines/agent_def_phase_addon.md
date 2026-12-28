@@ -25,8 +25,8 @@ Phase 0 で「エージェント定義」と判定された場合のみ読み込
 - 全 `EV-ID` を定義回数試行し（独立会話採点、1回試行・閾値緩和禁止）、`docs/process/eval_report.md` と `SWP6` 5.3節へ記録し、ゲート報告に一貫性・評価の2行を追加する。
 - **大規模評価のステージ分割と段階追記・中断復帰**: `EV-ID` やユニット数が多くクオータ制限に達しやすい場合は、`docs/guidelines/antigravity_adapter.md` 第4節に準じて 3〜5 ケース単位のステージ分割で多試行評価を実行し、ステージ完了ごとに `docs/process/eval_report.md` と `docs/process/impl_progress.md` へ結果を段階追記する。中断復帰時は記録済みの `EV-ID` 行以降から未完了ステージのみを再開する（1回試行禁止および合格率閾値緩和の禁止は変更しない）。
 
-### 評価ハーネス 5 原則（`tools/eval_harness.py` 運用基準）
-多試行評価を実行・運用する際は、クオータ消費の最適化・耐障害性・採点再現性を確保するため、以下の 5 原則を厳守する（`docs/guidelines/model_allocation_guide.md`・`docs/guidelines/antigravity_adapter.md` と統一基準）。
+### 評価ハーネス 5 原則（正本 / `tools/eval_harness.py` 運用基準）
+多試行評価を実行・運用する際は、クオータ消費の最適化・耐障害性・採点再現性を確保するため、以下の 5 原則を厳守する（`model_allocation_guide.md`・`antigravity_adapter.md` は本節を正本参照する）。
 
 1. **`skip_existing` レジューム**: `--skip-existing` により既存の `eval_logs/` ログを消去せず保持し、正常採点済（`PASS` / `FAIL`）かつ評価ケース定義 SHA-256 ハッシュが一致する `EV-ID`・試行番号のみをスキップする。`FAIL (harness_error)`、未完了試行、および定義ハッシュ不一致の試行は自動で再実行する。
 2. **EV 単位バッチ独立 Judge ＋ `gemini-decision-2` 0/1 ルーブリック 1 次採点（`ADR-002`）**: `--judge-mode`（既定 `decision2_first`、ほか `ev_batch` / `per_trial`）を用い、1 `EV-ID` あたり 1 回のバッチ独立 Judge と `gemini-decision-2` による 0/1 ルーブリック 1 次採点を行う。`rubric_results` に `passed == 0` の観点が 1 件以上ある場合は `score` 値に関わらず即 `FAIL`（`0`）を優先し、全観点合格かつ `score >= 0.85` で合格（`PASS`）、`score <= 0.15` で不合格（`FAIL`）、中間帯（`0.15 < score < 0.85`）のみ `needs_llm_judge` として独立会話の上位推論層 Judge へ委譲する。
@@ -41,4 +41,7 @@ Phase 0 で「エージェント定義」と判定された場合のみ読み込
 - **評価ログ JSON の永続保存義務**: 採点済み評価ログ JSON は一時スクラッチ領域に放置せず、必ずリポジトリ永続領域（既定 `eval_logs/` または `docs/process/eval_logs/`）へ保存し、`tools/eval_harness.py` の再集計で同一結果が再現できることを Phase 4 完了条件とする。
 - **`## 未達への対応記録` の自動非破壊保持**: `tools/eval_harness.py` は既存 `eval_report.md` の `## 未達への対応記録` から非空履歴行（`（なし）` 除外）を自動保持し、新規未達行のみ重複なく追記する。過去の未達・改善証跡を手動削除してはならない。
 - **決定論アサーションと独立 Judge の役割分担**: 決定論アサーションはフィクスチャ実態と整合する同義表現を許容して過剰制約を避け、意味的な厳格判定は独立 Judge と役割分担する。
+- **決定論アサーション設計 2 原則（汎用アンチパターン防止 / v7.3.5）**:
+  1. **Markdown 装飾を許容する設計**: 応答内のバッククォート・太字・斜体装飾で正規表現や文字列照合が誤 Fail しないよう、`tools/eval_harness.py --strip-markdown`（またはケース JSON の `strip_markdown: true`）等の装飾許容設計を採用する。
+  2. **禁止語チェック時のメタ引用禁止明記**: 禁止語検査を設けるスキルには、解説・注意書きの目的であっても禁止語リテラルそのものを応答本文へ転記しない「メタ引用禁止」を必ず明記する。
 - **中水準（標準）モデル安定化 5 パターン**: Phase 3〜4 の設計・実装では `docs/guidelines/agent_design_principles.md` 第 5.1 節の 5 パターン（対応表直書き・中間 JSON 引き継ぎ・補助検算＋SHA-256・視覚グリッド 3 行メモ＋自己矛盾 1 回＋目視 2 点・入口補完＋出口検知）を参照し、中水準モデルでも品質が安定再現できる構造とする。

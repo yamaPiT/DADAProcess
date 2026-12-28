@@ -94,6 +94,14 @@ Phase 5 人間評価で発見された不具合の改修（Hotfix / Minor）を�
 4. **進捗・引継ファイル更新**: `docs/process/impl_progress.md` と `docs/process/last_phase_summary.md` を最新化する。
 5. **検証 CLI 5 本の実行**: `tools/style_check.py`、`tools/dada_verify.py`、`tools/dada_check.py`、`tools/agent_def_check.py`（**エージェント定義時のみ**）、`tools/dada_regression.py snapshot` を実行し異常 0 件とベースライン最新化を確認する。
 
+### 7.3 検収〜リリース直前チェックリストと追補レビュー記録様式（v7.3.5）
+- **検収承認〜リリース直前チェックリスト（正本参照）**: 文書クローズ同期・`git status --short` での意図しない削除（`D`）検知・最終監査確認の正本は [phase5_evaluation_guide.md](../process/phase5_evaluation_guide.md) 第 5 節を参照すること（SSOT 集約）。
+- **同一改訂サイクル内の追補レビュー追記様式（`REV101`）**: 1 回の改訂サイクル内で追加要求や追補レビューが発生した場合は、既存指摘 ID を上書き・欠番再利用せず、`R-ADD-001` 形式の連番で `REV101_*.md` 末尾へ追記する。
+
+| 指摘ID | 発生日 | 対象ドキュメント・箇所 | 指摘内容（追補） | 対応結果・修正内容 | ステータス |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| R-ADD-001 | YYYY-MM-DD | （追補対象・節） | （`[ASDoQ:特性-副特性]` / `❌ Before` / `✅ After`） | （作成役は `解決済（再確認待ち）` 止め） | Open / 解決済（再確認待ち） / Closed |
+
 ## 8. 要件原点クリーンリビルド手順（`IMP-001` / v7.3.4）
 
 既存の `SW105` を要件原点として、コードや設計を白紙から再構築する場合は、以下の手順で保全と初期化を行う。
