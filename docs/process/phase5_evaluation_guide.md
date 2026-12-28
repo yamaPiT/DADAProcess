@@ -69,3 +69,20 @@ Phase 5 の人間評価でバグや仕様差異が報告された際、AI（`pro
 - **`REV101` / `BUG101` の状態遷移・`Closed` 責任者**: 作成役は `解決済（再確認待ち）` までの更新に留め、レビュー役が再確認合格時に `Closed` へ更新します。書込不可の外部レビュー環境では、レビュー役の承認コメントを根拠リンク付きで記録表へ追記します。
 - **`SWP6` 6.2 節 `Conditional Pass`（`条件付きPass` 許容）**: 自動区分および評価区分の必須テストが全件 Pass し、かつ必須の **「残る条件」欄** が非空（実機確認待ち・外部アカウント確認待ち）である場合に限り `判定: Conditional Pass`（`条件付きPass` 許容）を設定できます。
 - **配布公開時の開発用 `README.md` 誘導リンク**: 開発した案件リポジトリのルート `README.md` を整える際、非エンジニア向け公開ページ URL がある場合は冒頭 1 行目に誘導リンクを置いてください（詳細は [agent_distribution_guide.md](../guidelines/agent_distribution_guide.md) を参照）。
+
+---
+
+## 5. 検収承認〜リリース直前チェックリスト（正本 / v7.3.5）
+
+Phase 5 検収承認後、コミット・タグ作成・配布公開へ進む直前に以下をすべて確認します（改訂サイクル内の追補レビュー様式は [revision_guide.md](../guidelines/revision_guide.md) を参照）。
+
+1. **文書クローズ同期**:
+   - `SWP6` の承認状態（`報告書承認済` 等）・版数・総合判定が最終結果と一致している。
+   - `docs/process/impl_progress.md` の全 `UNIT-ID`・`TC-ID` が最終結果へ更新されている。
+   - `docs/process/last_phase_summary.md` が完了状態と最終検証要約へ更新されている。
+2. **意図しない追跡済みファイル削除（`D`）の検知**:
+   - コミット前に `git status --short`（および `python -B tools/release_audit.py --root . --scope all --summary`）を実行し、検証時の一時ファイル掃除等で追跡済みファイルが誤って削除（` D` / `D `）状態になっていないことを確認する。
+   - Worktree 制限で `git status` が取得できない場合は `deleted_scan_status="warning_unavailable"` 警告を確認し、メインリポジトリ側で再確認する。
+3. **配布・最終監査確認**:
+   - 方式 R2 採用時は開発用 Private 側の `.github/workflows/` に `pages.yml` が置かれていないことを確認する（`docs/dist/workflows/pages.yml` 隔離保管）。
+   - 版数ファイル（`.agents/DADA_VERSION` 等）、`README.md`、更新履歴、およびマニュアル PDF の版数が一致している。

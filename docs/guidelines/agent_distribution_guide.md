@@ -1,7 +1,17 @@
-<!-- UNIT-012 / REQ-005, REQ-006 | v7.3.2: UNIT-009 (REQ-002, REQ-003, REQ-007, REQ-008) | v7.3.3: UNIT-009 (REQ-009, REQ-010) -->
+<!-- UNIT-012 / REQ-005, REQ-006 | v7.3.2: UNIT-009 (REQ-002, REQ-003, REQ-007, REQ-008) | v7.3.3: UNIT-009 (REQ-009, REQ-010) | v7.3.5: UNIT-007 (REQ-002), UNIT-008 (REQ-004, REQ-005) -->
 # エージェント・開発成果の配布標準ガイド（開発者・非エンジニア両対応）
 
 本ガイドは、DADA プロセスで開発したプログラムやエージェント定義を、開発リポジトリから安全に切り出して配布するための**開発者向け標準手順書**です（**実際に開発が終わって配布する成果物 ZIP には含まれません**）。
+
+**目的別ジャンプ目次**
+
+| やりたいこと | 読むべき章 |
+| :--- | :--- |
+| チャット文だけで最短公開する（Step 1〜6） | 第 1 章 |
+| 配布用・開発用の分離理由と個人情報 4 項目を確認する | 第 2 章 |
+| 限定配布（P1）と一般公開（P2）・方式 R2 を比較する | 第 3 章 |
+| 配布先での動かし方・CLI / SDK 例を確認する | 第 4 章 |
+| ZIP 以外の取り出し手段・手動オプションを確認する | 第 5 章・付録 A / B |
 
 > [!TIP]
 > **このガイドを最初から全部読む必要はありません。**
@@ -80,7 +90,8 @@ flowchart LR
      第 3 章（6 ステップ構成・ターミナル起動の独立・コピー＆ペースト＋Enter 案内）、
      第 4 章「<ツール名>の基本的な使い方」（作業フォルダ相対パス省略説明・GUI / プログラム起動手順、
      および管理者付録の CLI・SDK）、個人情報保護 4 項目を含めたうえで、
-     コマンドやコピペ用チャット例文はトップレベルのコードブロックで記述して
+     コピー＆ペースト対象（コマンドやチャット例文）のみトップレベルのコードブロックで記述し
+     （手順図解・画面遷移・フォルダ構成は Markdown 表または Mermaid 図・画像で記述）、
      tools/office_io.py で docs/dist/manual.pdf へ PDF 変換する
      （PDF 上で薄灰色背景・枠線付きボックスとして強調表示される。長いコマンド行は 75〜80 桁で折り返す）
 3. 構成 Z2 の場合のみ:
@@ -88,8 +99,11 @@ flowchart LR
      release_config.example.json を docs/dist/ へコピーし、案件向けに調整する
      （release_config.example.json は docs/dist/release_config.json として保存）
 4. パターン P2（一般公開）の場合のみ:
-   - docs/templates/dist/workflows/release.yml と pages.yml を .github/workflows/ へ作成する
-     （pages.yml は site/ と最新マニュアル PDF のみ公開し、/docs 丸ごと公開は厳禁）
+   - 公開方式 R1 のとき: docs/templates/dist/workflows/release.yml と pages.yml を .github/workflows/ へ作成する
+   - 公開方式 R2（開発 Private ＋ 配布 Public・推奨）のとき: 開発用 Private リポジトリの .github/workflows/ に
+     pages.yml を置かず（HTTP 404 失敗防止）、docs/dist/workflows/pages.yml へ隔離保管し Public 配布リポジトリへ転送する
+     （pages.yml は Node.js 24 対応アクション版数を採用し、ステージング時の _site/index.html 内にある相対リンクを
+     FIXED_ZIP_NAME の固定名 ZIP リリース直リンクへ自動置換する。/docs 丸ごと公開は厳禁）
    - docs/templates/dist/site/index.html を site/index.html へコピーして案件向けに書き換える
      （禁止開発用語 8 語: GitHub・リポジトリ・クローン・ブランチ・PR・コミット・マージ・Actions を
      コメント内も含め 0 件にする）
@@ -177,9 +191,9 @@ GitHub（origin）へプッシュしてください。
   - **GitHub 画面から手動起動**: リポジトリ画面の **`Actions`** タブ → 左側の `Release Package` → 右側の **`Run workflow`** ボタンを押す（必要に応じて `release_tag` を入力）。
   - **改訂時の注意**: 既存タグは再利用せず、必ず新しいバージョン番号を付けてください。固定名 ZIP（`*_latest.zip`）と公開 URL は変わらないため、利用者への URL 再案内は不要です。
   - **方式 R2（配布専用 Public リポジトリ）でのバージョンアップ標準手順**:
-    - Private 開発リポジトリから Public 配布専用リポジトリへ転送する最小 5 ファイルを厳守し、配布専用リポジトリ直下 `README.md` は `docs/dist/README_DIST.md` の先頭へ「公開ページ誘導リンク 1 行」を付与します。
+    - 開発用 Private リポジトリの `.github/workflows/` には `pages.yml` を配置せず（Pages 未設定による HTTP 404 失敗の防止）、**`docs/dist/workflows/pages.yml` へ隔離保管**したうえで配布専用 Public リポジトリへ最小 5 ファイルのみ転送します。配布専用リポジトリ直下 `README.md` は `docs/dist/README_DIST.md` の先頭へ「公開ページ誘導リンク 1 行」を付与します。
     - 最小 5 ファイル転送チェックリスト:
-      1. `.github/workflows/pages.yml`
+      1. `.github/workflows/pages.yml`（開発側の `docs/dist/workflows/pages.yml` から Public 配布側へ配置。Node.js 24 対応アクション版数を採用し、ステージング時 `_site/index.html` の `./downloads/app_latest.zip` を `FIXED_ZIP_NAME` で固定名 ZIP リリース直リンクへ自動置換する）
       2. `LICENSE`（配布用 `LICENSE_DIST.txt` から配置）
       3. `README.md`（`docs/dist/README_DIST.md` 先頭に公開ページ誘導リンク 1 行を付与）
       4. `docs/dist/manual.pdf`（事前検査済み）
@@ -396,13 +410,16 @@ python tools/package_release.py --root . --output dist/my_agent_v1.0.0.zip \
   --require-manual --forbid-unsigned-scripts --audit
 ```
 
-```text
-my_agent_release.zip（解凍後のフォルダ直下・構成 Z2 の例）
-├── README.md                    <- docs/dist/README_DIST.md から自動配置
-├── LICENSE                      <- docs/dist/LICENSE_DIST.txt から自動配置
-├── AGENTS.md                    <- docs/dist/AGENTS_DIST.md から --map 配置
-├── CLAUDE.md                    <- docs/dist/CLAUDE_DIST.md から --map 配置
-├── .cursor/rules/app.mdc        <- docs/dist/cursor_rules.mdc から --map 配置
-├── .agents/skills/<作成スキル>/ <- 正本スキル（入口ファイルからここを参照）
-└── manual.pdf                   <- 公開用マニュアル PDF
-```
+**表A-2：解凍後のフォルダ直下構成（構成 Z2 の例）**
+
+| パス | 配置元 | 備考 |
+| :--- | :--- | :--- |
+| `README.md` | `docs/dist/README_DIST.md` | 自動配置 |
+| `LICENSE` | `docs/dist/LICENSE_DIST.txt` | 自動配置 |
+| `AGENTS.md` | `docs/dist/AGENTS_DIST.md` | `--map` 配置 |
+| `CLAUDE.md` | `docs/dist/CLAUDE_DIST.md` | `--map` 配置 |
+| `.cursor/rules/app.mdc` | `docs/dist/cursor_rules.mdc` | `--map` 配置 |
+| `.agents/skills/<作成スキル>/` | 正本スキル | 入口ファイルから参照 |
+| `manual.pdf` | 公開用マニュアル PDF | `--require-manual` 検証対象 |
+
+※ 利用者向けマニュアルでは、コピー＆ペースト対象以外の構成説明や手順図解にコードブロックを使わず、上表のように Markdown 表または Mermaid 図・画像を使用します。

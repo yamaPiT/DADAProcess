@@ -13,7 +13,7 @@
     複合 SHA-256 スライスキャッシュ）構造化判定・閾値フィルタリング・CLI制御、
     および6大品質特性別専門レビュアー定義の構造検証関数を提供する。
 対応機能ID（トレーサビリティ）：
-    UNIT-001 (REQ-001, REQ-002) / v7.3.2: UNIT-004 (REQ-005) / v7.3.4: UNIT-004 (REQ-004)
+    UNIT-001 (REQ-001, REQ-002) / v7.3.2: UNIT-004 (REQ-005) / v7.3.4: UNIT-004 (REQ-004) / v7.3.5: UNIT-001 (REQ-001)
 """
 
 from __future__ import annotations
@@ -34,6 +34,28 @@ from typing import Any, Dict, List, Optional, Tuple
 # ---------------------------------------------------------------------------
 # 定数定義（データ定義コメント付き）
 # ---------------------------------------------------------------------------
+
+# 親見出し導入文欠落ヒント検知の固定章節除外キーワード（v7.3.5 UNIT-001 / SW205 表12 確定一覧）
+MISSING_INTRO_EXCLUDED_HEADINGS: Tuple[str, ...] = (
+    "概要",
+    "システム全体構成",
+    "システム構成",
+    "制約条件と前提事項",
+    "機能要求",
+    "外部インタフェース要求",
+    "非機能要求",
+    "テストの概要と目的",
+    "テスト環境とシステム構成",
+    "テスト方針",
+    "テストシナリオと項目詳細",
+    "テスト実行結果",
+    "総合判定と不具合報告",
+    "ソフトウェア構成",
+    "制御方式",
+    "機能ユニット詳細",
+    "その他・特記事項",
+    "目次",
+)
 
 # 既定の標準拡張違反例辞書ファイルパス（リポジトリルート基準）
 DEFAULT_DICT_REL_PATH = Path("tools/asdoq_dictionary.json")
@@ -1091,6 +1113,43 @@ def _build_cross_reference(
                 "sentence_count": sentence_count,
             })
 
+    # 親見出し ## 直下に導入要素が0行のまま子見出し ### が2個以上連続する箇所を抽出（v7.3.5 UNIT-001）
+    missing_intro_sections: List[Dict[str, Any]] = []
+    in_swp6_p2_placeholder = False
+    for h_idx, h in enumerate(headings_info):
+        if skip_swp6_report_placeholders:
+            if h["level"] == 2:
+                in_swp6_p2_placeholder = bool(re.match(r"^(?:5|6)(?:\.|\s|$)", h["title"]))
+            if in_swp6_p2_placeholder:
+                continue
+        if h["level"] != 2:
+            continue
+        title_norm = re.sub(r"^\d+(?:\.\d+)*[\.\s　]*", "", h["title"]).strip()
+        if any(ex in h["title"] or ex in title_norm for ex in MISSING_INTRO_EXCLUDED_HEADINGS):
+            continue
+        start_i = h["index"] + 1
+        end_i = headings_info[h_idx + 1]["index"] if h_idx + 1 < len(headings_info) else len(lines)
+        intro_lines = [
+            lines[j].strip()
+            for j in range(start_i, end_i)
+            if line_types[j] == "prose" and lines[j].strip()
+        ]
+        if intro_lines:
+            continue
+        direct_h3_count = 0
+        for j in range(h_idx + 1, len(headings_info)):
+            sub_h = headings_info[j]
+            if sub_h["level"] <= 2:
+                break
+            if sub_h["level"] == 3:
+                direct_h3_count += 1
+        if direct_h3_count >= 2:
+            missing_intro_sections.append({
+                "line": h["line"],
+                "heading": h["title"],
+                "child_count": direct_h3_count,
+            })
+
     # 境界条件付き図表参照突合（「表現1」「代表2」「設計図10%」等の誤一致・外部文書修飾参照を抑止 / v7.3.4 UNIT-004）
     prose_no_inline = re.sub(r"`[^`]+`", "", prose_only_text)
     prose_for_refs = re.sub(
@@ -1136,6 +1195,7 @@ def _build_cross_reference(
 
     heading_figure_table_check = {
         "sparse_sections": sparse_sections,
+        "missing_intro_sections": missing_intro_sections,
         "defined_figures": sorted(defined_figures),
         "defined_tables": sorted(defined_tables),
         "missing_figure_definitions": [f"図{n}" for n in missing_figure_defs],
@@ -1566,6 +1626,24 @@ def analyze_document_layer0(
                     f"分割図の接続ラベル `[{iso_conn['connection']}]` が1つの図内にしか出現していません。"
                     "前後の図で対になる接続ラベルを配置してください。"
                     "（❌ Before: 片方の図のみ [接続1] がある / ✅ After: 分割前後の図に [接続1] をペア配置する）"
+                ),
+            })
+
+    if not target_char or target_char == "C3_consistency":
+        for mi_item in hf.get("missing_intro_sections", []):
+            raw_findings.append({
+                "rule_id": "STRUCT-MISSING-INTRO",
+                "line": mi_item["line"],
+                "category": "7",
+                "asdoq_characteristic": "C3_consistency",
+                "sub_characteristic": "3.2 一貫性",
+                "asdoq_label": "[ASDoQ:整合性-一貫性]",
+                "severity": "要確認",
+                "matched": f"## {mi_item['heading']} (子見出し {mi_item['child_count']} 件)",
+                "hint": (
+                    "親見出し直下に導入文がないまま子見出しが 2 件以上連続しています。"
+                    "全体像・目的・分岐条件の概要を 1〜2 文置いてから各論へ入ってください。"
+                    "（❌ Before: 親見出し直後にいきなり各論 ### を並べる / ✅ After: 親見出し直下に全体像・分岐条件の概要文を配置する）"
                 ),
             })
 

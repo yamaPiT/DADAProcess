@@ -1,4 +1,4 @@
-<!-- UNIT-013 (既存: UNIT-014 / UNIT-004) / REQ-007, REQ-005, REQ-006 | v7.3.2: UNIT-009 (REQ-003) | v7.3.3: UNIT-007 (REQ-002, REQ-005, REQ-010) | v7.3.4: UNIT-007 (REQ-006) -->
+<!-- UNIT-013 (既存: UNIT-014 / UNIT-004) / REQ-007, REQ-005, REQ-006 | v7.3.2: UNIT-009 (REQ-003) | v7.3.3: UNIT-007 (REQ-002, REQ-005, REQ-010) | v7.3.4: UNIT-007 (REQ-006) | v7.3.5: UNIT-009 (REQ-008) -->
 
 # 既存案件リポジトリ向け DADA アップグレードガイド
 
@@ -92,7 +92,7 @@ AI エージェントは、新版 DADAProcess から以下の DADA 本体資産�
 | **DADA 標準スキル 17 本** | `.agents/skills/architect/`, `architecture-reviewer/`, `asdoq-reviewer/`, `code-reviewer/`, `context-reset/`, `context7-mcp/`, `dada-check/`, `dada-process/`, `document-writer/`, `JP-Humanizer/`, `office-document/`, `programmer/`, `requirements-engineer/`, `requirements-reviewer/`, `test-engineer/`, `test-reviewer/`, `unit-test-generator/` | 案件独自スキル（`.agents/skills/<案件スキル>/`）には触れない |
 | **DADA 標準ツール 17 ファイル** | `tools/agent_def_check.py`, `tools/asdoq_dictionary.json`, `tools/asdoq_lint.py`, `tools/dada_benchmark.py`, `tools/dada_check.py`, `tools/dada_impact.py`, `tools/dada_metrics.py`, `tools/dada_regression.py`, `tools/dada_verify.py`, `tools/eval_harness.py`, `tools/export_skillset.py`, `tools/office_io.py`, `tools/package_release.py`, `tools/release_audit.py`, `tools/setup_adapter.py`, `tools/style_check.py`, `tools/README.md` | 案件独自ツール（`tools/<独自スクリプト>.py`）には触れない |
 | **ガイドライン・テンプレート・例** | `docs/guidelines/`, `docs/templates/`, `docs/examples/` | 全体設計・配布標準・他ツール導入ガイド（`docs/guidelines/dada_architecture_overview.md`, `docs/guidelines/agent_distribution_guide.md`, `docs/guidelines/multi_tool_setup_guide.md`）、`docs/templates/TM101_トレーサビリティマトリクス.md`、および `docs/templates/dist/` の配布テンプレート一式（`workflows/release.yml`, `workflows/pages.yml`, `site/index.html`, `USER_MANUAL_TEMPLATE.md`, `release_config.example.json`, `README.md`）を含む。`docs/guidelines/coding_guidelines.md` に言語固有規約を追記済みの場合は差分マージする |
-| **DADA 共通自動テスト** | `tests/test_agent_def_check.py`, `tests/test_asdoq_lint_decision2.py`, `tests/test_cli_input_aliases.py`, `tests/test_dada_benchmark.py`, `tests/test_dada_check.py`, `tests/test_dada_impact.py`, `tests/test_dada_metrics.py`, `tests/test_dada_regression.py`, `tests/test_dada_verify.py`, `tests/test_eval_harness.py`, `tests/test_export_skillset.py`, `tests/test_office_io_v723.py`, `tests/test_package_release.py`, `tests/test_release_audit.py`, `tests/test_setup_adapter.py`, `tests/test_v720_enhancements.py`, `tests/test_v721_enhancements.py`, `tests/test_v725_enhancements.py`, `tests/test_v732_improvements.py`, `tests/test_v733_improvements.py`, `tests/test_v734_improvements.py` | 案件独自テスト（例: `tests/test_<案件名>.py`）はそのまま維持する |
+| **DADA 共通自動テスト** | `tests/test_agent_def_check.py`, `tests/test_asdoq_lint_decision2.py`, `tests/test_cli_input_aliases.py`, `tests/test_dada_benchmark.py`, `tests/test_dada_check.py`, `tests/test_dada_impact.py`, `tests/test_dada_metrics.py`, `tests/test_dada_regression.py`, `tests/test_dada_verify.py`, `tests/test_eval_harness.py`, `tests/test_export_skillset.py`, `tests/test_office_io_v723.py`, `tests/test_package_release.py`, `tests/test_release_audit.py`, `tests/test_setup_adapter.py`, `tests/test_v720_enhancements.py`, `tests/test_v721_enhancements.py`, `tests/test_v725_enhancements.py`, `tests/test_v732_improvements.py`, `tests/test_v733_improvements.py`, `tests/test_v734_improvements.py`, `tests/test_v735_improvements.py` | 案件独自テスト（例: `tests/test_<案件名>.py`）はそのまま維持する |
 
 ---
 
@@ -159,7 +159,7 @@ python -B tools/dada_benchmark.py --summary
 Codex・Claude Code・Grok Build・GitHub Copilot を併用している既存案件では、本体資産の取り込み後に以下の **4 手順** を順に実行します。入口ファイルと環境設定を安全に追従させる手順です（詳細仕様: [`docs/guidelines/multi_tool_setup_guide.md`](multi_tool_setup_guide.md)）。
 
 1. **(1) DADA 本体ファイルの更新**:
-   第 4 章の上書き対象ファイル群（`.agents/AGENTS.md`、標準スキル 17 本、標準ツール 17 ファイル、`docs/guidelines/`・`docs/templates/`・`docs/examples/`・共通自動テスト 18 本）を取り込みます。第 5 章の案件保護対象および案件固有の追記がある入口ファイルは無断上書きしません。
+   第 4 章の上書き対象ファイル群（`.agents/AGENTS.md`、標準スキル 17 本、標準ツール 17 ファイル、`docs/guidelines/`・`docs/templates/`・`docs/examples/`・共通自動テスト 22 本）を取り込みます。第 5 章の案件保護対象および案件固有の追記がある入口ファイルは無断上書きしません。
 2. **(2) 既存入口ファイルの互換性確認**:
    利用中の入口ファイル（`AGENTS.md` / `CLAUDE.md` / `.cursor/rules/dada.mdc` / `.github/copilot-instructions.md`）を確認します。正本（`.agents/AGENTS.md`・`.agents/skills/`）や最新ガイドへの参照、およびモデル配分・並列抑止ルールが最新仕様と整合しているか点検してください。
 3. **(3) `setup_adapter.py check` 実行と必要時承認後の `--force` 再同期**:

@@ -1,4 +1,4 @@
-<!-- UNIT-014 (既存: UNIT-016) / REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007 | v7.3.2: UNIT-009 (REQ-008) | v7.3.3: UNIT-009 (REQ-003, REQ-004, REQ-005, REQ-007, REQ-009) | v7.3.4: UNIT-008 (REQ-006) -->
+<!-- UNIT-014 (既存: UNIT-016) / REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007 | v7.3.2: UNIT-009 (REQ-008) | v7.3.3: UNIT-009 (REQ-003, REQ-004, REQ-005, REQ-007, REQ-009) | v7.3.4: UNIT-008 (REQ-006) | v7.3.5: UNIT-001〜UNIT-005 (REQ-001, REQ-003, REQ-004, REQ-007, REQ-008) -->
 # tools（決定論的検証・評価・監査・回帰・変換ツール群）
 
 `tools/` には、DADAプロセスの開発文書・ソースコード・エージェント定義・改訂影響・配布パッケージ・Office文書を**決定論的に検証・評価・監査・計測・変換**するスクリプトを配置しています。
@@ -44,7 +44,7 @@
 - **`--phase 4` 時の `report` と `SWP6` 文章品質の既定包含**: `--phase 4` 指定時は `--input` 省略時も `SWP6` 5〜6 章（`dada_check.py report` 相当）および `SWP6` 文章品質検査（`asdoq_lint` / `style_check`）を既定で統合検証します。除外したい場合のみ `--skip-report` を指定します（`--include-report` は Phase 4 以外での後方互換用）。
 - **版数確認（`--version`）と `--changed-ids auto`**: `--version` で `.agents/DADA_VERSION` の導入版数を `DADAProcess v<version>` 形式で表示します（不在・空時は `unknown`）。マイナ改訂時に `--changed-ids auto` を指定すると、`docs/process/last_phase_summary.md` の単一行 `変更セット:`（太字許容・範囲非展開）から `REQ-ID` / `UNIT-ID` を抽出し、明示 ID と重複排除マージして展開します（不在または有効 ID 0 件時は終了コード `2`）。
 - **`--target` 誤指定案内と `--input` / `--file` 共通化**: `--target` は `auto` / `program` / `agent` を受け付けます。誤ってファイルパスを `--target` に渡した場合は、`--input` の使用を案内して終了コード `2` を返します。単一ファイル指定は `--input` または共通エイリアス `--file` を使います。
-- **キャッシュと差分フォーカス**: `docs/process/.verify_cache.json` の SHA-256 キャッシュ（`slice_decision_cache` 複合キー含む）は既定 ON です（強制再検証は `--no-cache`、`--reuse-cache` 後方互換維持）。`--pre-review`（既定 OFF）を指定すると、独立レビュー前の `解決済（再確認待ち）` の High のみを `要確認` 扱いとし `mode=pre-review` を明記します（`対応中`/`未対応`/`Open` は `High` 停止維持）。記入済み `TM101` が実在する場合は `--phase 2/3/4/all` へ自動連動します。`--changed-ids` と `--focus-changed` で改訂範囲の指摘を優先表示でき、Major 全面リベース時は **`--scale major`** または **`--changed-ids all`** で凍結改変 High を抑止しつつ ID 欠落・省略・テスト減退のみ検査できます。
+- **キャッシュと差分フォーカス**: `docs/process/.verify_cache.json` の SHA-256 キャッシュ（`slice_decision_cache` 複合キー・v7.3.5 文書単位部分キャッシュ `doc_verify_cache` 含む）は既定 ON です（強制再検証は `--no-cache`、`--reuse-cache` 後方互換維持）。`--changed-ids` と `--focus-changed` の同時指定時は変更行範囲外の Layer 1 API 送信をスキップし、`--auto-snapshot` 指定時は単一文書 `High=0` 時にスナップショットを自動更新します。`--pre-review`（既定 OFF）を指定すると、独立レビュー前の `解決済（再確認待ち）` の High のみを `要確認` 扱いとし `mode=pre-review` を明記します（`対応中`/`未対応`/`Open` は `High` 停止維持）。記入済み `TM101` が実在する場合は `--phase 2/3/4/all` へ自動連動します。`--changed-ids` と `--focus-changed` で改訂範囲の指摘を優先表示でき、Major 全面リベース時は **`--scale major`** または **`--changed-ids all`** で凍結改変 High を抑止しつつ ID 欠落・省略・テスト減退のみ検査できます。
 
 ```bash
 # 基本実行（既定 --decision auto・--decision-model gemini-decision-2・--target auto・キャッシュ ON）
@@ -82,7 +82,7 @@ python tools/dada_check.py report               # SWP6 5〜6章の完成度・Ca
 
 ## eval_harness.py（多試行評価ハーネス）
 
-エージェント定義の複数回試行評価を標準ライブラリのみで実行します。採点済みログ `eval_logs/` と生応答・作業領域 `eval_work/` を物理分離し、`--skip-existing` によるレジューム実行と局所リトライ（`FAIL (harness_error)` 記録）に対応しています。16,000 文字超応答のファイル参照自動切替、`decision2_first` 1 次採点（`>= 0.85` 合格 / `<= 0.15` 不合格 / 中間帯は上位 LLM Judge 委譲）、および再集計時の既存 `## 未達への対応記録` 非破壊保持（重複なし追記）も行います。
+エージェント定義の複数回試行評価を標準ライブラリのみで実行します。採点済みログ `eval_logs/` と生応答・作業領域 `eval_work/` を物理分離し、`--skip-existing` によるレジューム実行と局所リトライ（`FAIL (harness_error)` 記録）に対応しています。16,000 文字超応答のファイル参照自動切替、`decision2_first` 1 次採点（`>= 0.85` 合格 / `<= 0.15` 不合格 / 中間帯は上位 LLM Judge 委譲）、`--strip-markdown`（およびケース定義キー `strip_markdown`）による Markdown インライン装飾許容照合、および再集計時の既存 `## 未達への対応記録` 非破壊保持（重複なし追記）も行います。
 
 - **終了コード**: `0` = 全ケース閾値達成 / `1` = 閾値未達・最低基準またはベースライン緩和違反・`eval_logs/` 混入 / `2` = 引数不正・分離違反・定義 JSON 不正
 
@@ -98,7 +98,7 @@ python tools/eval_harness.py --cases docs/process/eval_cases.json --baseline doc
 
 ## release_audit.py（安全・個人情報・機密監査 CLI）
 
-配布・公開前のリポジトリと成果物を対象に、混入リスクのあるファイルを一括走査します。対象は個人ホーム絶対パス 3 種（`C:\Users\<実名>` / `/Users/<実名>` / `/home/<実名>`）と個人情報候補（電話番号・メール・12/13 桁連続番号）です。加えて機密ファイル（`.env` / `.env.local` / `*.pem`）・一時生成物（`__pycache__` / `.pyc`）・未署名スクリプト（`.bat` / `.ps1` / `.exe`）も検査し、生機密値は `***REDACTED***` へマスクして出力します。
+配布・公開前のリポジトリと成果物を対象に、混入リスクのあるファイルを一括走査します。対象は個人ホーム絶対パス 3 種（`C:\Users\<実名>` / `/Users/<実名>` / `/home/<実名>`）と個人情報候補（電話番号・メール・12/13 桁連続番号）です。加えて機密ファイル（`.env` / `.env.local` / `*.pem`）・一時生成物（`__pycache__` / `.pyc`）・未署名スクリプト（`.bat` / `.ps1` / `.exe`）、および `scope="all"` / `scope="git-tracked"` 時の Git 追跡済み削除ファイル検知（`deleted_scan_status`、Git 不可時は `"warning_unavailable"` で安全継続）も検査し、生機密値は `***REDACTED***` へマスクして出力します。
 
 - **終了コード**: `0` = 違反なし（Git 履歴走査未実施時の警告含む） / `1` = 混入違反あり / `2` = 存在しない `--root`・不正引数/スコープ・設定 JSON 破損
 
@@ -185,7 +185,7 @@ ASDoQ 6大品質特性と拡張違反例辞書 86 件（`tools/asdoq_dictionary.
 - **既定モデルと互換オプション**: `--decision`（互換 `--decision1`）の既定値は **`auto`**、使用モデル `--decision-model` の既定値は **`gemini-decision-2`**（互換 `gemini-decision-1` 指定可）です。明示抑止は `--decision off` / `--decision1 off` です。
 - **3 段階フォールバック**: 第 1 段 API 正常判定 → 第 2 段強化ローカルルール選別（未設定・課金切れ・通信障害・`off` 時） → 第 3 段 fail-open 保持（応答欠落スライスを `retained_fail_open` として保持）。
 - **複合 SHA-256 スライスキャッシュ**: 第 1 段の正常判定（`status == "ok"`）のみ、`docs/process/.verify_cache.json` の `slice_decision_cache` に 4 要素複合 SHA-256 キー（スライス本文・判定モデル・プロファイル・ルール版数 `v7.3.0-r1`）で保存します。第 2 段・第 3 段の結果は保存しません。
-- **単一ファイル指定エイリアス**: `--input` / `--file` / `--target` のいずれか 1 つのみ指定できます（重複指定は終了コード `2`）。
+- **単一ファイル指定エイリアス**: `--input` / `--file` / `--target` のいずれか 1 つのみ指定できます（重複指定は終了コード `2`）。v7.3.5 では親見出し直下の導入文欠落ヒント検知（`missing_intro_sections` / `STRUCT-MISSING-INTRO`、`要確認`）に対応しています。
 
 ```bash
 python tools/asdoq_lint.py --validate-dict
@@ -199,7 +199,7 @@ python tools/asdoq_lint.py --target docs/artifacts/SW105_ソフトウェア要�
 
 ## style_check.py / office_io.py / export_skillset.py / package_release.py
 
-- **`style_check.py` / `office_io.py` 入力オプション統一とコード枠強調**: 両ツールとも単一ファイル入力として `--input` に加え、共通エイリアス **`--file`** および互換エイリアス **`--target`** を指定できます（同時指定不可、終了コード `2`）。また `office_io.py` の PDF / Word 出力では、コードブロックが薄灰色背景＋左アクセント枠線で描画され、PDF コピペ用の半角スペース（U+0020）が保持されます。
+- **`style_check.py` / `office_io.py` 入力オプション統一とコード枠強調**: 両ツールとも単一ファイル入力として `--input` に加え、共通エイリアス **`--file`** および互換エイリアス **`--target`** を指定できます（同時指定不可、終了コード `2`）。また `office_io.py` の PDF / Word 出力では、コードブロックが薄灰色背景＋左アクセント枠線で描画され、PDF コピペ選択用の行末半角スペース（U+0020）が自動付与されます（PowerShell/Bash 行継続文字・空行は保護、無効化は `--no-pdf-code-trailing-space`）。
 - **`package_release.py` 主要オプションと設定キー**: 基本の `--map`（設定 JSON と CLI での同一 `SRC:DST` 冪等重複を許容）・`--config`・`--preset end-user` に加え、他の AI開発ツール開発用入口ファイル 4 点（`AGENTS.md`・`CLAUDE.md`・`.cursor/rules/dada.mdc`・`.github/copilot-instructions.md`）および `.agents/DADA_VERSION` を自動除外します。さらに出力 ZIP 名（優先）または `cfg.output` ファイル名から抽出した小文字 `vX.Y.Z` が対象 4 文書（`site/index.html`, `docs/dist/README_DIST.md`, `docs/dist/manual.md`, `README.md`）に 1 回も含まれず旧版数のみ含まれる場合は `[WARN]` を標準エラーへ通知します（終了コードは変更しない）。さらに以下の拡張オプションと設定キーに対応しています。
   - `--fixed-output`（設定キー `fixed_output`）: 同一 SHA-256 の固定名 ZIP を同時出力します。
   - `--require-manual`（`require_manual`）: ZIP 直下へのマニュアル PDF 同梱を必須検証します。

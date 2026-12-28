@@ -14,7 +14,7 @@
     --input / --file 共通化、--target ファイル誤指定案内、docs/process/.verify_cache.json 統合キャッシュ、
     および docs/process/check_report.md 出力を行う。
 対応機能ID（トレーサビリティ）：
-    UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003 (REQ-003), UNIT-005 (REQ-006), UNIT-008 / v7.3.2: UNIT-006 (REQ-006) / v7.3.3: UNIT-002 (REQ-003, REQ-004, REQ-005) / v7.3.4: UNIT-003 (REQ-002, REQ-003, REQ-004)
+    UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003 (REQ-003), UNIT-005 (REQ-006), UNIT-008 / v7.3.2: UNIT-006 (REQ-006) / v7.3.3: UNIT-002 (REQ-003, REQ-004, REQ-005) / v7.3.4: UNIT-003 (REQ-002, REQ-003, REQ-004) / v7.3.5: UNIT-002 (REQ-003)
 """
 
 from __future__ import annotations
@@ -738,6 +738,7 @@ def run_verification(
     skip_report: bool = False,
     scale: str = "minor",
     pre_review: bool = False,
+    auto_snapshot: bool = False,
 ) -> Dict[str, Any]:
     """
     関数名：run_verification
@@ -1022,9 +1023,21 @@ def run_verification(
                 "hint": f.hint,
             })
 
-    # 4. asdoq_lint と style_check を対象文書に対して単一パスで実行する
+    # 4. asdoq_lint と style_check を対象文書に対して単一パスで実行する（v7.3.5 UNIT-002 文書単位部分キャッシュ・変更範囲APIスキップ）
     asdoq_targets = _resolve_asdoq_targets(root, phase, input_path, profile, docs, skip_report=skip_report)
     observed_d1_modes: List[str] = []
+    doc_verify_cache_read: Dict[str, Any] = {}
+    if reuse_cache and isinstance(cache_data.get("doc_verify_cache"), dict):
+        doc_verify_cache_read = cache_data["doc_verify_cache"]
+    new_doc_verify_entries: Dict[str, Any] = {}
+    doc_cache_hits = 0
+    total_skipped_l1_slices = 0
+
+    focus_line_ranges: List[Tuple[str, int, int]] = []
+    filter_l1_by_focus = bool(focus_changed and norm_changed_ids)
+    if filter_l1_by_focus:
+        focus_line_ranges = _collect_focus_line_ranges(docs, focus_id_set)
+
     if asdoq_targets:
         local_dict = root / "tools" / "asdoq_dictionary.json"
         dict_path = local_dict if local_dict.is_file() else (TOOLS_DIR / "asdoq_dictionary.json")
@@ -1036,83 +1049,156 @@ def run_verification(
 
         for target_file, target_prof in asdoq_targets:
             rel_target = _rel_path(root, target_file)
-            raw_doc = target_file.read_text(encoding="utf-8-sig", errors="replace")
-
-            # 4a. Layer 0 検査と Layer 1 選別
-            layer0 = asdoq_lint.analyze_document_layer0(
-                text=raw_doc,
-                ruleset=ruleset,
-                profile=target_prof,
-                characteristic="all",
-                max_items=25,
-                phase=phase,
+            doc_sha = _sha256_file(target_file)
+            focus_ids_sig = ",".join(sorted(norm_changed_ids)) if filter_l1_by_focus else ""
+            doc_cache_key = (
+                f"{rel_target}|{target_prof}|{phase}|{decision1}|{decision_model}|"
+                f"{int(api_key_configured)}|{int(filter_l1_by_focus)}|{focus_ids_sig}"
             )
-            if l1_fell_back:
-                # 先行文書で課金切れ・通信障害が発生済みのため後続文書へもローカル判定を引き継ぐ
-                layer1 = asdoq_lint.evaluate_layer1_decision1(
-                    candidate_slices=layer0["candidate_slices"],
-                    decision1_mode="off",
-                    threshold=0.30,
-                    client=None,
-                    document_excerpt=raw_doc[:120000],
-                    base_dir=root,
-                    decision_model=decision_model,
-                    profile=target_prof,
-                    cache_path=cache_file,
-                    use_cache=reuse_cache,
-                    tokenizer_mode=layer0.get("tokenizer_mode"),
+            cached_doc = doc_verify_cache_read.get(doc_cache_key) if reuse_cache else None
+            if (
+                reuse_cache
+                and isinstance(cached_doc, dict)
+                and cached_doc.get("sha256") == doc_sha
+                and isinstance(cached_doc.get("confirmed_findings"), list)
+                and isinstance(cached_doc.get("style_findings"), list)
+            ):
+                doc_cache_hits += 1
+                cached_d1_mode = str(cached_doc.get("d1_mode") or _resolve_effective_decision1(decision1, api_key_configured, []))
+                observed_d1_modes.append(cached_d1_mode)
+                skipped_cnt = int(cached_doc.get("skipped_outside_slices", 0))
+                total_skipped_l1_slices += skipped_cnt
+                notes.append(
+                    f"[asdoq_lint] {rel_target} (profile={target_prof}, doc_cache=HIT, "
+                    f"decision1={cached_d1_mode}, skipped_l1_slices={skipped_cnt})"
                 )
-                layer1["decision1_mode"] = "off (local_fallback_after_error)"
+                for f in cached_doc["confirmed_findings"]:
+                    raw_findings.append({
+                        "source": "asdoq_lint",
+                        "section": "ASDoQ 違反例辞書・構造検査",
+                        "severity": f["severity"],
+                        "file": rel_target,
+                        "line": int(f.get("line", 0)),
+                        "rule_id": f.get("rule_id", ""),
+                        "category": f.get("asdoq_label", ""),
+                        "message": f"該当=`{f.get('matched', '')}`",
+                        "hint": f.get("hint", ""),
+                    })
+                for f in cached_doc["style_findings"]:
+                    raw_findings.append({
+                        "source": "style_check",
+                        "section": "日本語推敲・AI-Slop検査",
+                        "severity": f["severity"],
+                        "file": rel_target,
+                        "line": int(f.get("line", 0)),
+                        "rule_id": "",
+                        "category": f.get("category", ""),
+                        "message": f"{f.get('message', '')}（該当: `{f.get('matched', '')}`）",
+                        "hint": f.get("hint", ""),
+                    })
             else:
-                layer1 = asdoq_lint.evaluate_layer1_decision1(
-                    candidate_slices=layer0["candidate_slices"],
-                    decision1_mode=decision1,
-                    threshold=0.30,
-                    client=l1_client,
-                    document_excerpt=raw_doc[:120000],
-                    base_dir=root,
-                    decision_model=decision_model,
+                raw_doc = target_file.read_text(encoding="utf-8-sig", errors="replace")
+
+                # 4a. Layer 0 検査と Layer 1 選別（--changed-ids + --focus-changed 時は変更行外スライスを除外）
+                layer0 = asdoq_lint.analyze_document_layer0(
+                    text=raw_doc,
+                    ruleset=ruleset,
                     profile=target_prof,
-                    cache_path=cache_file,
-                    use_cache=reuse_cache,
-                    tokenizer_mode=layer0.get("tokenizer_mode"),
+                    characteristic="all",
+                    max_items=25,
+                    phase=phase,
                 )
-                if layer1["decision1_mode"] == "off (local_fallback_after_error)":
-                    l1_fell_back = True
-            observed_d1_modes.append(str(layer1["decision1_mode"]))
-            notes.append(
-                f"[asdoq_lint] {rel_target} (profile={target_prof}, "
-                f"decision1={layer1['decision1_mode']}, model={layer1.get('model', decision_model)}, "
-                f"slices={len(layer0['candidate_slices'])}, cache_hits={layer1.get('cache_hits', 0)})"
-            )
-            for f in layer0["confirmed_findings"]:
-                raw_findings.append({
-                    "source": "asdoq_lint",
-                    "section": "ASDoQ 違反例辞書・構造検査",
-                    "severity": f["severity"],
-                    "file": rel_target,
-                    "line": int(f.get("line", 0)),
-                    "rule_id": f.get("rule_id", ""),
-                    "category": f.get("asdoq_label", ""),
-                    "message": f"該当=`{f.get('matched', '')}`",
-                    "hint": f.get("hint", ""),
-                })
+                l1_slices = list(layer0["candidate_slices"])
+                skipped_outside_slices = 0
+                if filter_l1_by_focus and focus_line_ranges:
+                    doc_ranges = [(s_ln, e_ln) for r_rel, s_ln, e_ln in focus_line_ranges if r_rel == rel_target]
+                    if doc_ranges:
+                        filtered_slices = []
+                        for sl in l1_slices:
+                            sl_line = int(sl.get("line", 0))
+                            if sl_line > 0 and any(s_ln <= sl_line <= e_ln for s_ln, e_ln in doc_ranges):
+                                filtered_slices.append(sl)
+                            else:
+                                skipped_outside_slices += 1
+                        l1_slices = filtered_slices
+                        total_skipped_l1_slices += skipped_outside_slices
 
-            # 4b. style_check (AI-Slop + スナップショット意味保持検証)
-            style_findings, _style_sum = style_check.lint_markdown_style(target_file)
-            for f in style_findings:
-                raw_findings.append({
-                    "source": "style_check",
-                    "section": "日本語推敲・AI-Slop検査",
-                    "severity": f["severity"],
-                    "file": rel_target,
-                    "line": int(f.get("line", 0)),
-                    "rule_id": "",
-                    "category": f.get("category", ""),
-                    "message": f"{f.get('message', '')}（該当: `{f.get('matched', '')}`）",
-                    "hint": f.get("hint", ""),
-                })
+                if l1_fell_back:
+                    # 先行文書で課金切れ・通信障害が発生済みのため後続文書へもローカル判定を引き継ぐ
+                    layer1 = asdoq_lint.evaluate_layer1_decision1(
+                        candidate_slices=l1_slices,
+                        decision1_mode="off",
+                        threshold=0.30,
+                        client=None,
+                        document_excerpt=raw_doc[:120000],
+                        base_dir=root,
+                        decision_model=decision_model,
+                        profile=target_prof,
+                        cache_path=cache_file,
+                        use_cache=reuse_cache,
+                        tokenizer_mode=layer0.get("tokenizer_mode"),
+                    )
+                    layer1["decision1_mode"] = "off (local_fallback_after_error)"
+                else:
+                    layer1 = asdoq_lint.evaluate_layer1_decision1(
+                        candidate_slices=l1_slices,
+                        decision1_mode=decision1,
+                        threshold=0.30,
+                        client=l1_client,
+                        document_excerpt=raw_doc[:120000],
+                        base_dir=root,
+                        decision_model=decision_model,
+                        profile=target_prof,
+                        cache_path=cache_file,
+                        use_cache=reuse_cache,
+                        tokenizer_mode=layer0.get("tokenizer_mode"),
+                    )
+                    if layer1["decision1_mode"] == "off (local_fallback_after_error)":
+                        l1_fell_back = True
+                observed_d1_modes.append(str(layer1["decision1_mode"]))
+                notes.append(
+                    f"[asdoq_lint] {rel_target} (profile={target_prof}, "
+                    f"decision1={layer1['decision1_mode']}, model={layer1.get('model', decision_model)}, "
+                    f"slices={len(l1_slices)}, skipped_l1_slices={skipped_outside_slices}, "
+                    f"cache_hits={layer1.get('cache_hits', 0)}, doc_cache=MISS)"
+                )
+                for f in layer0["confirmed_findings"]:
+                    raw_findings.append({
+                        "source": "asdoq_lint",
+                        "section": "ASDoQ 違反例辞書・構造検査",
+                        "severity": f["severity"],
+                        "file": rel_target,
+                        "line": int(f.get("line", 0)),
+                        "rule_id": f.get("rule_id", ""),
+                        "category": f.get("asdoq_label", ""),
+                        "message": f"該当=`{f.get('matched', '')}`",
+                        "hint": f.get("hint", ""),
+                    })
 
+                # 4b. style_check (AI-Slop)
+                style_findings, _style_sum = style_check.lint_markdown_style(target_file)
+                for f in style_findings:
+                    raw_findings.append({
+                        "source": "style_check",
+                        "section": "日本語推敲・AI-Slop検査",
+                        "severity": f["severity"],
+                        "file": rel_target,
+                        "line": int(f.get("line", 0)),
+                        "rule_id": "",
+                        "category": f.get("category", ""),
+                        "message": f"{f.get('message', '')}（該当: `{f.get('matched', '')}`）",
+                        "hint": f.get("hint", ""),
+                    })
+
+                new_doc_verify_entries[doc_cache_key] = {
+                    "sha256": doc_sha,
+                    "d1_mode": str(layer1["decision1_mode"]),
+                    "confirmed_findings": layer0["confirmed_findings"],
+                    "style_findings": style_findings,
+                    "skipped_outside_slices": skipped_outside_slices,
+                }
+
+            # スナップショット意味保持検証 (verify) は常に最新スナップショットへ照合する
             snap_info = _find_style_snapshot(root, target_file, raw_input)
             if snap_info is not None:
                 _snap_path, snap_target_arg = snap_info
@@ -1198,6 +1284,27 @@ def run_verification(
         MID: sum(1 for x in deduped if x["severity"] == MID),
         CHECK: sum(1 for x in deduped if x["severity"] == CHECK),
     }
+    # 6.5 --auto-snapshot 処理（単一文書かつ High=0 のときのみ更新 / v7.3.5 UNIT-002）
+    auto_snapshot_updated = False
+    if auto_snapshot:
+        if input_path is None:
+            notes.append("[auto_snapshot] 複数文書検証（--input 未指定）のためスナップショット更新をスキップした")
+        elif counts[HIGH] > 0:
+            notes.append(f"[auto_snapshot] High={counts[HIGH]} のためスナップショット更新をスキップした")
+        else:
+            orig_snap_dir = style_check.SNAPSHOT_DIR
+            try:
+                style_check.SNAPSHOT_DIR = root / "docs" / "process" / ".style_snapshots"
+                snap_saved = style_check.save_snapshot(input_path)
+            finally:
+                style_check.SNAPSHOT_DIR = orig_snap_dir
+            auto_snapshot_updated = True
+            notes.append(f"[auto_snapshot] 更新完了: {_rel_path(root, snap_saved)}")
+
+    notes.append(
+        f"[v7.3.5_opt] doc_cache_hits={doc_cache_hits} | skipped_l1_slices={total_skipped_l1_slices}"
+    )
+
     verdict = "NG" if counts[HIGH] > 0 else ("WARN" if counts[MID] > 0 else "OK")
     elapsed = round(time.perf_counter() - start_ts, 4)
 
@@ -1242,6 +1349,12 @@ def run_verification(
                 latest_cache_data = {"entries": {}}
         if not isinstance(latest_cache_data.get("entries"), dict):
             latest_cache_data["entries"] = {}
+        if reuse_cache and new_doc_verify_entries:
+            existing_doc_cache = latest_cache_data.get("doc_verify_cache")
+            if not isinstance(existing_doc_cache, dict):
+                existing_doc_cache = {}
+            existing_doc_cache.update(new_doc_verify_entries)
+            latest_cache_data["doc_verify_cache"] = existing_doc_cache
 
         latest_cache_data["entries"][cache_key] = {
             "file_hashes": file_hashes,
@@ -1270,6 +1383,9 @@ def run_verification(
         "findings": deduped,
         "deduplicated_count": removed_count,
         "decision_model": decision_model,
+        "doc_cache_hits": doc_cache_hits,
+        "skipped_l1_slices": total_skipped_l1_slices,
+        "auto_snapshot_updated": auto_snapshot_updated,
     }
 
 
@@ -1402,6 +1518,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-cache",
         action="store_true",
         help="SHA-256キャッシュを利用せず強制的に全検証を再実行する（cache=OFF）",
+    )
+    parser.add_argument(
+        "--auto-snapshot",
+        action="store_true",
+        help="単一文書検証（--input 指定）かつ High=0 時に style_check スナップショットを自動更新する",
     )
     parser.add_argument(
         "--skip-report",
@@ -1554,6 +1675,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             skip_report=args.skip_report,
             scale=args.scale,
             pre_review=bool(args.pre_review),
+            auto_snapshot=bool(args.auto_snapshot),
         )
     except (asdoq_lint.InputDocumentError, asdoq_lint.DictionaryValidationError, ValueError, RuntimeError) as exc:
         print(f"[ERROR] 検証実行エラー: {exc}", file=sys.stderr)

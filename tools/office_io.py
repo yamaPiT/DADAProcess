@@ -14,7 +14,7 @@
     3. 既存のOffice資産（.docx / .xlsx / .pptx / .pdf）からのMarkdown抽出（import）と、
        既存書式・数式・レイアウトを壊さない差分反映（patch）を提供する。
 対応機能ID（トレーサビリティ）：
-    UNIT-001 (REQ-001), UNIT-002 (REQ-002)
+    UNIT-001 (REQ-001), UNIT-002 (REQ-002) / v7.3.5: UNIT-003 (REQ-004)
 
 サブコマンド:
     python tools/office_io.py init-templates [--out-dir docs/templates/office]
@@ -2647,7 +2647,33 @@ def _create_mermaid_pdf_drawing(mermaid_code: str, width_pt: float,
     return d
 
 
-def _build_pdf_code_box(code_text: str, usable_width: float, st_code_line: Any) -> Any:
+def _append_pdf_code_trailing_space(line: str, enabled: bool = True) -> str:
+    """
+    関数名：_append_pdf_code_trailing_space
+    戻り値：PDF コード枠表示用の行文字列（str）
+    引数：
+        line (str) - コードブロックの 1 行
+        enabled (bool) - True のとき通常非空行の末尾へ選択用半角空白 1 個を付与
+    関数の概要：
+        PDF ビューア上でのドラッグ選択時の行末取りこぼしを防ぐため、
+        空行・既存末尾半角空白行・PowerShell/Bash 行継続行を除き末尾へ半角空白 1 個を付与する。
+    対応機能ID（トレーサビリティ）：v7.3.5 UNIT-003 (REQ-004)
+    """
+    if line == "":
+        return " "
+    if not enabled:
+        return line
+    if line.endswith(" ") or line.endswith("`") or line.endswith("\\"):
+        return line
+    return line + " "
+
+
+def _build_pdf_code_box(
+    code_text: str,
+    usable_width: float,
+    st_code_line: Any,
+    trailing_space: bool = True,
+) -> Any:
     """
     ReportLab の Preformatted は backColor を描画しないため、
     1列 Table で各行を包み、薄灰色背景＋左アクセント枠線付きのコード枠を構築する。
@@ -2659,7 +2685,10 @@ def _build_pdf_code_box(code_text: str, usable_width: float, st_code_line: Any) 
     lines = code_text.splitlines()
     if not lines:
         lines = [""]
-    rows = [[Preformatted(ln if ln != "" else " ", st_code_line)] for ln in lines]
+    rows = [
+        [Preformatted(_append_pdf_code_trailing_space(ln, enabled=trailing_space), st_code_line)]
+        for ln in lines
+    ]
     tbl = Table(rows, colWidths=[usable_width], splitByRow=1)
     tbl.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F1F5F9")),
@@ -2678,7 +2707,8 @@ def _build_pdf_code_box(code_text: str, usable_width: float, st_code_line: Any) 
 
 
 def export_md_to_pdf(md_path: Path, out_path: Path,
-                     title_override: Optional[str] = None) -> None:
+                     title_override: Optional[str] = None,
+                     pdf_code_trailing_space: bool = True) -> None:
     from xml.sax.saxutils import escape
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
@@ -2791,7 +2821,7 @@ def export_md_to_pdf(md_path: Path, out_path: Path,
                     story.append(d_flow)
                     story.append(Spacer(1, 8))
                     continue
-            story.append(_build_pdf_code_box(blk.text, usable_width, st_code_line))
+            story.append(_build_pdf_code_box(blk.text, usable_width, st_code_line, trailing_space=pdf_code_trailing_space))
             story.append(Spacer(1, 6))
 
         elif blk.kind == "table" and blk.rows:
@@ -3112,6 +3142,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp.add_argument("--output", required=True, help="出力ファイルパス (.docx / .xlsx / .pptx / .pdf)")
     p_exp.add_argument("--template", default=None, help="適用するOfficeテンプレート（省略時は Normal.dotm / Blank.potx / template_sheet.xlsx）")
     p_exp.add_argument("--title", default=None, help="文書タイトルの上書き指定")
+    p_exp.add_argument(
+        "--no-pdf-code-trailing-space",
+        action="store_true",
+        help="PDF 変換時のコード枠末尾半角空白（コピー選択性補助）の自動付与を無効化する",
+    )
     p_exp.add_argument("--summary", action="store_true", help="1行サマリのみ出力する（省トークン用）")
 
     # patch
@@ -3188,7 +3223,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             elif ext == ".pptx":
                 export_md_to_pptx(in_path, out_path, tpl_path, args.title)
             elif ext == ".pdf":
-                export_md_to_pdf(in_path, out_path, args.title)
+                export_md_to_pdf(
+                    in_path,
+                    out_path,
+                    args.title,
+                    pdf_code_trailing_space=not bool(args.no_pdf_code_trailing_space),
+                )
             else:
                 print(f"[ERROR] 未対応の出力形式です: {ext}", file=sys.stderr)
                 return 2

@@ -515,8 +515,8 @@ class TestV734Improvements(unittest.TestCase):
         te_sk = (REPO_ROOT / ".agents" / "skills" / "test-engineer" / "SKILL.md").read_text(encoding="utf-8")
         pr_sk = (REPO_ROOT / ".agents" / "skills" / "programmer" / "SKILL.md").read_text(encoding="utf-8")
 
-        # Assert (検証): 必須要素13点・版数7.3.4・SWP6必須2〜3階層見出し保持・禁止要素非混入
-        self.assertEqual(ver, "7.3.4")
+        # Assert (検証): 必須要素13点・版数形式(semver)・SWP6必須2〜3階層見出し保持・禁止要素非混入
+        self.assertRegex(ver, r"^\d+\.\d+\.\d+$")
         self.assertIn("要件原点クリーンリビルド", rev_g)
         self.assertIn(".git/worktrees/", upg_g)
         self.assertIn("--skills-only", upg_g)

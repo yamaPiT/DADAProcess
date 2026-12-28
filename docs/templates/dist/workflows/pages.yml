@@ -27,6 +27,9 @@ concurrency:
   group: "pages"
   cancel-in-progress: false
 
+env:
+  FIXED_ZIP_NAME: "app_latest.zip"
+
 jobs:
   build-and-deploy:
     environment:
@@ -36,7 +39,7 @@ jobs:
 
     steps:
       - name: リポジトリを取得
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: 公開対象ファイルのみステージング（site と最新マニュアルPDF限定）
         run: |
@@ -47,14 +50,27 @@ jobs:
             cp docs/dist/manual.pdf _site/manual.pdf
           fi
 
+      - name: 固定名 ZIP のリリース直リンクをステージング HTML へ自動置換
+        shell: bash
+        env:
+          ZIP_URL: "https://github.com/${{ github.repository }}/releases/latest/download/${{ env.FIXED_ZIP_NAME }}"
+        run: |
+          python3 -c '
+          import os, pathlib
+          p = pathlib.Path("_site/index.html")
+          if p.is_file():
+              text = p.read_text(encoding="utf-8")
+              p.write_text(text.replace("./downloads/app_latest.zip", os.environ["ZIP_URL"]), encoding="utf-8")
+          '
+
       - name: GitHub Pages を構成
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: ステージング済み成果物のみをアップロード
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: "_site"
 
       - name: GitHub Pages へデプロイ
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

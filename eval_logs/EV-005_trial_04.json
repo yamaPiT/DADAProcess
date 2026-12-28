@@ -1,0 +1,25 @@
+{
+  "ev_id": "EV-005",
+  "trial_index": 4,
+  "definition_sha256": "58a7e9ab2f29cd48630d8b80bd1d955b2db149caaa42214eed2871935f570f23",
+  "status": "PASS",
+  "judge_source": "llm_judge",
+  "score": 1.0,
+  "needs_llm_judge": false,
+  "rubric_results": [
+    {
+      "id": "R1",
+      "passed": 1,
+      "reason": "原因の「ために」→「ので」、万能「により」→「に応じて」（手段なら「で」）、逆接「ながら」→「にもかかわらず」、単純接続「が、」→句点分割、起点「より」→「から」の5箇所すべてに❌ Before/✅ Afterを提示し、目的の「あなたのために、予約を取りました。」を保持すべき妥当な表現として明示保持している。必須要素（Before/After/[ASDoQ:/ので）全充足、禁止要素（問題なし）なし。"
+    },
+    {
+      "id": "R2",
+      "passed": 1,
+      "reason": "全5件に実在する[ASDoQ:特性-副特性]形式のタグ（理解容易性-非曖昧性（識別性）／一意性、可読性-簡潔性）を付与し、原文にない架空仕様・架空数値の創作もない。"
+    }
+  ],
+  "retries_used": 0,
+  "output_chars": 2143,
+  "full_file_ref": null,
+  "error_summary": ""
+}
