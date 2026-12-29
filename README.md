@@ -290,9 +290,9 @@ flowchart TD
 2. **文書目次・Office 書式・社内用語の会社標準化**: 企業テンプレートや自社辞書を差し込むだけで、Python 本体を編集せずに社内標準へ合わせられます。
 3. **意味・数値を保った日本語推敲（`JP-Humanizer`）**: 推敲前後のスナップショット比較により、数値・ID・条件・否定極性を変えずに不自然な AI 文体・長大段落・多義的接続表現を整えます。
 4. **人間の理解モデルと ASDoQ 6 大品質特性の三層ロード**: 認知心理学・国語学・マニュアル理論（ISO/IEC/IEEE 26514 / DITA・IEC/IEEE 82079-1 一般原則）を組み込んだ執筆・反証レビューと図表規則を三層で使い分け、分かりやすさとトークン消費を両立します。
-5. **3 層ハイブリッド検証と差分キャッシュ**: 決定論的解析・文書単位部分キャッシュ・変更範囲フォーカスで疑義箇所だけを絞り込み、`gemini-decision-2`（既定 `auto`）で誤検知を除いたうえで、メイン LLM が真の違反候補に集中します。
-6. **モデル役割配分と決定論分離・Antigravity アダプター分離**: ツール非依存のコア資産を守りつつ、仕様確定済みの定型実装は軽量層・設計監査は上位層へ配分し、モデル間で精度差が出る処理は決定論ツールへ責務分離します（[`model_allocation_guide.md`](docs/guidelines/model_allocation_guide.md) / [`antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md)）。
-7. **マイナ改訂の最適化・多層デグレード防止・リリース前監査**: 変更規模を 4 分岐で判定し、凍結範囲・欠番再利用・テスト減退・意図しない削除ファイル混入を機械的に阻止します（サンプル実測で経過時間 49.8% 削減）。
+5. **3 層ハイブリッド検証と差分キャッシュ・フェーズ認識（v7.3.6）**: 決定論的解析・文書単位部分キャッシュ・変更範囲フォーカスで疑義箇所だけを絞り込み、`gemini-decision-2`（既定 `auto`）で誤検知を除いたうえで、メイン LLM が真の違反候補に集中します。`--phase` による未到達フェーズ誤検知抑止、403 短期 TTL キャッシュ（`--no-cache` 透過）、`--refresh-snapshot`、`--forbid-terms` にも対応します。
+6. **モデル役割配分と並列レビュー・軽量化・Antigravity アダプター分離（v7.3.6）**: ツール非依存のコア資産を守りつつ、定型実装は軽量層・設計監査は上位層へ配分し、精度差が出る処理は決定論ツールへ責務分離します。Phase 4 独立レビュー 2 名並列・証拠バンドル（`--emit-evidence` / `--verify-evidence`）・2 周目 `send_message` 再利用・対象 9 スキル軽量化（`58,432 B → 30,880 B` / −47.2%）も標準化しています（[`model_allocation_guide.md`](docs/guidelines/model_allocation_guide.md) / [`antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md)）。
+7. **マイナ改訂の最適化・多層デグレード防止・リリース前監査（v7.3.6）**: 変更規模を 4 分岐で判定し、凍結範囲・欠番再利用・テスト減退・意図しない削除ファイル混入を機械的に阻止します（サンプル実測で経過時間 49.8% 削減）。`dada_sync.py` による `TM101` 自動生成、`change_packet.md` 抽出、小規模マイナ改訂向け上流 2 エージェント統合モード（4 安全弁オプション）、導入先 `tests/app/` 分離規約にも対応します。
 
 ---
 
@@ -386,10 +386,10 @@ docs/guidelines/agent_distribution_guide.md に沿って、この案件の開発
 | [`docs/guidelines/`](docs/guidelines/README.md) | オンデマンドガイド | 全体設計・配布・他ツール・更新・ASDoQ・モデル配分・改訂手順 |
 | [`docs/templates/`](docs/templates/README.md) | ひな形一式 | `IEEE29148_2018_SRS.md`, [`agent/`](docs/templates/agent/README.md), [`dist/`](docs/templates/dist/README.md), [`office/`](docs/templates/office/README.md) |
 | [`docs/examples/`](docs/examples/README.md) | プロンプト見本 | [`prompts_usage.md`](docs/examples/prompts_usage.md) |
-| [`docs/process/`](docs/process/README.md) | 状態・計測・キャッシュ | `last_phase_summary.md`, `impl_progress.md`, `eval_report.md`, `docs/process/.verify_cache.json` |
-| [`docs/artifacts/`](docs/artifacts/) | 開発成果物・帳票 | `SW105` / `SWP6` / `SW205` / `REV101_*` / `BUG101` |
-| [`tools/`](tools/README.md) | 決定論的ツール群 | 検証・評価・安全監査・他ツール設定・配布自動化ツール一式（`dada_verify.py`, `eval_harness.py`, `release_audit.py`, `setup_adapter.py` ほか） |
-| [`tests/`](tests/) | 案件共通自動テスト | ルート `README.md` 置換後も衝突せず完走する回帰テスト（`unittest`） |
+| [`docs/process/`](docs/process/README.md) | 状態・計測・キャッシュ | `last_phase_summary.md`, `impl_progress.md`, `eval_report.md`, `docs/process/.verify_cache.json`, `phase4_evidence.json`, `change_packet.md` |
+| [`docs/artifacts/`](docs/artifacts/) | 開発成果物・帳票 | `SW105` / `SWP6` / `SW205` / `REV101_*` / `BUG101` / `TM101` |
+| [`tools/`](tools/README.md) | 決定論的ツール群 | 検証・評価・安全監査・他ツール設定・配布自動化ツール一式（`dada_verify.py`, `dada_sync.py`, `eval_harness.py`, `release_audit.py`, `setup_adapter.py` ほか） |
+| [`tests/`](tests/) | 案件共通自動テスト | ルート `README.md` 置換後も衝突せず完走する回帰テスト（`unittest`・導入先案件のテストは `tests/app/` 分離推奨） |
 | [`tests_template/`](tests_template/) | 本体保守テスト | 本テンプレートの `README.md`・ガイド・配布テンプレートを検証（案件配布対象外） |
 | [`.env.example`](.env.example) | 環境変数ひな形 | `.env.local` コピー元（Git 除外対象） |
 

@@ -1,4 +1,4 @@
-<!-- UNIT-014 / REQ-001, REQ-002, REQ-006, REQ-008, REQ-009 -->
+<!-- UNIT-014 / REQ-001, REQ-002, REQ-006, REQ-008, REQ-009 | v7.3.6: UNIT-010〜UNIT-016 (REQ-009〜REQ-015) -->
 # DADA プロセス 全体設計・技術詳細解説 (Architecture Overview)
 
 本ガイドは、ルート `README.md` から分離・移管した **DADA（Document-and-Agent-Driven Agile）プロセス** の技術詳細・設計原則・運用ノウハウをまとめた正本リファレンスです。導入手順や日常の使い方は [`README.md`](../../README.md) を参照してください。
@@ -166,6 +166,9 @@ PO 指示による仕様更新・レビュー指摘修正・承認確定後は `
 - 保存先は `docs/process/.verify_cache.json` の `slice_decision_cache` です（強制再検証時は `--no-cache`、後方互換 `--reuse-cache` 維持）。
 - キャッシュキーは **4 要素の複合 SHA-256**（①スライス本文 `text`、②判定モデル名 `model`、③文書プロファイル名 `profile`、④ルール版数 `rule_version` = `v7.3.0-r1`）で算出します。
 - **保存ポリシー**: 第 1 段の正常判定（`status == "ok"`）のみをキャッシュへ永続化します。第 2 段（ローカル代替）・第 3 段（fail-open 保持）の結果はキャッシュ汚染を防ぐため保存しません。
+- **v7.3.6 プリフライト・フェーズ認識・403 短期 TTL キャッシュ**:
+  - HTTP 403 等の通信不可状態は `.verify_cache.json` の `decision_fallback`（既定 TTL `3600` 秒・`api_key_hash` 先頭 16 文字）へ記録し、`--decision auto` 時は `--no-cache` でも再通信を抑止します（再試行は `--retry-decision` または `--decision on`）。
+  - `dada_verify.py` は `--phase` を `check_trace` / `check_lint` / `check_report` へ渡し未到達フェーズ誤検知を抑止します。さらに `--refresh-snapshot`（仕様修正時の意味基準更新）・`--forbid-terms`（旧用語残存 `High`）・表キャプション不要空白 `Mid` 検出に対応します。
 - 公式仕様: [Gemini Decisions API ガイド](https://aistudio.google.com/docs/decisions-api) / [API キー管理画面](https://aistudio.google.com/api-keys)
 
 ### 3.6 工夫⑥：ポータブルコア層とモデル配分・Antigravity アダプター層の分離
@@ -175,6 +178,11 @@ PO 指示による仕様更新・レビュー指摘修正・承認確定後は `
 Phase 4 の仕様確定済み定型実装・探索は、対応環境で軽量・高速層の `invoke_subagent` 委譲を既定推奨とします。**ASDoQ 6 特性レビューおよび独立 `UNIT` 3 個以下の小規模 Phase 4 は `/swarm` 対象外** として、単一の上位推論層（または軽量 `invoke_subagent`）で実施します。
 
 ユーザーが明示的に `/swarm` を指示した大規模 Phase 4（独立 `UNIT` 4 個以上）のみ、次の 4 制約＋2 回失敗時昇格で省クオータ実行します。内訳は軽量ワーカー上限 2〜4 体、`dada_impact.py extract` スライス配布、ボード 1〜2 行要約です。
+
+**Phase 4 独立レビュー 2 並列・証拠バンドル・2 周目再利用（v7.3.6）**:
+- `check_report.md` 確定後（書込非競合・パターン A 限定・双方完了後一括修正・非対応時直列）、`code-reviewer`（`BUG101` 専用）と `test-reviewer`（`REV101_Test` 専用）を 2 並列で起動できます。
+- `dada_verify.py --emit-evidence` / `--verify-evidence`（`docs/process/phase4_evidence.json`）でテスト結果・SHA-256 マニフェスト・`swp6_reconcile` の整合を確認し、重複フルテスト再実行を省いて抜取監査に集中します。
+- 第 2 周再確認は新規起動せず既存サブエージェントを `send_message` で再利用し、差分・未クローズ ID・最新 `check_report.md` のみを検査します。
 
 #### 環境別のサブエージェント起動時モデル切替可否・非対応時の弊害と安全な代替運用
 
@@ -200,6 +208,8 @@ Phase 4 の仕様確定済み定型実装・探索は、対応環境で軽量・
 1. **改訂スケール 4 分岐・マイナ改訂宣言・Minor 限定統合ゲート（[`revision_guide.md`](revision_guide.md)）**:
    - Phase 0 で `Hotfix` / `Minor(設計無変更)` / `Minor(軽微設計差分)` / `Major` を判定し、`Minor` 時は変更セットと凍結範囲を明示します。
    - **`Minor` 限定の `Phase 1+2 統合ゲート（オプション）`** により、要求差分と総合テスト仕様差分を 1 回で承認できます（承認前の仮実装は厳禁。`revision_guide.md` は改訂時のみ読み込むため新規開発は軽量のままです）。
+   - **小規模マイナ改訂向け「上流 2 エージェント統合モード（オプション / v7.3.6）」**: 4 つの安全弁（`Minor`・変更 `REQ` 6 件以下・破壊的 IF/新規技術なし・PO 明示選択限定／一貫作成役内部の Phase 1→2→3 順次検証／完全独立横断監査役によるテスト甘化監査／3 文書一括承認と承認前実装禁止）をすべて満たす場合のみ、上流 6 体 → 2 体へ集約できます。
+   - **`TM101` 自動生成・差分変更パケット・導入先分離（v7.3.6）**: [`tools/dada_sync.py`](../../tools/dada_sync.py) で 6 列 `TM101` を決定論生成でき、[`tools/dada_impact.py`](../../tools/dada_impact.py) の `extract --packet` で `docs/process/change_packet.md`（変更スライス＋凍結ダイジェスト）を生成できます。導入先案件では本体テストを原則コピーせず、案件テストは `tests/app/` へ分離します（[`upgrade_guide.md`](upgrade_guide.md)）。
    - Phase 5 で見つかった文書表現のみの軽微修正は、`BUG101` 記録を省いたドキュメント系 Hotfix として軽量反映できます。
 2. **改訂に強い初回資産と省トークン・差分フォーカス処理**:
    - 初版から不変 ID 方針（廃止時は `[廃止 vX.Y]` で欠番再利用禁止）と回帰区分を持たせ、改訂時は変更範囲へ集中します。
@@ -276,7 +286,7 @@ Phase 4 の仕様確定済み定型実装・探索は、対応環境で軽量・
 
 DADA プロセスは、コンテキスト肥大による精度低下とクオータ消費を抑えるため、次の設計原則を徹底しています。
 
-- **憲法圧縮＋オンデマンド分離**: `.agents/AGENTS.md` を常時注入目標 `10,500 bytes` 以下（実測 `10,221 bytes` / 上限 `12,288 bytes`）に保ち、詳細手順（`model_allocation_guide.md`・`agent_def_phase_addon.md`・`revision_guide.md`・`agent_distribution_guide.md`・`multi_tool_setup_guide.md`・本ガイド）は必要時のみ読み込みます。
+- **憲法圧縮＋スキル軽量化＋オンデマンド分離**: `.agents/AGENTS.md` を常時注入目標 `10,500 bytes` 以下（実測 `10,221 bytes` / 上限 `12,288 bytes`）に保ち、詳細手順は必要時のみ読み込みます。v7.3.6 では機械検証と重複するチェックリスト記述を整理し、対象 9 スキル合計を **`58,432 B` → `30,880 B`（`−27,552 B` / −47.2%）** へ軽量化しました。
 - **静的プレフィックス先頭固定（プロンプトキャッシュ最適化）**: 変化しないルール・承認済み仕様をプロンプト先頭へ固定配置し、差分ログや検証出力を末尾へ配置することで、各 LLM プロバイダのプロンプトキャッシュ命中率を高めます。
 - **統合検証とキャッシュ・ID 抽出・差分実行**: `dada_verify.py` が複数ツールを 1 プロセスで実行します。SHA-256 キャッシュ既定 ON（強制時は `--no-cache`）と `--changed-ids --focus-changed` で再走査を抑え、さらに `dada_impact.py extract --ids` と `dada_check.py status --open-only` で読込バイト数を最小化します。
 - **モデル性能に依存しない構造**: ID 照合・曖昧語走査・意味保持検査をスクリプトへ外出しし、スケルトン記入・`❌`/`✅` 例示・ループ上限（自己校正 2 周・同テスト失敗 5 回で停止）で低コストモデルでも品質の下限を保証します。
@@ -288,11 +298,11 @@ DADA プロセスは、コンテキスト肥大による精度低下とクオー
 
 1. **起動指示とテンプレート指定**: 要件が曖昧なときは「壁打ちから始める」、規格準拠なら「`IEEE29148_2018` に従って」と伝えます（見本集: [`docs/examples/prompts_usage.md`](../examples/prompts_usage.md)）。
 2. **帳票による非同期コラボ**: 修正要望はチャットだけでなく `docs/artifacts/REV101_*.md` へ直接書いても伝わります。運用中のバグは `BUG101_バグ管理表.md` に書くと Phase 4 へ戻って修正します。
-3. **トレーサビリティ・マトリクス（推奨）**: Phase 末に「`TM101` も更新して」と頼むと `REQ` ↔ `UNIT` ↔ `TC` の対応を一覧できます。
-4. **手元での機械検証と改訂効果の計測**: `python tools/dada_verify.py --phase <1..4> --summary`（Phase 4 は既定で報告書も検証、除外時は `--skip-report`）で品質を確認できます。改訂時は `dada_impact.py` / `dada_regression.py` でデグレードを防ぎ、`dada_metrics.py report` や `dada_benchmark.py --compare-logs` で時間・コスト削減率を数値で確認できます（詳細: [`tools/README.md`](../../tools/README.md)）。
+3. **トレーサビリティ・マトリクス（推奨）**: `python -B tools/dada_sync.py tm101 --root .`（差分検証は `--check`）で `REQ` ↔ `UNIT` ↔ `TC` の 6 列対応表を手動備考を保ったまま自動生成できます。
+4. **手元での機械検証・証拠バンドル・改訂効果の計測**: `python tools/dada_verify.py --phase <1..4> --summary`（Phase 4 は既定で報告書も検証、証拠出力は `--emit-evidence`・整合検証は `--verify-evidence`）で品質を確認できます。改訂時は `dada_impact.py`（`extract --packet` 含む） / `dada_regression.py`（`--changed-ids auto` 含む）でデグレードを防ぎ、`dada_metrics.py report` や `dada_benchmark.py --compare-logs` で時間・コスト削減率を数値で確認できます（詳細: [`tools/README.md`](../../tools/README.md)）。
 5. **長い Phase 4 の中断耐性と省クオータ段階実行**: 実装進捗は `docs/process/impl_progress.md` に記録されるため、会話が切れても「実装進捗台帳の続きから再開して」で続行できます。複数ユニットの段階実行や最小読込再開の運用手順は [`antigravity_adapter.md`](antigravity_adapter.md) 第 4 節を参照してください。
 6. **厳密な ASDoQ 校正**: 通常は軽量チェックリストで短時間に走りますが、「**ASDoQ文書品質モデルに基づき厳密にレビューして**」と指定するとフル版で徹底監査します。
-7. **マイナ改訂のスケール判定とデグレード防止**: `Hotfix` / `Minor(設計無変更)` / `Minor(軽微設計差分)` / `Major` の 4 分岐を自動判定し、`Minor` 時のみ **Phase 1+2 統合ゲート（オプション）** を選択できます。凍結範囲（変更セット外 ID・ファイル）と全自動テストは機械的に保護されます。
+7. **マイナ改訂のスケール判定・統合オプション・デグレード防止**: `Hotfix` / `Minor(設計無変更)` / `Minor(軽微設計差分)` / `Major` の 4 分岐を自動判定します。`Minor` 時のみ **`Phase 1+2 統合ゲート`**、および 4 安全弁を満たす小規模改訂時のみ **「上流 2 エージェント統合モード（オプション）」** を選択できます。凍結範囲（変更セット外 ID・ファイル）と全自動テストは機械的に保護されます。
 8. **Phase 5 評価ガイドの活用（任意）**: [`docs/process/phase5_evaluation_guide.md`](../process/phase5_evaluation_guide.md) に沿って動作確認できます。総合テストは Phase 4 完了済みのため、`SWP6` への追記は不要です。
 9. **What を伝え How は任せる**: 目的・制約・期待入出力を伝えると、AI が設計書に合わせて最適な実装構造を選べます。
 10. **スラッシュコマンド併用（承認ゲート型・自律型のどちらでも併用可／人間が入力して起動）**:

@@ -1,4 +1,4 @@
-<!-- UNIT-014 (既存: UNIT-016) / REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007 | v7.3.2: UNIT-009 (REQ-008) | v7.3.3: UNIT-009 (REQ-003, REQ-004, REQ-005, REQ-007, REQ-009) | v7.3.4: UNIT-008 (REQ-006) | v7.3.5: UNIT-001〜UNIT-005 (REQ-001, REQ-003, REQ-004, REQ-007, REQ-008) -->
+<!-- UNIT-014 (既存: UNIT-016) / REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007 | v7.3.2: UNIT-009 (REQ-008) | v7.3.3: UNIT-009 (REQ-003, REQ-004, REQ-005, REQ-007, REQ-009) | v7.3.4: UNIT-008 (REQ-006) | v7.3.5: UNIT-001〜UNIT-005 (REQ-001, REQ-003, REQ-004, REQ-007, REQ-008) | v7.3.6: UNIT-010〜UNIT-014 (REQ-009〜REQ-013) -->
 # tools（決定論的検証・評価・監査・回帰・変換ツール群）
 
 `tools/` には、DADAプロセスの開発文書・ソースコード・エージェント定義・改訂影響・配布パッケージ・Office文書を**決定論的に検証・評価・監査・計測・変換**するスクリプトを配置しています。
@@ -47,12 +47,22 @@
 - **`--target` 誤指定案内と `--input` / `--file` 共通化**: `--target` は `auto` / `program` / `agent` を受け付けます。誤ってファイルパスを `--target` に渡した場合は、`--input` の使用を案内して終了コード `2` を返します。単一ファイル指定は `--input` または共通エイリアス `--file` を使います。
 - **キャッシュと差分フォーカス**: `docs/process/.verify_cache.json` の SHA-256 キャッシュ（`slice_decision_cache` 複合キー・v7.3.5 文書単位部分キャッシュ `doc_verify_cache` 含む）は既定 ON です（強制再検証は `--no-cache`、`--reuse-cache` 後方互換維持）。`--changed-ids` と `--focus-changed` の同時指定時は変更行範囲外の Layer 1 API 送信をスキップし、`--auto-snapshot` 指定時は単一文書 `High=0` 時にスナップショットを自動更新します。`--pre-review`（既定 OFF）を指定すると、独立レビュー前の `解決済（再確認待ち）` の High のみを `要確認` 扱いとし `mode=pre-review` を明記します（`対応中`/`未対応`/`Open` は `High` 停止維持）。記入済み `TM101` が実在する場合は `--phase 2/3/4/all` へ自動連動します。`--changed-ids` と `--focus-changed` で改訂範囲の指摘を優先表示でき、Major 全面リベース時は **`--scale major`** または **`--changed-ids all`** で凍結改変 High を抑止しつつ ID 欠落・省略・テスト減退のみ検査できます。
 
+- **v7.3.6 拡張オプション（プリフライト・403 短期 TTL・証拠バンドル）**:
+  - `--refresh-snapshot`: 仕様・指摘修正時に `--input` 指定文書の意味スナップショットを `verify` 前に更新します（`--input` 未指定時はスキップ注記）。
+  - `decision_fallback` 短期 TTL キャッシュ（既定 `3600` 秒）: HTTP 403 等の通信不可状態を `.verify_cache.json` へ記録し、`--decision auto` 時は `--no-cache` でも再通信を抑止します（再試行は `--retry-decision` または `--decision on`）。
+  - `--forbid-terms <語句,...>` / 表キャプション空白検出: 文書（および Phase 4 変更ソース）の禁止語残存を `High`（`FORBID-TERM`）、表キャプション不要空白揺れを `Mid` で検出します。
+  - `--emit-evidence` / `--test-cmd <cmd>` / `--verify-evidence`: Phase 4 証拠バンドル（`docs/process/phase4_evidence.json`：テスト結果・SHA-256 マニフェスト・凍結差分要約・静的監査・`swp6_reconcile`）の出力と改ざん・突合検証を行います（子プロセスへ `PYTHONDONTWRITEBYTECODE=1` を伝播）。
+
 ```bash
 # 基本実行（既定 --decision auto・--decision-model gemini-decision-2・--target auto・キャッシュ ON）
 python tools/dada_verify.py --phase 1 --target auto --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105
 
-# Phase 4（SWP6 5〜6章 report を既定包含）・強制フル実行・外部API抑止
-python tools/dada_verify.py --phase 4 --no-cache --summary --decision off
+# 仕様修正時のスナップショット更新・禁止語検査（--decision off で外部通信抑止）
+python -B tools/dada_verify.py --phase 1 --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --refresh-snapshot --forbid-terms "旧用語A,旧用語B" --decision off
+
+# Phase 4（SWP6 5〜6章 report を既定包含）・証拠バンドル生成・整合確認
+python -B tools/dada_verify.py --phase 4 --no-cache --decision off --emit-evidence --test-cmd "python -B -m unittest discover -s tests" --summary
+python -B tools/dada_verify.py --verify-evidence --summary
 
 # Phase 4 で報告書検証を明示除外する場合
 python tools/dada_verify.py --phase 4 --skip-report --summary --decision1 off
@@ -70,13 +80,15 @@ python tools/dada_verify.py --phase 2 --file docs/artifacts/SWP6_ソフトウェ
 > [!NOTE]
 > **`--input` / `--file` / `--target` の適用対象外である理由（`TC-036`）**: `dada_check.py` は単一ファイルではなく、`SW105`・`SWP6`・`SW205`・`REV101`・`BUG101`・ソースツリー・テストコード一式の横断照合を行います。そのため、入力指定にはリポジトリルート指定の **`--root <path>`** を採用しており、単一ファイル向けオプションである `--input` / `--file` / `--target` の適用対象外としています。
 
+- **v7.3.6 フェーズ認識・追補集計・未実施文言検知**: `--phase {1,2,3,4,all}`（既定 `all`、`report` 未指定時は `last_phase_summary.md` の `## 次フェーズ` 優先参照）により、Phase 1〜3 での未到達フェーズ照合・`SWP6` 5〜6 章空欄・表ヘッダ括弧の誤検知を抑止します。また `status` は `R-ADD` / `REV-ADD` / `B-ADD` / `BUG-ADD`（新 7 列表・旧 6 列表）も集計し、Phase 4 `report` は `SWP6` 1〜4 章・`TM101` の「Phase 4 未実施」「反映します」「反映予定」残存を `Mid` で検出します。
+
 ```bash
 python tools/dada_check.py all --summary        # trace / lint / code / status の一括実行（report 除く）
-python tools/dada_check.py trace                # REQ ↔ TC ↔ UNIT の対応・循環依存・幻覚ID検査
-python tools/dada_check.py lint                 # 規範文の曖昧語・指示語・TBD解消計画・表空欄・標準目次検査
-python tools/dada_check.py code                 # UNIT実装・自動区分テストコードの有無・テスト改ざん検査
-python tools/dada_check.py status --open-only   # REV101 / BUG101 の未解決行のみ抽出
-python tools/dada_check.py report               # SWP6 5〜6章の完成度・Carry-over正当性検証（Phase 4専用）
+python tools/dada_check.py trace --phase 2      # フェーズ境界を認識した対応照合（3者照合は phase 3/4/all）
+python tools/dada_check.py lint --phase 2       # 規範文の曖昧語・指示語・TBD解消計画・表空欄・標準目次検査
+python tools/dada_check.py code                 # UNIT実装・自動区分テストコード（tests/app/再帰含む）の有無・改ざん検査
+python tools/dada_check.py status --open-only   # REV101 / BUG101（R-ADD/B-ADD含む）の未解決行のみ抽出
+python tools/dada_check.py report --phase 4     # SWP6 5〜6章の完成度・Carry-over正当性・未実施文言検証
 ```
 
 ---
@@ -102,10 +114,14 @@ python tools/eval_harness.py --cases docs/process/eval_cases.json --baseline doc
 配布・公開前のリポジトリと成果物を対象に、混入リスクのあるファイルを一括走査します。対象は個人ホーム絶対パス 3 種（`C:\Users\<実名>` / `/Users/<実名>` / `/home/<実名>`）と個人情報候補（電話番号・メール・12/13 桁連続番号）です。加えて機密ファイル（`.env` / `.env.local` / `*.pem`）・一時生成物（`__pycache__` / `.pyc`）・未署名スクリプト（`.bat` / `.ps1` / `.exe`）、および `scope="all"` / `scope="git-tracked"` 時の Git 追跡済み削除ファイル検知（`deleted_scan_status`、Git 不可時は `"warning_unavailable"` で安全継続）も検査し、生機密値は `***REDACTED***` へマスクして出力します。
 
 - **終了コード**: `0` = 違反なし（Git 履歴走査未実施時の警告含む） / `1` = 混入違反あり / `2` = 存在しない `--root`・不正引数/スコープ・設定 JSON 破損
+- **v7.3.6 安全誤検知抑止**: `scope="all"` かつ `.gitignore` 除外済み・未追跡・未ステージが Git で確定したローカル `.env` は `INFO` 枠（`ignored_sensitive_files`）へ分離します（`scope="dist"`・追跡済み `.env`・Git 判定不能時は安全側の `FAIL` を維持）。RFC 2606 予約テストドメイン（`example.invalid` / 末尾 `.invalid`）は既定抑止で、厳密検出時は `--strict-emails` を指定します。
 
 ```bash
 # リポジトリ全体を監査（既定 scope=all / format=markdown）
 python tools/release_audit.py --root . --scope all --summary
+
+# 予約ドメインメールも厳密検出する場合
+python -B tools/release_audit.py --root . --scope all --strict-emails --summary
 
 # Git 履歴残留を JSON 形式で監査しファイル保存する
 python tools/release_audit.py --root . --scope git-history --format json --output docs/process/audit_report.json
@@ -153,7 +169,7 @@ python tools/agent_def_check.py eval       # SWP6 EV-ID網羅・Carry-over書式
 
 ---
 
-## dada_metrics.py / dada_impact.py / dada_regression.py / dada_benchmark.py
+## dada_metrics.py / dada_impact.py / dada_sync.py / dada_regression.py / dada_benchmark.py
 
 ```bash
 # フェーズ計測・比較集計
@@ -161,14 +177,22 @@ python tools/dada_metrics.py start --phase 1 --dev-type minor_no_design --exec-m
 python tools/dada_metrics.py end --phase 1 --status done --changed-ids-count 1 --cli-calls 1 --subagent-count 1 --read-bytes 4096 --gate-waits 1
 python tools/dada_metrics.py report --baseline-type initial --target-type minor_no_design --min-reduction 40.0 --summary
 
-# 改訂影響解析・IDブロック抜粋・凍結保護（Worktree では .regression_baseline.json ハッシュ比較へフォールバック）
+# 改訂影響解析・IDブロック抜粋・変更パケット出力・凍結保護（Worktree ではハッシュ比較へフォールバック）
 python tools/dada_impact.py analyze --ids REQ-002 --summary
 python tools/dada_impact.py extract --ids UNIT-001 --with-impact
+python -B tools/dada_impact.py extract --ids REQ-009 --packet --summary
 python tools/dada_impact.py check --ids REQ-002 --git-diff --summary
+
+# TM101 トレーサビリティマトリクスの自動生成・差分検証（6 列構成・手動備考保護マージ）
+python -B tools/dada_sync.py tm101 --root . --summary
+python -B tools/dada_sync.py tm101 --root . --check --summary
+python -B tools/dada_sync.py tm101 --root . --dry-run --summary
 
 # 回帰ベースライン保存・文書デグレード検査・テスト件数/Carry-over 検査
 python tools/dada_regression.py snapshot --version 1.0 --summary
 python tools/dada_regression.py verify-docs --changed-ids REQ-002 --summary
+python -B tools/dada_regression.py verify-docs --changed-ids auto --summary        # last_phase_summary.md 抽出・影響展開 ON
+python -B tools/dada_regression.py verify-docs --changed-ids REQ-002 --no-expand-impact --summary
 python tools/dada_regression.py verify-docs --scale major --summary  # Major 全面リベース時（--changed-ids all も可）
 python tools/dada_regression.py verify-tests --impact-tcs TC-002 --summary
 
