@@ -46,3 +46,46 @@
   - `R006`（Low）: `SW205` 228・244行目での `UNIT-007`・`UNIT-008` 編集担当節境界明記を確認 → `Closed`
 - **新規指摘**: なし（`High=0` / `Mid=0` / `Low=0` / 未解決 0 件 / クローズ 6 件）
 - **最終判定**: **`REVIEW: APPROVED`**（Phase 3 設計承認ゲート通過可）
+
+## 4. 追補レビュー記録（v7.3.6 Phase 3 設計: UNIT-010〜UNIT-016）
+
+- **対象文書**: `docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md`（v1.4 差分: `UNIT-010`〜`UNIT-016`・表16〜表20・6〜8 章差分）
+- **参照した機械検証**: `docs/process/check_report.md`（確定済み: `High=0 / Mid=1 / 要確認=2`・`[優先:変更範囲]` 0 件・終了コード `0`、未編集のため再利用）
+- **件数要約**: `High=0` / `Mid=3` / `Low=3`（計 6 件、うち `RULE-206` 要確認 1 件を含む。凍結範囲 `UNIT-006` 217行目および `UNIT-009` 269行目の機械指摘は凍結保護のため対象外）
+- **判定**: **`REVIEW: APPROVED`**（第 1 周 `REVIEW: REJECTED` 差し戻し後、第 2 周再確認で `R-ADD-001`〜`R-ADD-006` 全 6 件 `Closed`）
+
+### 4.1 第 1 周追補レビュー指摘一覧（2026-12-29）
+
+| 指摘ID | 発生日 | 対象ドキュメント・箇所 | 重要度 | 指摘内容（追補） | 対応結果・修正内容 | ステータス |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| R-ADD-001 | 2026-12-29 | `SW205` 5.6節 表16（504行目）・5.7節 表17（519行目）・5.8節 表18（534〜540行目）・5.10節 表20（564行目） | Mid | `[ASDoQ:整合性-無矛盾性]` 既存ツールの実コード CLI 定義および `TC-031` 検証契約と、表16〜表18・表20の記載に欠落がある。(1) `tools/dada_check.py`（2004行目）の `command` choices にある `code` が表16 から欠落しており、`TC-031` が要求する `dada_check.py code` を観測できない（既存 `--root`・`--no-report`・`--open-only` も省略）。(2) `tools/dada_impact.py`（733〜739行目）の `extract` にある既存オプション `--root`・`--docs`・`--format` が表20 から欠落している。(3) 表17 に既存 `表6` オプションとの併用注記がない。(4) 表18 に `dada_regression.py verify-docs`（889〜894行目）の既存 `--root`・`--baseline`・`--scale`・`--format` および `release_audit.py --strict-emails` 使用例が欠落している。<br>❌ Before: 表16 `python -B tools/dada_check.py <report\|trace\|lint\|all\|status> [--phase <1\|2\|3\|4\|all>] [--pre-review] [--summary]` / 表17 既存表6オプション言及なし / 表18 `verify-docs` 使用例のみ・既存オプション省略 / 表20 `python -B tools/dada_impact.py extract --ids <REQ-ID,...> [--packet [出力パス]] [--with-impact] [--summary]`<br>✅ After: 表16 `python -B tools/dada_check.py <all\|trace\|lint\|code\|status\|report> [--phase <1\|2\|3\|4\|all>] [--root <dir>] [--open-only] [--pre-review] [--no-report] [--summary]` / 表17 の引数欄に「表6 の既存オプション（`--profile`・`--decision`・`--changed-ids`・`--focus-changed`・`--auto-snapshot`）を併用可能」と追記 / 表18 `verify-docs [--root <dir>] [--baseline <path>] [--scale <minor\|major>] [--format <markdown\|json>]` を補記し使用例へ `python -B tools/release_audit.py --root . --scope all --strict-emails --summary` を追記 / 表20 `python -B tools/dada_impact.py extract --ids <REQ-ID,...> [--root <dir>] [--docs <SW105\|SW205\|SWP6>...] [--with-impact] [--packet [出力パス]] [--format <markdown\|json>] [--summary]` | 表16〜表20 の既存引数・`code` サブコマンド・`表6` 併用注記・`--strict-emails` 使用例を補記済。（第 2 周再確認: `SW205` 559・575・589・595・619〜620行目で解消確認） | Closed |
+| R-ADD-002 | 2026-12-29 | `SW205` 6章 表10（585行目） | Mid | `[ASDoQ:整合性-無矛盾性]` 表10 の `docs/process/eval_cases.json` 行が `EV-001〜EV-005`・書く主体 `UNIT-009` のままで、`UNIT-016`（363行目: `eval_cases.json 計 7 ケース`）および表13（681〜682行目: `EV-006`・`EV-007`）と矛盾している。また `UNIT-013` の出力先 `docs/artifacts/TM101_トレーサビリティマトリクス.md` が表10 に未掲載である。<br>❌ Before: `\| docs/process/eval_cases.json \| JSON（EV-001〜EV-005、strip_markdown キー対応） \| UNIT-009 \| UNIT-005 \|`（`TM101` 行なし）<br>✅ After: `\| docs/process/eval_cases.json \| JSON（EV-001〜EV-007、strip_markdown キー対応） \| UNIT-009, UNIT-016 \| UNIT-005 \|` および `\| docs/artifacts/TM101_トレーサビリティマトリクス.md \| Markdown（6 列構成・備考列先頭マーカー＋手動注記） \| UNIT-013 \| 作成役・レビュー役・PO \|` | 表10 `eval_cases.json` を `EV-001`〜`EV-007`・`UNIT-009, UNIT-016` へ更新し、`TM101` 行を追記済。（第 2 周再確認: `SW205` 640〜641行目で解消確認） | Closed |
+| R-ADD-003 | 2026-12-29 | `SW205` 3.1節（79〜135行目） | Mid | `[ASDoQ:整合性-無矛盾性]` 3.1節「成果物のファイル構成」と図1が凍結範囲 `UNIT-001`〜`UNIT-009` のみの記述であり、新規ファイル `tools/dada_sync.py`（`UNIT-013`）・`tests/test_v736_improvements.py`（`UNIT-016`）と `UNIT-010`〜`UNIT-016` の変更対象・依存方向が 3.1節から追跡できない。<br>❌ Before: 3.1節に `UNIT-001`〜`UNIT-009` のファイル構成と図1のみ記載する。<br>✅ After: 既存のファイル構成と図1を非破壊保持した直下に、追補分（`v7.3.6 追補ファイル構成`：`tools/dada_sync.py`・`tests/test_v736_improvements.py`・各更新ファイル）と `図3：v7.3.6 追補ユニットの依存方向`（Mermaid 7 ノード、`UNIT-010`〜`UNIT-016`）を追記する。 | 3.1 節に v7.3.6 追補ファイル構成と `図3`（Mermaid 7 ノード）を追記済。（第 2 周再確認: `SW205` 137〜187行目で解消確認） | Closed |
+| R-ADD-004 | 2026-12-29 | `SW205` 5.6節 表16〜5.10節 表20（498〜569行目） | Low | `[ASDoQ:可読性-表現適切性]` 文書内の表番号出現順が `表1〜表9 → 表16〜表20 → 表10〜表15` と飛び番号になっており、既存凍結参照（`SW105` 表11 #3、`REV101` の `表12`）を維持する追補番号付けである理由が未記載である。<br>❌ Before: 5.6節が説明注記なしで `**表16：tools/dada_check.py の ACI 仕様**` から開始する。<br>✅ After: 5.6節見出し直下に「既存 `表10`〜`表15` の参照番号を固定維持するため、v7.3.6 追補の ACI 仕様表には連番 `表16`〜`表20` を付与する。」の注記を追記する。 | 5.6 節見出し直下に既存表番号固定・追補連番 `表16`〜`表20` の理由注記を追記済。（第 2 周再確認: `SW205` 552行目で解消確認） | Closed |
+| R-ADD-005 | 2026-12-29 | `SW205` 3.2節 `UNIT-011`（296行目）・`UNIT-013`（323行目）・`UNIT-014`（336〜337行目） | Low | `[ASDoQ:理解容易性-関係性]` (1) `UNIT-011` に `decision_fallback` の `ttl_sec=3600`・`api_key_hash` および `表12` 参照がない。(2) `UNIT-013` の「配布一覧 3 本」のフルパス列挙がない。(3) `UNIT-014` の「5 項目格納」と `表12` 8 キー（メタデータ 3 キー＋検証内容 5 キー）の対応および「除外 4 箇所」のフルパス列挙がない。<br>❌ Before: `UNIT-011`「decision_fallback キャッシュ利用時の cached_local_fallback 表示」/ `UNIT-013`「配布一覧 3 本を同期する」/ `UNIT-014`「一時生成物除外 4 箇所」「5 項目格納」<br>✅ After: `UNIT-011`「`decision_fallback`（`reason`・`recorded_at`・`ttl_sec=3600`・`api_key_hash`、詳細は表12 参照）」/ `UNIT-013`「`tools/README.md`・`tools/export_skillset.py`（`dada-core`）・`docs/guidelines/upgrade_guide.md`（標準ツール 18 ファイル）を同期する」/ `UNIT-014`「`.gitignore`・`docs/guidelines/upgrade_guide.md` 第 2 章・`tools/release_audit.py`・`tools/dada_regression.py` の 4 箇所を同期し、`phase4_evidence.json`（メタデータ 3 キー＋検証内容 5 項目、スキーマは表12 参照）を出力する」 | `UNIT-011` の `表12` 参照、`UNIT-013` 配布一覧 3 本、`UNIT-014` 除外 4 箇所とメタ 3 キー＋検証 5 項目を明記済。（第 2 周再確認: `SW205` 349・375・388〜389行目で解消確認） | Closed |
+| R-ADD-006 | 2026-12-29 | `SW205` 8.1節 `ADR-006`（650行目、直前 `check_report.md` 要確認 `RULE-206`） | Low | `[ASDoQ:整合性-一貫性]` 「全既存テストのパス契約および既存利用者のコマンドが破壊される」が `RULE-206`（`AとBのC` 修飾範囲の曖昧さ）に該当している。<br>❌ Before: `本体の tests/ を tests/dada/ へ移動すると、全既存テストのパス契約および既存利用者のコマンドが破壊される。`<br>✅ After: `本体の tests/ を tests/dada/ へ移動すると、全既存テストのパス契約が破壊される。加えて、既存利用者のコマンドも互換性を失う。` | `ADR-006` を 2 文へ分割し `RULE-206` を解消済。（第 2 周再確認: `SW205` 705行目および最新 `check_report.md` で `RULE-206` 消滅を確認） | Closed |
+
+### 4.2 追補合格項目の根拠引用（反証確認済み）
+
+| 観点 | 判定 | 対象文書内および実測の根拠引用 |
+| :--- | :--- | :--- |
+| `REQ-009`〜`REQ-015` 網羅性 | 合格 | 8.3節 表14（700〜706行目）で `REQ-009`→`UNIT-010`, `UNIT-016`、`REQ-010`→`UNIT-011`, `UNIT-016`、`REQ-011`→`UNIT-012`, `UNIT-016`、`REQ-012`→`UNIT-013`, `UNIT-016`、`REQ-013`→`UNIT-014`, `UNIT-016`、`REQ-014`→`UNIT-015`, `UNIT-016`、`REQ-015`→`UNIT-016` と全 7 要求が対応済み。 |
+| `TC-020`〜`TC-035` / `EV-006`〜`EV-007` 実行可能性 | 合格 | 3.2節 `UNIT-010`〜`UNIT-016`（330〜419行目）の検証条件に `TC-020`〜`TC-035` および `EV-006`〜`EV-007` が漏れなく割り当てられ、表16〜表20の既存オプションも補記完了。8.2節 表13 に `EV-006`・`EV-007` の同期方針も明記。 |
+| `SW105` 表11 #5・`TC-030` の TBD 解消（表12） | 合格 | 8.2節 表12（666〜670行目）に `decision_fallback` キー仕様、表キャプション空白検出規則、`dada_sync.py` 備考マージ仕様、`phase4_evidence.json` スキーマ、および軽量化対象 9 スキルの改訂前基準バイト数を確定記載。実ファイル実測合計 `58,432 bytes`（`requirements-engineer` 7,572B〜`dada-check` 3,920B）と 1 バイト誤差なく一致することを確認。 |
+| `ADR-004`〜`ADR-006`（捨てた選択肢・実コード裏付け） | 合格 | 8.1節 `ADR-004` は `tools/dada_impact.py` 33行目の実在する `import dada_regression` を根拠とし、関数内遅延 import を決定（捨てた選択肢: 新規第 3 モジュール分離）。`ADR-005` は `--no-cache` 透過、`ADR-006`（705行目、2 文分割で `RULE-206` 解消）は `tests/` 非移動および `scope="dist"`・判定不能時の `FAIL` 維持を決定し、全件に捨てた選択肢と不採用理由を明記。 |
+| ポカヨケ 8 基準（8.4節 表15） | 合格 | 8.4節 表15（716〜723行目）で基準 1〜8 すべてに `UNIT-010`〜`UNIT-016` が適用済みで空欄なし。 |
+| 凍結範囲・禁止事項保護 | 合格 | `UNIT-001`〜`UNIT-009` の記述は非破壊保持。個人ユーザー名入り絶対パスおよび特定モデル世代名の混入は 0 件（`Select-String` 実測確認）。`SW205` 本体の直接書換えは未実施。 |
+
+### 4.3 第 2 周再確認レビュー総括（2026-12-29）
+
+- **対象文書**: `docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md`（v1.4 修正後、`SW205` 直接編集なし）
+- **参照した機械検証**: `docs/process/check_report.md`（`DADA-VERIFY: WARN | High=0 / Mid=1 / 要確認=1 | mode=pre-review`、`[優先:変更範囲]` 0 件。残る Mid 1・要確認 1 は凍結範囲 `UNIT-006` 269行目および `UNIT-009` 321行目の既存指摘のみで、`ADR-006` の `RULE-206` は解消済み）
+- **再確認結果**:
+  - `R-ADD-001`（Mid）: `SW205` 559・575・589・595・619〜620行目で表16 `code` ほか既存オプション・表17 併用注記・表18 `--strict-emails` 使用例・表20 既存オプションの補記を確認 → `Closed`
+  - `R-ADD-002`（Mid）: `SW205` 640〜641行目で表10 `eval_cases.json`（`EV-001`〜`EV-007`・`UNIT-009, UNIT-016`）および `TM101` 行追記を確認 → `Closed`
+  - `R-ADD-003`（Mid）: `SW205` 137〜187行目で v7.3.6 追補ファイル構成および `図3：v7.3.6 追補ユニットの依存方向`（Mermaid 7 ノード・図下キャプション）追記を確認 → `Closed`
+  - `R-ADD-004`（Low）: `SW205` 552行目で 5.6節の表番号固定・連番 `表16`〜`表20` 理由注記を確認 → `Closed`
+  - `R-ADD-005`（Low）: `SW205` 349・375・388〜389行目で `UNIT-011` 表12 参照・`UNIT-013` 配布一覧 3 本・`UNIT-014` 除外 4 箇所とメタ 3 キー＋検証 5 項目の明記を確認 → `Closed`
+  - `R-ADD-006`（Low）: `SW205` 705行目の 2 文分割および最新 `check_report.md` での `RULE-206` 消滅を確認 → `Closed`
+- **新規指摘**: なし（`High=0` / `Mid=0` / `Low=0` / 未解決 0 件 / クローズ 6 件）
+- **最終判定**: **`REVIEW: APPROVED`**（Phase 3 設計承認ゲート通過可）

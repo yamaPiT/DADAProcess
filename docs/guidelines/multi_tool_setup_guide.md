@@ -282,6 +282,11 @@ Codex・Claude Code・Grok Build・GitHub Copilot を利用中の既存案件リ
 3. **`setup_adapter.py check` と保護付き再同期**: `python tools/setup_adapter.py check --root .` で `.gitignore` の実案件分離・評価作業領域 3 項目（`work_private/`・`docs/target/private/`・`eval_work/`）と推奨設定を確認します。入口ファイルを最新テンプレートへ合わせる場合はまず `--force` なしで `generate` を実行して差分警告を確認し、**人間の明示承認を得た後のみ** `--force` で再同期します。
 4. **最終検証**: `upgrade_guide.md` 第 7 章の検証コマンド 4 本に加え、`python tools/release_audit.py --root . --scope all --summary` を実行し、全終了コード `0` を確認します。
 
+### 7.1 複数 AI ツール横断引き継ぎ時の確認観点（v7.3.6 / Issue #3・#8）
+- **動作モード毎回再判定**: `docs/process/last_phase_summary.md` に残る旧環境の `動作モード` ではなく、現セッションの利用可能ツール（`invoke_subagent` 等）の有無で毎回再判定し、次回サマリー更新時に同期する。
+- **進行表示と環境前提の再棚卸し**: 末尾進行表示 1 行、OS / `python` コマンド、前ツール固有のホスティング前提や実行制約が残っていないか確認する。
+- **導入先 `tests/` 分離**: 案件テストは `tests/app/` 等へ配置して `python -B -m unittest discover -s tests/app` で実行し、DADA 本体テストは一時クローン側で検証する（既存同居案件は `-s tests/app` へ分離移行する）。
+
 ---
 
 <a id="トラブルシュート"></a>

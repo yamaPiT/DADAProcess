@@ -75,7 +75,10 @@ DADA プロセスで上位推論層から **軽量・高速層** へ作業を委
    - `python tools/dada_impact.py extract --ids <UNIT-ID>`
    - `python tools/dada_check.py status --open-only --summary`
 3. **`check_report.md` 確定前のレビュー並列起動禁止ガード**: `dada_verify.py` 実行と独立レビュー（`code-reviewer` / `test-reviewer` / 各フェーズレビュアー）を並列起動してはなりません。必ず `dada_verify.py` 完了による `docs/process/check_report.md` 確定を確認した後にレビュー役を起動し、旧レポート参照競合を防止します。
-4. **独立操作の 1 ターンバッチ実行指針（ターン削減 / v7.3.5）**: 相互依存のないファイル読込・検索・検証コマンドは複数ターンへ分割せず 1 ターンにまとめて並列発行し、履歴再送信に伴うトークン消費と待ち時間を削減します。重複する機械検証の連続呼び出しも `--reuse-cache` および文書単位部分キャッシュ（`doc_verify_cache`）で省略します。
+4. **独立レビュー 2 名の並列起動条件と 2 周目再利用（v7.3.6）**:
+   - **Phase 4 独立レビュー 2 名並列化**: `dada_verify.py --phase 4 --pre-review` による `check_report.md` 確定後に限り、パターン A（自動モデル切替・`invoke_subagent` 対応環境）では書込先が直交する `code-reviewer`（`BUG101` のみ書込）と `test-reviewer`（`REV101_Test` のみ書込）を 2 並列起動できます。双方完了後に作成役が一括修正します。パターン B および `invoke_subagent` 不在環境では直列フォールバックします。
+   - **2 周目 `send_message` 再利用**: 自己校正 2 周目の再確認では新規 `invoke_subagent` をせず、1 周目担当の既存サブエージェントへ `send_message` で差分再確認を依頼し、プロンプトキャッシュを維持します。
+5. **独立操作の 1 ターンバッチ実行指針（ターン削減 / v7.3.5）**: 相互依存のないファイル読込・検索・検証コマンドは複数ターンへ分割せず 1 ターンにまとめて並列発行し、履歴再送信に伴うトークン消費と待ち時間を削減します。重複する機械検証の連続呼び出しも `--reuse-cache` および文書単位部分キャッシュ（`doc_verify_cache`）で省略します。
 
 ---
 

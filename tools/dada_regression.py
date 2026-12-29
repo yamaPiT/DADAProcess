@@ -12,7 +12,7 @@
     変更ID内数値/否定語減少を検出する。verify-tests で自動テスト件数非減少・skip排除・
     Carry-over 厳格資格を検証する。UTF-8 BOM 読込許容／BOM なし書込・外部通信なし。
 対応機能ID（トレーサビリティ）：
-    UNIT-001 (REQ-004, REQ-006) / 互換: UNIT-003 (REQ-004, REQ-005) / v7.3.2: UNIT-005 (REQ-006) / v7.3.3: UNIT-003 (REQ-002)
+    UNIT-001 (REQ-004, REQ-006) / 互換: UNIT-003 (REQ-004, REQ-005) / v7.3.2: UNIT-005 (REQ-006) / v7.3.3: UNIT-003 (REQ-002) / v7.3.6: UNIT-012 (REQ-011), UNIT-014 (REQ-013)
 """
 
 from __future__ import annotations
@@ -48,6 +48,8 @@ HASH_EXCLUDED_REL_PATHS = frozenset({
     "docs/process/.verify_cache.json",
     "docs/process/check_report.md",
     "docs/process/agent_def_check_report.md",
+    "docs/process/phase4_evidence.json",
+    "docs/process/change_packet.md",
     DEFAULT_BASELINE_REL,
 })
 DEPRECATED_TAG_RE = re.compile(r"[（(\[]\s*廃止[^\])）]*[\])）]|\[廃止[^\]]*\]")
@@ -482,19 +484,54 @@ def _load_baseline(root: Path, baseline_arg: Optional[str]) -> Tuple[Path, Dict[
     return path, data
 
 
+def _extract_changed_ids_from_summary(root: Path) -> List[str]:
+    """`docs/process/last_phase_summary.md` の単一行 `変更セット:` から明記 ID を抽出する（v7.3.6 UNIT-012）。"""
+    summary_path = root / "docs" / "process" / "last_phase_summary.md"
+    if not summary_path.is_file():
+        return []
+    text = summary_path.read_text(encoding="utf-8-sig", errors="replace")
+    found: List[str] = []
+    seen: Set[str] = set()
+    for line in text.splitlines():
+        if "変更セット" not in line or ":" not in line and "：" not in line:
+            continue
+        payload = re.split(r"[:：]", line, maxsplit=1)[1]
+        for tok in re.findall(r"\b(?:REQ|UNIT|TC|EV)-\d{1,4}\b", payload):
+            if tok not in seen:
+                seen.add(tok)
+                found.append(tok)
+        # 範囲表記 `REQ-009〜REQ-015` 等の明示レンジも展開する
+        for m_rng in re.finditer(r"\b(REQ|UNIT|TC|EV)-(\d{1,4})\s*[〜~-]\s*(?:(REQ|UNIT|TC|EV)-)?(\d{1,4})\b", payload):
+            pfx = m_rng.group(1)
+            pfx2 = m_rng.group(3) or pfx
+            if pfx != pfx2:
+                continue
+            start_n, end_n = int(m_rng.group(2)), int(m_rng.group(4))
+            width = max(len(m_rng.group(2)), len(m_rng.group(4)), 3)
+            if 0 <= start_n <= end_n and (end_n - start_n) <= 200:
+                for n in range(start_n, end_n + 1):
+                    item = f"{pfx}-{n:0{width}d}"
+                    if item not in seen:
+                        seen.add(item)
+                        found.append(item)
+    return found
+
+
 def verify_docs(
     root: Path,
     baseline_arg: Optional[str],
     changed_ids: Optional[List[str]] = None,
     scale: str = "minor",
+    expand_impact: bool = True,
 ) -> Dict[str, Any]:
     """
     関数名：verify_docs
     戻り値：Dict[str, Any] - findings(High), warnings(要確認), summary_line, exit_code を含む辞書
-    引数：root (Path), baseline_arg (Optional[str]), changed_ids (Optional[List[str]]), scale (str)
+    引数：root (Path), baseline_arg (Optional[str]), changed_ids (Optional[List[str]]), scale (str), expand_impact (bool)
     関数の概要：前版スナップショットと現在文書を ID ブロック単位で照合し文書デグレードを検知する。
     scale='major' または changed_ids に 'all' を含む場合は凍結改変 High を抑止し、欠落・再利用・省略のみ厳格検査する。
-    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-004) / v7.3.2: UNIT-005 (REQ-006)
+    expand_impact=True 時は遅延 import dada_impact により起点 REQ/UNIT から影響 ID を自動展開する（v7.3.6 UNIT-012）。
+    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-004) / v7.3.2: UNIT-005 (REQ-006) / v7.3.6: UNIT-012 (REQ-011)
     """
     if scale not in VALID_SCALES:
         raise RegressionError(f"不正な --scale 指定です: {scale}（許可値: {', '.join(VALID_SCALES)}）")
@@ -504,8 +541,32 @@ def verify_docs(
         raise RegressionError("改訂後の開発文書が見つかりません")
 
     norm_changed = _normalize_id_tokens(changed_ids)
+    # `--changed-ids auto` 時は last_phase_summary.md の変更セット行から抽出してマージする
+    if any(tok.lower() == "auto" for tok in norm_changed):
+        auto_ids = _extract_changed_ids_from_summary(root)
+        merged: List[str] = []
+        seen_m: Set[str] = set()
+        for tok in [t for t in norm_changed if t.lower() != "auto"] + auto_ids:
+            if tok not in seen_m:
+                seen_m.add(tok)
+                merged.append(tok)
+        norm_changed = merged
     is_major_rebase = (scale == "major") or any(tok.lower() == "all" for tok in norm_changed)
     allowed_ids = {tok for tok in norm_changed if tok.lower() != "all"}
+    # 循環 import 回避のため関数内で遅延 import dada_impact する（ADR-004 / v7.3.6 UNIT-012）
+    if not is_major_rebase and expand_impact and allowed_ids:
+        seed_ids = sorted(tid for tid in allowed_ids if tid.startswith(("REQ-", "UNIT-")))
+        if seed_ids:
+            try:
+                import dada_impact  # noqa: E402
+                imp = dada_impact.analyze_impact(root, seed_ids)
+                allowed_ids.update(imp.get("impacted_reqs", []))
+                allowed_ids.update(imp.get("impacted_units", []))
+                allowed_ids.update(imp.get("impacted_tcs", []))
+                allowed_ids.update(imp.get("impacted_evs", []))
+            except Exception:
+                # SW205 不在等の場合は指定 ID のみへ安全フォールバックする
+                pass
     findings: List[Dict[str, str]] = []
     warnings: List[Dict[str, str]] = []
 
@@ -890,6 +951,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_vdoc.add_argument("--baseline", default=None)
     p_vdoc.add_argument("--changed-ids", nargs="+", default=None)
     p_vdoc.add_argument("--scale", default="minor", choices=list(VALID_SCALES))
+    p_vdoc.add_argument("--no-expand-impact", action="store_true",
+                        help="起点 REQ/UNIT からの影響 ID 自動展開を抑止する")
     p_vdoc.add_argument("--format", dest="out_format", default="markdown", choices=["markdown", "json"])
     p_vdoc.add_argument("--summary", action="store_true")
 
@@ -944,7 +1007,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 0
 
         if args.command == "verify-docs":
-            res = verify_docs(root, args.baseline, args.changed_ids, scale=args.scale)
+            res = verify_docs(
+                root,
+                args.baseline,
+                args.changed_ids,
+                scale=args.scale,
+                expand_impact=not args.no_expand_impact,
+            )
         else:
             res = verify_tests(root, args.baseline, args.impact_tcs, args.impact_evs, args.test_result, args.test_cmd)
     except RegressionError as exc:

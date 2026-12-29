@@ -4,32 +4,43 @@
 > 新しいコンテキストで作業を開始するAIエージェントは、まず本ファイルを読み込んで前回の文脈を復元してください。
 
 ## 完了フェーズ
-- **Phase**: Phase 5 全体俯瞰整合監査・是正（全 8 件）
-- **完了日時**: 2026-12-28 17:09
-- **承認者**: 自律ゲート（事前委譲 / 独立最終俯瞰レビュー **`REVIEW: APPROVED`**・新規指摘 0 件・`R001`〜`R007` および `R-ADD-001`〜`R-ADD-007` 計 14 件全 `Closed`）
+- **Phase**: Phase 5 - 人間評価（DADAProcess `v7.3.6` 検収承認済）
+- **完了日時**: 2026-12-29 23:05
+- **承認者**: Product Owner（マサ）明示承認（「Phase 5 承認」）
 
 ## 次フェーズ
-- **Phase**: Phase 5 - 人間評価（Product Owner 検収）
-- **着手指示**: `docs/process/phase5_evaluation_guide.md` に沿ってマサが成果物・報告書・評価結果を確認・検収し、必要時はリリース（コミット・タグ `v7.3.5`）または追加フィードバックを行う。
+- **Phase**: 完了（リリース操作・次回改訂待機）
+- **着手指示**: メインリポジトリ側で `git status --short`（意図しない削除 `D` の非混入確認）、マージ・タグ `v7.3.6` 作成、および必要に応じた GitHub Issue `#1`〜`#17` のクローズを行う。
 
 ## 承認済みドキュメント一覧
 | ID | ファイルパス | 状態 |
 | :--- | :--- | :--- |
-| SW105 | `docs/artifacts/SW105_ソフトウェア要求仕様書.md` | 承認済（v1.3） |
-| SWP6 | `docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md` | 報告書承認済（v2.3 / 判定: Pass・追補第3回承認済） |
-| SW205 | `docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md` | 承認済（v1.3） |
+| SW105 | `docs/artifacts/SW105_ソフトウェア要求仕様書.md` | 承認済（v1.4） |
+| SWP6 | `docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md` | 報告書承認済・Phase 5 検収承認済（v2.4 / 判定: Pass / `TC-001`〜`TC-035`・`EV-001`〜`EV-007`） |
+| SW205 | `docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md` | 承認済（v1.4） |
+| TM101 | `docs/artifacts/TM101_トレーサビリティマトリクス.md` | 同期済（6 列・15 行・`diff=0`・`RULE-209` 0 件） |
 
 ## 引き継ぎ事項・注意点
 - **開発対象**: エージェント定義
-- **実行モード**: 自律型（Phase 1〜4 完走、Phase 5 は人間評価）
+- **実行モード**: 自律型（Phase 1〜4 完走済、Phase 5 は人間評価）
 - **動作モード**: ツール自動作成
 - **スケール判定**: Minor(軽微設計差分)
 - **実行プロファイル**: Guided
 - **改訂区分**: Minor(軽微設計差分)
-- **変更セット**: `UNIT-001`〜`UNIT-009` / `REQ-001`〜`REQ-008` / `TC-001`〜`TC-019` / `EV-001`〜`EV-005`（追補第1〜3回で 3 分野統合・多義的接続表現・IEC/IEEE 82079-1 一般原則 3 点・`LICENSE`/`README.md` 同期強化）
-- **凍結範囲**: 変更セット外の4原則、ID体系、既存公開CLI後方互換挙動、既存テスト契約、`.agents/AGENTS.md`（10,221 bytes / 上限 10,500 bytes 以下）
-- **統合ゲート状態**: 自律ゲート・追補第 1〜3 回・全体俯瞰最終監査すべて通過完了（Phase 5 人間評価・検収待ち）
-- **機械チェックの状態**: `DADA-VERIFY: WARN | scope=phase=4 | High=0 / Mid=2 / 要確認=0 | cache=OFF`（Mid 2 件は `SWP6` L121 `EV-004` 悪例引用プロンプト由来の許容例外）/ `DADA-CHECK: OK | High 0 / Mid 0 / 要確認 0`（報告書 19/19）/ `AGENT-DEF-CHECK: OK | High 0 / Mid 0 / 要確認 0` / `RELEASE-AUDIT: OK | scope=all | scanned=201 | violations=0` / `DADA-BENCHMARK: PASS | agents_md=10221B | reduction=52.0%~60.2% | cli_checks=4` / `DADA-REGRESSION: OK | mode=snapshot | version=7.3.5 | docs=3 | auto_tcs=14` / `EVAL-HARNESS: cases=5 skipped=30 executed=0 harness_errors=0 verdict=PASS`
-- **Product Ownerからの特別な指示**: 1. 推奨構成でOK / 2. 自律型 / 3. 進めてください / 4. 3 分野統合 / 5. `LICENSE` 更新・多義的接続表現の単義化 / 6. 選択肢 B（IEC/IEEE 82079-1 一般原則 3 点） / 7. 全体俯瞰整合監査・修正
-- **未解決のTBD・技術的リスク**: なし（Worktree 環境のため Git 履歴走査・削除検知はメインリポジトリ側での `git status --short` / `release_audit.py --scope git-history` 確認を推奨）
-- **次フェーズで注意すべきポイント**: コミット前にメインリポジトリ側で `git status --short` を確認し、意図しない削除（`D`）がないことを確認する（`docs/process/phase5_evaluation_guide.md` 第 5 節）。
+- **変更セット**: `REQ-009`〜`REQ-015` / `UNIT-010`〜`UNIT-016`（GitHub Issue `#1`〜`#17` 反映）
+- **凍結範囲**: DADA 4 原則、ID 体系、承認定義、自己校正 2 周上限、必須停止条件、既存 `REQ-001`〜`REQ-008`・`UNIT-001`〜`UNIT-009`・`TC-001`〜`TC-019`・`EV-001`〜`EV-005`、既存公開 CLI 後方互換契約、既存テスト契約、`tests_template/`、`.agents/AGENTS.md`（`10,221 B` / 上限 `10,500 B` 以下）
+- **統合ゲート状態**: Phase 5 検収承認済（v7.3.6 全工程完了）
+- **機械チェックの状態**:
+  - `tests/`: 181 件 OK（exit `0`） / `tests_template/`: 9 件 OK（exit `0`）
+  - `dada_verify.py --phase 4 --no-cache --decision off --summary`: `WARN | High=0 / Mid=4 / 要確認=0`（exit `0`、`Mid 4` は `EV-004` 許容例外 2＋`SWP6` L104/L110 テスト入力引用偽陽性 2）
+  - `dada_check.py all --summary`: `OK | High 0 / Mid 0 / 要確認 0`（exit `0`）
+  - `agent_def_check.py all --summary`: `OK | High 0 / Mid 0 / 要確認 0`（走査 28 ファイル・exit `0`）
+  - `dada_benchmark.py --summary`: `PASS | agents_md=10221B | reduction=53.6%~63.1% | cli_checks=0`（exit `0`）
+  - `release_audit.py --root . --scope all --summary`: `OK | scope=all | scanned=193 | violations=0 | history=warning_unavailable`（exit `0`）
+  - `eval_harness.py --skip-existing --strip-markdown --summary`: `EVAL-HARNESS: cases=7 skipped=40 executed=0 harness_errors=0 verdict=PASS`（exit `0`）
+  - `dada_sync.py tm101 --root . --check --summary`: `OK | rows=15 | diff=0`（exit `0`）
+  - `dada_regression.py snapshot --version 7.3.6 --summary`: `OK | docs=3 | auto_tcs=28`（exit `0`）
+  - `__pycache__`: 0 件
+- **Product Ownerからの特別な指示**: 1. Issue `#17 ①` は対案 A（4 安全弁つき厳格オプション）＋`#17 ②③` 採用 / 2. 自律型完走 / 3. Issue `#1`〜`#16` はハルの修正案・追加アイディア全採用
+- **未解決のTBD・技術的リスク**: なし（Worktree sandbox 制約により `git status` / `git diff` 未実行のため、マージ・リリース前にメインリポジトリ側で確認を推奨）
+- **次フェーズで注意すべきポイント**: 承認状態・版数（`.agents/DADA_VERSION`=`7.3.6`・`README.md` 426 行・`LICENSE`）・既存未達記録（`EV-001`・`EV-002`・`EV-006`）の検収確認を行う。

@@ -51,6 +51,8 @@ https://github.com/yamaPiT/DADAProcess.git の最新版から、この案件リ�
 # DADA 機械チェックの生成物（毎回再生成されるため履歴管理しない）
 docs/process/check_report.md
 docs/process/agent_def_check_report.md
+docs/process/phase4_evidence.json
+docs/process/change_packet.md
 docs/process/.style_snapshots/
 docs/process/.verify_cache.json
 
@@ -90,9 +92,9 @@ AI エージェントは、新版 DADAProcess から以下の DADA 本体資産�
 | :--- | :--- | :--- |
 | **ワークスペース憲法・版数正本** | `.agents/AGENTS.md`, `.agents/DADA_VERSION` | 憲法は 12,288 bytes 以下の正本ルール（案件固有追記がある場合はマージ確認）。`.agents/DADA_VERSION` は導入版数正本（`python -B tools/dada_verify.py --version` で確認可能） |
 | **DADA 標準スキル 17 本** | `.agents/skills/architect/`, `architecture-reviewer/`, `asdoq-reviewer/`, `code-reviewer/`, `context-reset/`, `context7-mcp/`, `dada-check/`, `dada-process/`, `document-writer/`, `JP-Humanizer/`, `office-document/`, `programmer/`, `requirements-engineer/`, `requirements-reviewer/`, `test-engineer/`, `test-reviewer/`, `unit-test-generator/` | 案件独自スキル（`.agents/skills/<案件スキル>/`）には触れない |
-| **DADA 標準ツール 17 ファイル** | `tools/agent_def_check.py`, `tools/asdoq_dictionary.json`, `tools/asdoq_lint.py`, `tools/dada_benchmark.py`, `tools/dada_check.py`, `tools/dada_impact.py`, `tools/dada_metrics.py`, `tools/dada_regression.py`, `tools/dada_verify.py`, `tools/eval_harness.py`, `tools/export_skillset.py`, `tools/office_io.py`, `tools/package_release.py`, `tools/release_audit.py`, `tools/setup_adapter.py`, `tools/style_check.py`, `tools/README.md` | 案件独自ツール（`tools/<独自スクリプト>.py`）には触れない |
+| **DADA 標準ツール 18 ファイル** | `tools/agent_def_check.py`, `tools/asdoq_dictionary.json`, `tools/asdoq_lint.py`, `tools/dada_benchmark.py`, `tools/dada_check.py`, `tools/dada_impact.py`, `tools/dada_metrics.py`, `tools/dada_regression.py`, `tools/dada_sync.py`, `tools/dada_verify.py`, `tools/eval_harness.py`, `tools/export_skillset.py`, `tools/office_io.py`, `tools/package_release.py`, `tools/release_audit.py`, `tools/setup_adapter.py`, `tools/style_check.py`, `tools/README.md` | 案件独自ツール（`tools/<独自スクリプト>.py`）には触れない |
 | **ガイドライン・テンプレート・例** | `docs/guidelines/`, `docs/templates/`, `docs/examples/` | 全体設計・配布標準・他ツール導入ガイド（`docs/guidelines/dada_architecture_overview.md`, `docs/guidelines/agent_distribution_guide.md`, `docs/guidelines/multi_tool_setup_guide.md`）、`docs/templates/TM101_トレーサビリティマトリクス.md`、および `docs/templates/dist/` の配布テンプレート一式（`workflows/release.yml`, `workflows/pages.yml`, `site/index.html`, `USER_MANUAL_TEMPLATE.md`, `release_config.example.json`, `README.md`）を含む。`docs/guidelines/coding_guidelines.md` に言語固有規約を追記済みの場合は差分マージする |
-| **DADA 共通自動テスト** | `tests/test_agent_def_check.py`, `tests/test_asdoq_lint_decision2.py`, `tests/test_cli_input_aliases.py`, `tests/test_dada_benchmark.py`, `tests/test_dada_check.py`, `tests/test_dada_impact.py`, `tests/test_dada_metrics.py`, `tests/test_dada_regression.py`, `tests/test_dada_verify.py`, `tests/test_eval_harness.py`, `tests/test_export_skillset.py`, `tests/test_office_io_v723.py`, `tests/test_package_release.py`, `tests/test_release_audit.py`, `tests/test_setup_adapter.py`, `tests/test_v720_enhancements.py`, `tests/test_v721_enhancements.py`, `tests/test_v725_enhancements.py`, `tests/test_v732_improvements.py`, `tests/test_v733_improvements.py`, `tests/test_v734_improvements.py`, `tests/test_v735_improvements.py` | 案件独自テスト（例: `tests/test_<案件名>.py`）はそのまま維持する |
+| **DADA 共通自動テスト（導入先非コピー原則 / v7.3.6）** | （導入先案件には原則コピーせず、一時クローン側で検証する。同居が必要な場合のみ `tests/test_v736_improvements.py` 含む 23 本を隔離管理） | 案件固有テストは `tests/app/` 等へ配置し、`python -B -m unittest discover -s tests/app` を単一リグレッションコマンドとする（Issue #8） |
 
 ---
 
@@ -107,7 +109,7 @@ AI エージェントは、新版 DADAProcess から以下の DADA 本体資産�
 | `.agents/skills/<案件スキル>/` | 案件で作成した独自スキル・ルール |
 | `AGENTS.md` / `CLAUDE.md` / `.cursor/rules/dada.mdc` / `.github/copilot-instructions.md` | 他ツール入口ファイルに案件固有追記がある場合は無断上書き禁止（第 8 章の互換確認・人間承認後のみ `--force` 再同期） |
 | `tools/<案件独自スクリプト>.py` | 案件専用の補助ツール |
-| `tests/test_<案件名>.py` | 案件固有の自動テスト一式 |
+| `tests/app/`・`tests/test_<案件名>.py` | 案件固有の自動テスト一式（導入先では `tests/app/` 分離を推奨） |
 | `docs/artifacts/`（`SW105`, `SWP6`, `SW205`, `REV101_*`, `BUG101`, `TM101`, `office/`） | 案件の開発仕様・テスト報告・レビュー履歴 |
 | `docs/manual/` | 案件利用マニュアル・業務手順書 |
 | `docs/dist/`（`README_DIST.md`, `LICENSE_DIST.txt`, `AGENTS_DIST.md`, `CLAUDE_DIST.md`, `cursor_rules.mdc`, `release_config.json`） | エンドユーザー配布用の確定済み案内・設定一式 |
@@ -125,7 +127,7 @@ AI エージェントは、新版 DADAProcess から以下の DADA 本体資産�
 
 ## 7. 解説：組み込み後の検証コマンド（AI が最後に実行・全終了コード 0 を確認）
 
-アップグレード完了後、AI エージェントは作業ブランチ上で **`PYTHONDONTWRITEBYTECODE=1` と `python -B` を併用**して以下の検証（版数確認＋4 本）を順に実行し、子プロセスによる `__pycache__` 生成を防ぎながら全終了コード `0`・失敗 0・スキップ 0 を確認します。
+アップグレード完了後、AI エージェントは作業ブランチ上で **`PYTHONDONTWRITEBYTECODE=1` と `python -B` を併用**して以下の検証（版数確認＋4 本）を順に実行し、子プロセスによる `__pycache__` 生成を防ぎながら全終了コード `0`・失敗 0・スキップ 0 を確認します。導入先案件では DADA 本体テストを案件 `tests/` へコピーせず（一時クローン側で検証）、案件テストは `python -B -m unittest discover -s tests/app` で実行します（既存同居案件は案件テストを `tests/app/` へ移動して分離）。
 
 ```powershell
 # PowerShell: 環境変数と -B を併用する
@@ -158,8 +160,8 @@ python -B tools/dada_benchmark.py --summary
 
 Codex・Claude Code・Grok Build・GitHub Copilot を併用している既存案件では、本体資産の取り込み後に以下の **4 手順** を順に実行します。入口ファイルと環境設定を安全に追従させる手順です（詳細仕様: [`docs/guidelines/multi_tool_setup_guide.md`](multi_tool_setup_guide.md)）。
 
-1. **(1) DADA 本体ファイルの更新**:
-   第 4 章の上書き対象ファイル群（`.agents/AGENTS.md`、標準スキル 17 本、標準ツール 17 ファイル、`docs/guidelines/`・`docs/templates/`・`docs/examples/`・共通自動テスト 22 本）を取り込みます。第 5 章の案件保護対象および案件固有の追記がある入口ファイルは無断上書きしません。
+1. **(1) DADA 本体ファイルの更新（v7.3.6 対応）**:
+   第 4 章の上書き対象ファイル群（`.agents/AGENTS.md`、標準スキル 17 本、標準ツール 18 ファイル、`docs/guidelines/`・`docs/templates/`・`docs/examples/`。共通自動テストは一時クローン側で検証し導入先非コピー原則）を取り込みます。第 5 章の案件保護対象および案件固有の追記がある入口ファイルは無断上書きしません。
 2. **(2) 既存入口ファイルの互換性確認**:
    利用中の入口ファイル（`AGENTS.md` / `CLAUDE.md` / `.cursor/rules/dada.mdc` / `.github/copilot-instructions.md`）を確認します。正本（`.agents/AGENTS.md`・`.agents/skills/`）や最新ガイドへの参照、およびモデル配分・並列抑止ルールが最新仕様と整合しているか点検してください。
 3. **(3) `setup_adapter.py check` 実行と必要時承認後の `--force` 再同期**:

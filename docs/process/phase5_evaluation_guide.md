@@ -80,8 +80,10 @@ Phase 5 検収承認後、コミット・タグ作成・配布公開へ進む直
    - `SWP6` の承認状態（`報告書承認済` 等）・版数・総合判定が最終結果と一致している。
    - `docs/process/impl_progress.md` の全 `UNIT-ID`・`TC-ID` が最終結果へ更新されている。
    - `docs/process/last_phase_summary.md` が完了状態と最終検証要約へ更新されている。
-2. **意図しない追跡済みファイル削除（`D`）の検知**:
+2. **意図しない追跡済みファイル削除（`D`）と安全誤検知抑止の検知**:
    - コミット前に `git status --short`（および `python -B tools/release_audit.py --root . --scope all --summary`）を実行し、検証時の一時ファイル掃除等で追跡済みファイルが誤って削除（` D` / `D `）状態になっていないことを確認する。
+   - `scope="all"` では、`.gitignore` 除外済みかつ未追跡・未ステージが Git で確定したローカル `.env` は `INFO` 枠（`ignored_sensitive_files`）へ分離される。`scope="dist"`・追跡済み `.env`・Git 判定不能時は安全側の `FAIL` を維持する。
+   - RFC 2606 予約テストドメイン（`@example.invalid` 等）は既定抑止とし、厳密検出時は `--strict-emails` を指定する。
    - Worktree 制限で `git status` が取得できない場合は `deleted_scan_status="warning_unavailable"` 警告を確認し、メインリポジトリ側で再確認する。
 3. **配布・最終監査確認**:
    - 方式 R2 採用時は開発用 Private 側の `.github/workflows/` に `pages.yml` が置かれていないことを確認する（`docs/dist/workflows/pages.yml` 隔離保管）。

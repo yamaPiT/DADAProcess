@@ -22,7 +22,8 @@
 | `release_audit.py` | 配布・公開前の個人情報・個人ホームパス・機密ファイル・キャッシュ・未署名スクリプト走査 | Private → Public 切替前・配布 ZIP 生成前 |
 | `setup_adapter.py` | 他ツール（Codex / Claude Code / Grok Build / Copilot）向けの薄い入口ファイル生成と必須・推奨環境診断 | 他ツール初期設定・バージョンアップ追従 |
 | `dada_metrics.py` | フェーズごとの経過秒数・コスト指標の記録（`start` / `end`）および区分間比較（`report`） | フェーズ所要時間の計測・改訂効果比較 |
-| `dada_impact.py` | `SW105`↔`SW205`↔`SWP6`↔実装の双方向推移閉包解析・凍結範囲変更違反検知 | マイナ改訂の開始時・ファイル編集後の境界検査 |
+| `dada_impact.py` | `SW105`↔`SW205`↔`SWP6`↔実装の双方向推移閉包解析・凍結範囲変更違反検知・`change_packet.md` 出力（`extract --packet`） | マイナ改訂の開始時・ファイル編集後の境界検査 |
+| `dada_sync.py` | `SW105` / `SW205` / `SWP6` から `TM101`（6 列構成・備考先頭マーカー＋手動注記保護マージ）を決定論的に自動生成・差分検査（`tm101 --check`） | マイナ改訂・Phase 4 完了時の `TM101` 同期 |
 | `dada_regression.py` | 前版ベースライン比較による文書デグレード・欠番再利用・テスト数減退/`Carry-over` 検査 | 改訂版リリース（`snapshot`）と改訂時回帰検証 |
 | `dada_benchmark.py` | 憲法サイズ・読込バイト数・CLI回数の7指標検証、および v7.0 vs v7.1.0 改訂ベンチマーク比較 | プロセス資産の軽量性・改訂削減率の監査 |
 | `asdoq_lint.py` + `asdoq_dictionary.json` | 拡張違反例辞書86件・日本語形態素解析・図表規則・構造抽出・`gemini-decision-2`（任意・互換 `gemini-decision-1`）連携 | ASDoQ文書レビュー Step 1（単体・DADA共用） |

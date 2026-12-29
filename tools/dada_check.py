@@ -11,7 +11,7 @@
     コード照合、Skip構文7種検知、REV101/BUG101 4形式ID・状態集合・High判定、
     SWP6 総合テスト報告書および Conditional Pass 判定）を決定論的に実行する。
 対応機能ID（トレーサビリティ）：
-    UNIT-003 (REQ-002, REQ-003) / 既存: UNIT-008 (REQ-006), UNIT-005 (REQ-005) / v7.3.4: UNIT-002 (REQ-001, REQ-002, REQ-003, REQ-004)
+    UNIT-003 (REQ-002, REQ-003) / 既存: UNIT-008 (REQ-006), UNIT-005 (REQ-005) / v7.3.4: UNIT-002 (REQ-001, REQ-002, REQ-003, REQ-004) / v7.3.6: UNIT-010 (REQ-009)
 
 前提:
     Python 3.8 以降の標準ライブラリのみ。外部依存なし。
@@ -507,8 +507,43 @@ class Document:
 # チェック: トレーサビリティ
 # ---------------------------------------------------------------------------
 
-def check_trace(root: Path, docs: dict) -> Section:
+def _detect_phase_from_summary(root: Path) -> str | None:
+    """`docs/process/last_phase_summary.md` から次フェーズ番号（"1"〜"5"）を判定する。
+
+    `## 次フェーズ` セクションを優先解析し、不在または判定不能時は None を返す（v7.3.6 UNIT-010）。
+    """
+    summary_path = root / "docs" / "process" / "last_phase_summary.md"
+    if not summary_path.is_file():
+        return None
+    lines = read_lines(summary_path)
+    next_lines: list[str] = []
+    in_next = False
+    for ln in lines:
+        stripped = ln.strip()
+        if re.match(r"^##\s+次フェーズ\b", stripped):
+            in_next = True
+            continue
+        if in_next and re.match(r"^##\s+", stripped):
+            break
+        if in_next:
+            next_lines.append(ln)
+    target_text = "\n".join(next_lines) if next_lines else "\n".join(lines)
+    m = re.search(r"Phase\s*([1-5])(?:\b|[^\d])", target_text, re.IGNORECASE)
+    return m.group(1) if m else None
+
+
+def _find_swp6_phase4_start_line(doc: Document) -> int | None:
+    """SWP6 の第 5 章（`## 5.`）開始行番号（1-indexed）を返す（不在時は None）。"""
+    for i, ln in enumerate(doc.lines):
+        if doc.kinds[i] == "text" and re.match(r"^##\s*5\.", ln.strip()):
+            return i + 1
+    return None
+
+
+def check_trace(root: Path, docs: dict, phase: str = "all") -> Section:
+    """ID 対応（REQ↔TC↔UNIT / TM101）をフェーズに応じて照合する（v7.3.6 UNIT-010）。"""
     sec = Section("1. トレーサビリティ照合（REQ ↔ TC ↔ UNIT）")
+    eff_phase = str(phase or "all")
 
     sw105 = docs.get("SW105")
     swp6 = docs.get("SWP6")
@@ -548,7 +583,9 @@ def check_trace(root: Path, docs: dict) -> Section:
             sec.add(MID, loc, "優先度（Must/Should/Could）が未設定")
 
     # --- SWP6 との照合 ---
-    if swp6 is None:
+    if eff_phase == "1":
+        sec.note("Phase 1 のため、SWP6 との REQ↔TC 照合をスキップした（未到達フェーズ）。")
+    elif swp6 is None:
         sec.note("SWP6 が未作成のため、REQ↔TC照合をスキップした（Phase 2 開始前であれば正常）。")
     else:
         header, rows = swp6.tc_table()
@@ -599,7 +636,9 @@ def check_trace(root: Path, docs: dict) -> Section:
                 len(declared_reqs) - len(missing), len(declared_reqs)))
 
     # --- SW205 との照合 ---
-    if sw205 is None:
+    if eff_phase in ("1", "2"):
+        sec.note("Phase {} のため、SW205 との REQ↔UNIT 照合をスキップした（未到達フェーズ）。".format(eff_phase))
+    elif sw205 is None:
         sec.note("SW205 が未作成のため、REQ↔UNIT照合をスキップした（Phase 3 開始前であれば正常）。")
     else:
         unit_blocks = [b for b in sw205.id_blocks("UNIT") if not b["id"].endswith("-EX")]
@@ -692,7 +731,7 @@ def check_trace(root: Path, docs: dict) -> Section:
                     )
 
     # --- SWP6 網羅性確認件数と実テーブル件数の整合（IMP-018 汎用統合 / v7.3.4 UNIT-002） ---
-    if swp6 is not None:
+    if swp6 is not None and eff_phase != "1":
         _ph, p_rows = swp6.tc_table()
         actual_tc_count = sum(
             1 for _ln, cells in p_rows
@@ -721,8 +760,11 @@ def check_trace(root: Path, docs: dict) -> Section:
                     "SWP6 網羅性の確認欄の件数を実テスト項目テーブルの件数へ同期する",
                 )
 
-    # --- TM101 3者整合チェック（実在かつ非テンプレート時のみ / v7.3.4 UNIT-002） ---
-    _check_tm101_consistency(root, sw105, swp6, sw205, req_set, sec)
+    # --- TM101 3者整合チェック（実在かつ非テンプレート時のみ / v7.3.4 UNIT-002, v7.3.6 UNIT-010） ---
+    if eff_phase == "1":
+        sec.note("Phase 1 のため、TM101 とのクロス照合をスキップした（未到達フェーズ）。")
+    else:
+        _check_tm101_consistency(root, sw105, swp6, sw205, req_set, sec, phase=eff_phase)
 
     return sec
 
@@ -758,11 +800,12 @@ def is_filled_tm101(tm_path: Path) -> bool:
     return False
 
 
-def _check_tm101_consistency(root: Path, sw105, swp6, sw205, req_set: set, sec: Section) -> None:
-    """TM101 が実在かつ記入済みの場合に REQ/UNIT/TC/Phase 5 連携ID(H-XX) を双方向照合する（v7.3.4 UNIT-002）。"""
+def _check_tm101_consistency(root: Path, sw105, swp6, sw205, req_set: set, sec: Section, phase: str = "all") -> None:
+    """TM101 が実在かつ記入済みの場合に REQ/UNIT/TC/Phase 5 連携ID(H-XX) を双方向照合する（v7.3.4 UNIT-002, v7.3.6 UNIT-010）。"""
     tm_path = find_artifact(root, "TM101")
     if tm_path is None or not is_filled_tm101(tm_path):
         return
+    eff_phase = str(phase or "all")
     tm_doc = Document("TM101", tm_path, root)
     tm_reqs: set[str] = set()
     tm_units: set[str] = set()
@@ -807,7 +850,7 @@ def _check_tm101_consistency(root: Path, sw105, swp6, sw205, req_set: set, sec: 
                 ),
                 "TM101 の要求ID列を SW105 と同期する",
             )
-    if sw205 is not None and has_c_unit:
+    if sw205 is not None and has_c_unit and eff_phase not in ("1", "2"):
         sw205_units = {b["id"] for b in sw205.id_blocks("UNIT") if not b["id"].endswith("-EX")}
         if tm_units != sw205_units:
             diff_miss = sorted(sw205_units - tm_units)
@@ -944,7 +987,7 @@ def normative_spans(doc: Document) -> list[tuple[int, str, str]]:
 
 FIXED_TEMPLATE_BRACKETS = (
     "REQ ↔ UNIT", "ACI仕様", "ADR", "Eval Dataset", "計画", "テストID別",
-    "テストID", "必須", "任意", "実行結果", "変更なし",
+    "テストID", "必須", "任意", "実行結果", "変更なし", "主観・実機・承認観点",
 )
 
 
@@ -998,6 +1041,9 @@ def skeleton_placeholders(root: Path, doc_id: str) -> set:
         # 実文書でも正当な表記なのでプレースホルダとして扱わない
         if kinds[i] != "text" or SECTION_RE.match(line):
             continue
+        # パイプ表ヘッダ行（直後がセパレータ行）の括弧は固定列名のため除外する（v7.3.6 UNIT-010）
+        if line.strip().startswith("|") and i + 1 < len(lines) and is_separator_row(lines[i + 1]):
+            continue
         # 太字の項目名（例: `- **対象（スコープ内）**:`）は実文書でも使う正式なラベルなので除く
         line = re.sub(r"\*\*.*?\*\*", "", line)
         for m in re.finditer(r"（[^（）\n]{1,40}）", line):
@@ -1010,8 +1056,10 @@ def skeleton_placeholders(root: Path, doc_id: str) -> set:
     return found
 
 
-def check_lint(root: Path, docs: dict) -> Section:
+def check_lint(root: Path, docs: dict, phase: str = "all") -> Section:
+    """文書リント（ASDoQ執筆ルール）をフェーズ境界を認識して実行する（v7.3.6 UNIT-010）。"""
     sec = Section("2. 文書リント（ASDoQ執筆ルールの機械検出）")
+    eff_phase = str(phase or "all")
     if not docs:
         sec.note("対象文書が未作成のためスキップした。")
         return sec
@@ -1020,6 +1068,13 @@ def check_lint(root: Path, docs: dict) -> Section:
         doc = docs.get(doc_id)
         if doc is None:
             continue
+        swp6_p4_start = None
+        if doc_id == "SWP6" and eff_phase in ("1", "2", "3"):
+            swp6_p4_start = _find_swp6_phase4_start_line(doc)
+            if swp6_p4_start is not None:
+                sec.note("{} / Phase {} のため、第 5 章以降（{}行目以降）の表空欄・プレースホルダ検査をスキップした。".format(
+                    doc.rel, eff_phase, swp6_p4_start
+                ))
 
         # (a) 規範的記述の曖昧語・指示語
         for lineno, label, text in normative_spans(doc):
@@ -1059,6 +1114,8 @@ def check_lint(root: Path, docs: dict) -> Section:
         for header_no, header, rows in iter_tables(doc.lines, doc.kinds):
             width = len(header)
             for lineno, cells in rows:
+                if swp6_p4_start is not None and lineno >= swp6_p4_start:
+                    continue
                 if all(not c for c in cells):
                     continue
                 if len(cells) != width:
@@ -1085,7 +1142,8 @@ def check_lint(root: Path, docs: dict) -> Section:
         if "ADR-EX" in doc.text:
             sec.add(HIGH, doc.rel, "スケルトンの記入例 `ADR-EX` が残っている", "削除する")
         non_heading_body = "\n".join(
-            ln for _, ln in doc.body_lines if not SECTION_RE.match(ln)
+            ln for lno, ln in doc.body_lines
+            if not SECTION_RE.match(ln) and (swp6_p4_start is None or lno < swp6_p4_start)
         )
         leftovers = sorted(p for p in skeleton_placeholders(root, doc_id) if p in non_heading_body)
         if leftovers:
@@ -1325,8 +1383,10 @@ def check_code(root: Path, docs: dict) -> Section:
 # チェック: 帳票の未解決件数
 # ---------------------------------------------------------------------------
 
-# REV101 / BUG101 の4形式ID（B1〜5桁, BUG-1〜5桁, R1〜5桁, REV-1〜5桁）
-STATUS_ID_RE = re.compile(r"\b(?:BUG-\d{1,5}|REV-\d{1,5}|[RB]\d{1,5})\b")
+# REV101 / BUG101 の8形式ID（B/R/BUG/REV および 追補 B-ADD/R-ADD/BUG-ADD/REV-ADD）
+STATUS_ID_RE = re.compile(
+    r"\b(?:BUG-ADD-\d{1,5}|REV-ADD-\d{1,5}|[RB]-ADD-\d{1,5}|BUG-\d{1,5}|REV-\d{1,5}|[RB]\d{1,5})\b"
+)
 # クローズ扱いとするステータス集合（部分一致による誤認防止のため先に判定する）
 CLOSED_STATUS_TOKENS = ("Closed", "対象外", "解決済（承認済）", "解決済(承認済)")
 # 未解決扱いとするステータス集合
@@ -1362,6 +1422,23 @@ def _is_high_severity(severity: str) -> bool:
     """
     cleaned = re.sub(r"[*`]+", "", severity or "").strip().lower()
     return bool(re.match(r"^high(?:\b|（|\()", cleaned))
+
+
+def _extract_severity_fallback(desc_text: str) -> str:
+    """重要度列不在または空欄時に、指摘内容列冒頭の明示ラベルから重要度を抽出する（v7.3.6 UNIT-010）。"""
+    cleaned = (desc_text or "").strip()
+    if not cleaned:
+        return ""
+    m = re.match(
+        r"^(?:[*`\[\s]*)(?:重要度\s*[:：]\s*)?(High|Mid|Low)(?:\b|[*`\]\s（(])",
+        cleaned,
+        re.IGNORECASE,
+    )
+    if m:
+        return m.group(1)
+    # `[ASDoQ:...] / 重要度: High` 形式の冒頭ラベルも許容する
+    m2 = re.match(r"^[^\n]{0,60}?重要度\s*[:：]\s*(High|Mid|Low)\b", cleaned, re.IGNORECASE)
+    return m2.group(1) if m2 else ""
 
 
 def _scan_status_records(root: Path) -> tuple[list[Path], list[dict]]:
@@ -1414,6 +1491,8 @@ def _scan_status_records(root: Path) -> tuple[list[Path], list[dict]]:
                 if not desc_text and len(cells) > 3:
                     desc_text = cells[3].strip()
                 sev_text = cells[col_sev].strip() if 0 <= col_sev < len(cells) else ""
+                if not sev_text:
+                    sev_text = _extract_severity_fallback(desc_text)
                 summary = re.sub(r"\s+", " ", desc_text)
                 if len(summary) > 100:
                     summary = summary[:97] + "..."
@@ -1725,15 +1804,70 @@ def _is_valid_remaining_conditions(cond_text: str) -> bool:
     return True
 
 
-def check_report(root: Path, docs: dict, pre_review: bool = False) -> Section:
+# Phase 4 完了後に SWP6 1〜4章・TM101 へ残存してはならない未実施文言（v7.3.6 UNIT-010）
+STALE_PHASE4_PATTERNS = (
+    re.compile(r"Phase\s*4\s*未実施"),
+    re.compile(r"Phase\s*4\s*で[^。\n]{0,40}反映します"),
+    re.compile(r"5[〜~-]\s*6\s*章へ反映予定"),
+)
+
+
+def _scan_stale_phase4_phrases(root: Path, swp6: Document, sec: Section) -> None:
+    """SWP6 1〜4 章および記入済み TM101 データ行に残る未実施表現を Mid 検出する（v7.3.6 UNIT-010）。"""
+    p4_start = _find_swp6_phase4_start_line(swp6)
+    limit = p4_start if p4_start is not None else (len(swp6.lines) + 1)
+    for i, ln in enumerate(swp6.lines):
+        lineno = i + 1
+        if lineno >= limit:
+            break
+        if swp6.kinds[i] != "text":
+            continue
+        stripped = ln.strip()
+        if stripped.startswith(">") or SECTION_RE.match(stripped):
+            continue
+        for pat in STALE_PHASE4_PATTERNS:
+            m = pat.search(ln)
+            if m:
+                sec.add(
+                    MID,
+                    "{}:{}".format(swp6.rel, lineno),
+                    "Phase 4 報告書作成後も未実施・反映予定文言が残存している（該当: `{}`）".format(m.group(0)),
+                    "SWP6 1〜4 章の記述を実施済み／5〜6 章に反映済みへ同期更新する",
+                )
+                break
+
+    tm_path = find_artifact(root, "TM101")
+    if tm_path is not None and is_filled_tm101(tm_path):
+        tm_doc = Document("TM101", tm_path, root)
+        for _hdr_no, _hdr, rows in iter_tables(tm_doc.lines, tm_doc.kinds):
+            for lineno, cells in rows:
+                row_text = " ".join(cells)
+                for pat in STALE_PHASE4_PATTERNS:
+                    m = pat.search(row_text)
+                    if m:
+                        sec.add(
+                            MID,
+                            "{}:{}".format(tm_doc.rel, lineno),
+                            "TM101 データ行に未実施・反映予定文言が残存している（該当: `{}`）".format(m.group(0)),
+                            "TM101 備考列を Phase 4 実施済へ同期する（`tools/dada_sync.py tm101`）",
+                        )
+                        break
+
+
+def check_report(root: Path, docs: dict, pre_review: bool = False, phase: str | None = None) -> Section:
     """SWP6の5〜6章が、4章の全TCについて記入されているかを見る。
 
     評価区分の試行回数・1回試行の禁止は `agent_def_check.py eval` が正である。
     本チェックはSWP6内の転記欠落（5.3にEV-IDが無いこと）、5.2 Carry-over 書式・自動禁止、
-    6.2 Conditional Pass 受理条件、および REV101/BUG101 未解決 High 項目を検証する。
-    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-002), UNIT-005 (REQ-005)
+    6.2 Conditional Pass 受理条件、REV101/BUG101 未解決 High 項目、
+    Phase 1〜3 未到達スキップ、および Phase 4 未実施文言残存を検証する。
+    対応機能ID（トレーサビリティ）：UNIT-003 (REQ-002), UNIT-005 (REQ-005), v7.3.6: UNIT-010 (REQ-009)
     """
     sec = Section("5. 総合テスト報告書の完成（Phase 4専用）")
+    eff_phase = phase if phase in ("1", "2", "3", "4") else _detect_phase_from_summary(root)
+    if eff_phase in ("1", "2", "3"):
+        sec.note("Phase {}（Phase 4 未到達）のため報告書検証をスキップした（対象外）。".format(eff_phase))
+        return sec
     swp6 = docs.get("SWP6")
     if swp6 is None:
         sec.add(HIGH, "docs/artifacts", "SWP6 が未作成のため報告書を検証できない",
@@ -1938,6 +2072,7 @@ def check_report(root: Path, docs: dict, pre_review: bool = False) -> Section:
         filled = sum(1 for tc_id, _, _ in plan_ids
                      if res_map.get(tc_id, (0, None))[1] in ("Pass", "Carry-over", "Fail"))
         sec.note("報告書 TC結果: {}/{} 件が Pass / Carry-over または Fail".format(filled, len(plan_ids)))
+    _scan_stale_phase4_phrases(root, swp6, sec)
     return sec
 
 def load_docs(root: Path) -> dict:
@@ -1954,19 +2089,21 @@ def build_report(
     command: str,
     open_only: bool = False,
     pre_review: bool = False,
+    phase: str | None = None,
 ) -> tuple[str, str, dict]:
     docs = load_docs(root)
+    eff_phase = phase or "all"
     sections = []
     if command in ("all", "trace"):
-        sections.append(check_trace(root, docs))
+        sections.append(check_trace(root, docs, phase=eff_phase))
     if command in ("all", "lint"):
-        sections.append(check_lint(root, docs))
+        sections.append(check_lint(root, docs, phase=eff_phase))
     if command in ("all", "code"):
         sections.append(check_code(root, docs))
     if command in ("all", "status"):
         sections.append(check_status(root, open_only=open_only, pre_review=pre_review))
     if command == "report":
-        sections.append(check_report(root, docs, pre_review=pre_review))
+        sections.append(check_report(root, docs, pre_review=pre_review, phase=phase))
 
     totals = {HIGH: 0, MID: 0, CHECK: 0}
     for sec in sections:
@@ -2010,6 +2147,8 @@ def main(argv=None) -> int:
                         help="status 指定時に解決済み行を除外し未解決行のみをコンパクト出力する")
     parser.add_argument("--pre-review", action="store_true",
                         help="独立レビュー前モード（解決済（再確認待ち）の High のみ要確認扱いとする）")
+    parser.add_argument("--phase", default=None, choices=["1", "2", "3", "4", "all"],
+                        help="対象フェーズ（未到達フェーズの誤検知を抑止。report 未指定時は last_phase_summary.md 参照）")
     args = parser.parse_args(argv)
 
     root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parents[1]
@@ -2018,7 +2157,7 @@ def main(argv=None) -> int:
         return 2
 
     report, summary, totals = build_report(
-        root, args.command, open_only=args.open_only, pre_review=args.pre_review
+        root, args.command, open_only=args.open_only, pre_review=args.pre_review, phase=args.phase
     )
 
     if not args.no_report:

@@ -11,7 +11,7 @@
     該当実装・テストファイル、関連 TC/EV を抽出し、実変更ファイル一覧との照合で凍結範囲違反を検知する。
     循環依存を訪問済み集合で安全に打ち切り、5.0 秒以内で完了する（外部通信なし）。
 対応機能ID（トレーサビリティ）：
-    UNIT-002 (REQ-003, REQ-004) / 互換: UNIT-007 (REQ-006)
+    UNIT-002 (REQ-003, REQ-004) / 互換: UNIT-007 (REQ-006) / v7.3.6: UNIT-013 (REQ-012)
 """
 
 from __future__ import annotations
@@ -708,6 +708,87 @@ def extract_id_blocks(
     }
 
 
+def build_change_packet(
+    root: Path,
+    target_ids: List[str],
+    output_path: Optional[Path] = None,
+    doc_filter: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """変更セットの抽出スライスと凍結範囲ダイジェストをまとめた change_packet.md を生成する（v7.3.6 UNIT-013）。"""
+    import hashlib
+
+    ext_res = extract_id_blocks(root=root, target_ids=target_ids, doc_filter=doc_filter, with_impact=True)
+    docs = dada_check.load_docs(root)
+    resolved_set = set(ext_res["resolved_ids"])
+    digest_rows: List[str] = []
+    for doc_id, prefix in (("SW105", "REQ"), ("SWP6", "TC"), ("SW205", "UNIT")):
+        doc = docs.get(doc_id)
+        if doc is None:
+            continue
+        raw_bytes = doc.path.read_bytes()
+        sha12 = hashlib.sha256(raw_bytes).hexdigest()[:12]
+        line_cnt = len(doc.lines)
+        if prefix == "TC":
+            _ph, rows = doc.tc_table()
+            all_ids = {
+                dada_check.normalize_id_list(cells[0], "TC")[0]
+                for _ln, cells in rows
+                if dada_check.normalize_id_list(cells[0], "TC")
+                and not dada_check.normalize_id_list(cells[0], "TC")[0].endswith("-EX")
+            }
+        else:
+            all_ids = {b["id"] for b in doc.id_blocks(prefix) if not b["id"].endswith("-EX")}
+        frozen_cnt = len(all_ids - resolved_set)
+        digest_rows.append(f"| `{doc.rel}` | {line_cnt} 行 | {frozen_cnt} 件 | `{sha12}` |")
+
+    out_file = output_path if output_path is not None else (root / "docs" / "process" / "change_packet.md")
+    if not out_file.is_absolute():
+        out_file = root / out_file
+
+    allowed_files: List[str] = []
+    seed_ru = [tid for tid in target_ids if tid.startswith(("REQ-", "UNIT-"))]
+    if seed_ru:
+        try:
+            imp = analyze_impact(root, seed_ru)
+            allowed_files = sorted(imp.get("impacted_files", []))
+        except ImpactError:
+            allowed_files = []
+
+    packet_lines = [
+        "# 差分変更パケット (Change Packet / UNIT-013)",
+        "",
+        f"- **起点 ID**: {', '.join(ext_res['requested_ids'])}",
+        f"- **展開済み変更セット ID**: {', '.join(ext_res['resolved_ids'])}",
+        f"- **許可ファイル一覧**: {', '.join(f'`{f}`' for f in allowed_files) if allowed_files else '（なし / 共有管理文書のみ）'}",
+        "",
+        "## 凍結範囲ダイジェスト",
+        "",
+        "| 文書パス | 行数 | 凍結 ID 件数 | SHA-256（先頭 12 桁） |",
+        "| :--- | :--- | :--- | :--- |",
+        *digest_rows,
+        "",
+        "## 抽出仕様スライス",
+        "",
+        ext_res["markdown"],
+        "",
+    ]
+    packet_md = "\n".join(packet_lines)
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    out_file.write_text(packet_md, encoding="utf-8", newline="\n")
+    try:
+        rel_p = out_file.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        rel_p = out_file.name
+    return {
+        "packet_path": rel_p,
+        "requested_ids": ext_res["requested_ids"],
+        "resolved_ids": ext_res["resolved_ids"],
+        "blocks": len(ext_res["blocks"]),
+        "bytes": len(packet_md.encode("utf-8")),
+        "markdown": packet_md,
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     """
     関数名：build_parser
@@ -735,6 +816,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_ext.add_argument("--root", default=".", help="リポジトリルート（既定: .）")
     p_ext.add_argument("--docs", nargs="+", default=None, choices=["SW105", "SW205", "SWP6"], help="抽出対象文書を限定する")
     p_ext.add_argument("--with-impact", action="store_true", help="影響推移閉包上の関連 ID も併せて抽出する")
+    p_ext.add_argument("--packet", nargs="?", const="docs/process/change_packet.md", default=None,
+                       help="変更スライスと凍結範囲ダイジェストをまとめた変更パケットを出力する（既定: docs/process/change_packet.md）")
     p_ext.add_argument("--format", dest="out_format", default="markdown", choices=["markdown", "json"])
     p_ext.add_argument("--summary", action="store_true")
 
@@ -761,6 +844,30 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
 
     if args.command == "extract":
+        if args.packet is not None:
+            try:
+                pkt = build_change_packet(
+                    root=root,
+                    target_ids=args.ids,
+                    output_path=Path(args.packet),
+                    doc_filter=args.docs,
+                )
+            except ImpactError as exc:
+                print(f"[ERROR] {exc}", file=sys.stderr)
+                return 2
+            summary_line = (
+                f"DADA-IMPACT-PACKET: OK | path={pkt['packet_path']} | "
+                f"ids={len(pkt['resolved_ids'])} | blocks={pkt['blocks']} | bytes={pkt['bytes']}"
+            )
+            if args.summary:
+                print(summary_line)
+            elif args.out_format == "json":
+                payload = dict(pkt)
+                payload["summary_line"] = summary_line
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(summary_line)
+            return 0
         try:
             ext_res = extract_id_blocks(
                 root=root,

@@ -1,7 +1,7 @@
 # 実装進捗台帳 (Implementation Progress)
 
-- **対象設計書**: `docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md`（版数: 1.3）
-- **最終更新日**: 2026-12-28
+- **対象設計書**: `docs/artifacts/SW205_ソフトウェアアーキテクチャ設計書.md`（版数: 1.4）
+- **最終更新日**: 2026-12-29
 
 ## 実装順序の方針
 
@@ -20,6 +20,13 @@
 | UNIT-007 | AI 使用量・高速化ガイド群（SSOT 圧縮・目次） | REQ-002 | 完了 | `docs/guidelines/model_allocation_guide.md` 他 | 9件グリーン（tests_template） | Stage 2 |
 | UNIT-008 | 配布・モデル・Phase 5・評価ガイドおよびワークフロー群 | REQ-004, REQ-005, REQ-006, REQ-007, REQ-008 | 完了 | `docs/guidelines/agent_distribution_guide.md` 他 | 9件グリーン（tests_template） | Stage 2 |
 | UNIT-009 | v7.3.5 統合テスト・評価ケース・版数・`LICENSE`/`README.md` 同期 | REQ-001〜REQ-008 | 完了 | `tests/test_v735_improvements.py` 他 | 175件グリーン・`EV-001`〜`EV-005` | Stage 3 + Phase 5 追補第1〜3回 |
+| UNIT-010 | `dada_check.py` フェーズ境界・追補 ID・未実施文言検知・7 列表同期 | REQ-009 | 完了 | `tools/dada_check.py`・`docs/guidelines/revision_guide.md` 他 | 181件グリーン（`TC-020`, `TC-021`） | v7.3.6 Stage 1 |
+| UNIT-011 | `dada_verify.py` `--refresh-snapshot`・403 短期 TTL・`--forbid-terms`・表キャプション空白検出 | REQ-010 | 完了 | `tools/dada_verify.py`・作成/レビュー各スキル | 181件グリーン（`TC-022`, `TC-023`） | v7.3.6 Stage 1 |
+| UNIT-012 | `dada_regression.py` 影響展開・`release_audit.py` `scope="all"` 安全分離・RFC 2606 抑止 | REQ-011 | 完了 | `tools/dada_regression.py`・`tools/release_audit.py` 他 | 181件グリーン（`TC-024`, `TC-025`） | v7.3.6 Stage 1 |
+| UNIT-013 | `TM101` 文言統一・`dada_sync.py tm101` 自動生成・`dada_impact.py extract --packet` | REQ-012 | 完了 | `tools/dada_sync.py`・`tools/dada_impact.py`・`TM101` 2 本 他 | 181件グリーン（`TC-026`, `TC-027`） | v7.3.6 Stage 1 |
+| UNIT-014 | `dada_verify.py` 証拠バンドル（`--emit-evidence`/`--verify-evidence`）・一時生成物同期・並列ガイド | REQ-013 | 完了 | `tools/dada_verify.py`・`tools/agent_def_check.py`・`.gitignore` 他 | 181件グリーン（`TC-028`, `TC-029`） | v7.3.6 Stage 1 |
+| UNIT-015 | 動作モード再判定・上流 2 エージェント統合モード 4 安全弁・`send_message` 再利用・9 スキル軽量化 | REQ-014 | 完了 | `dada-process/SKILL.md`・`revision_guide.md`・9 スキル 他 | 181件グリーン・`EV-006` 5/5・`EV-007` 5/5 | v7.3.6 Stage 2（58,432B→30,880B / −47.2%） |
+| UNIT-016 | テスト互換化・`tests/app/` 分離規約・v7.3.6 統合テスト・評価ケース・版数同期 | REQ-009〜REQ-015 | 完了 | `tests/test_v736_improvements.py`・`tests/test_v735_improvements.py`・`eval_cases.json` 他 | 181件グリーン・`tests_template/` 9件・`EV-001`〜`EV-007` | v7.3.6 Stage 3 |
 
 ## SWP6 テストの実行状況
 
@@ -44,8 +51,24 @@
 | TC-017 | 自動 | Pass | 不在パス exit 2・欠損パス報告 |
 | TC-018 | 評価 | Pass | `EV-004` 5/5（100.0%） |
 | TC-019 | 評価 | Pass | `EV-005` 5/5（100.0%、目的「あなたのために」保持） |
+| TC-020 | 自動 | Pass | `test_v736_improvements.py`（`R-ADD`/`REV-ADD`/`B-ADD`/`BUG-ADD`・Phase 1〜3 スキップ・5〜6 章除外・未実施文言検知） |
+| TC-021 | 自動 | Pass | `test_v736_improvements.py`（サマリー不在 High 1・`Open` High `--pre-review` 維持・Phase 4 厳密検査・非誤検知） |
+| TC-022 | 自動 | Pass | `test_v736_improvements.py`（`--refresh-snapshot`・403 短期 TTL `--no-cache` 透過・`--forbid-terms`・表キャプション空白 `Mid`） |
+| TC-023 | 自動 | Pass | `test_v736_improvements.py`（未指定 `STYLE-VERIFY-HIGH`・`--retry-decision`/`--decision on`・TTL 超過失効・`--input` 未指定スキップ） |
+| TC-024 | 自動 | Pass | `test_v736_improvements.py`（影響展開・`--changed-ids auto`・`SW205` 不在縮小・`scope="all"` `INFO` 分離・RFC 2606 抑止） |
+| TC-025 | 自動 | Pass | `test_v736_improvements.py`（無関係凍結改変・`--no-expand-impact`・`scope="dist"`・追跡済 `.env`・`--strict-emails`・Git 判定不能時 `FAIL`） |
+| TC-026 | 自動 | Pass | `test_v736_improvements.py`（`TM101` 2 本 `RULE-209` 0 件・`dada_sync.py tm101` 6 列＋手動備考保持・`--packet`・配布同期） |
+| TC-027 | 自動 | Pass | `test_v736_improvements.py`（`--check` 差分検知 exit 1・`SW105` 不在 exit 2・出力 `RULE-209` 0 件） |
+| TC-028 | 自動 | Pass | `test_v736_improvements.py`（`--emit-evidence` / `--verify-evidence` exit 0・一時生成物 4 箇所・並列ガイド 5 文書） |
+| TC-029 | 自動 | Pass | `test_v736_improvements.py`（1 バイト改変・未突合・不在 exit 1、破損 JSON exit 2） |
+| TC-030 | 自動 | Pass | `test_v736_improvements.py`（9 スキル 58,432B→30,880B / −47.2%・憲法 10,221B・4 安全弁・`send_message` 再利用） |
+| TC-031 | 自動 | Pass | `test_v736_improvements.py`（`test_tc015` semver 互換・Skip 0 件・`tests/app/` 再帰 `TC-ID`・版数 `7.3.6` 同期） |
+| TC-032 | 自動 | Pass | `tests/` 181 件・`tests_template/` 9 件 Pass（Fail 0 / Error 0 / Skip 0） |
+| TC-033 | 評価 | Pass | `EV-006` 5/5（100.0%、閾値 80.0% 以上） |
+| TC-034 | 評価 | Pass | `EV-007` 5/5（100.0%、閾値 80.0% 以上） |
+| TC-035 | 自動 | Pass | `test_v736_improvements.py`（`SW105` 不在 exit 2・循環 import 0 件・既存公開 CLI 互換） |
 
 ## 中断・再開の記録
 
-- **現在の状態**: Phase 5 追補改修第 3 回（IEC/IEEE 82079-1 / JIS Z 82079-1 一般原則 3 点の極小追補）完了・独立追補レビュー第 2 周 `REVIEW: APPROVED`（`R-ADD-001`〜`R-ADD-007` 全件 `Closed`）。
-- **次にやること**: Product Owner（マサ）の Phase 5 検収確認および必要に応じたメインリポジトリ側 `git status --short` / リリース操作。
+- **現在の状態**: v7.3.6 全工程完了（Phase 5 Product Owner 検収承認済・独立レビュー 2 名 `REVIEW: APPROVED`・`BUG101` 全 5 件・`REV101_Test` 累計 23 件・全 4 帳票 56 件 `Closed`）。
+- **次にやること**: メインリポジトリ側での `git status --short` 確認、マージ・タグ `v7.3.6` 作成、必要に応じた GitHub Issue `#1`〜`#17` クローズ操作。

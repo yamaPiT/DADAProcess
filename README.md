@@ -1,4 +1,4 @@
-<!-- UNIT-014 (既存: UNIT-006) / REQ-001, REQ-002, REQ-006, REQ-008, REQ-009 | v7.3.2: UNIT-009 (REQ-008) | v7.3.5: UNIT-009 (REQ-008) -->
+<!-- UNIT-014 (既存: UNIT-006) / REQ-001, REQ-002, REQ-006, REQ-008, REQ-009 | v7.3.2: UNIT-009 (REQ-008) | v7.3.5: UNIT-009 (REQ-008) | v7.3.6: UNIT-016 (REQ-015) -->
 # DADA Process：開発文書を中心に置いたAI駆動開発プロセステンプレート
 
 ![GitHub release (latest by date)](https://img.shields.io/github/v/release/yamaPiT/DADAProcess?label=最新バージョン)
@@ -6,7 +6,7 @@
 
 **「AI に実装は任せても、何を作るかと最終的な良し悪しは人間が握る」**
 
-本リポジトリは **Google Antigravity App** を主対象に、**DADA（Document-and-Agent-Driven Agile）プロセス** を提供する開発テンプレートです（現行版数: **v7.3.5**）。Codex / Claude Code / Grok Build（旧 Cursor） / GitHub Copilot でも利用できます。
+本リポジトリは **Google Antigravity App** を主対象に、**DADA（Document-and-Agent-Driven Agile）プロセス** を提供する開発テンプレートです（現行版数: **v7.3.6**）。Codex / Claude Code / Grok Build（旧 Cursor） / GitHub Copilot でも利用できます。
 
 ---
 
@@ -421,6 +421,6 @@ DADA プロセス（ワークスペースルール・スキル定義・ガイド
   - 逆瀬川（`@gyakuse`）『[生成AI以前と以後でエンジニアの文章はどう変わったのか](https://nyosegawa.com/posts/qiita-writing-before-after-ai/)』
   - 情報処理推進機構（IPA）『[ESPR Ver.2.0：組込みソフトウェア向け開発プロセスガイド](https://www.ipa.go.jp/archive/publish/secbooks20071119.html)』
   - Anthropic『[Building Effective Agents](https://www.anthropic.com/research/building-effective-agents)』 / IEEE Std 29148-2018
-  - 認知心理学（先行オーガナイザー・認知負荷理論）・国語学（情報構造・修飾語順・多義的接続表現の単義化）・ISO/IEC/IEEE 26514 / OASIS DITA / IEC/IEEE 82079-1（JIS Z 82079-1） / ミニマリズム理論（v7.3.5 執筆・レビュー基準として参照）
+  - 認知心理学（先行オーガナイザー・認知負荷理論）・国語学（情報構造・修飾語順・多義的接続表現の単義化）・ISO/IEC/IEEE 26514 / OASIS DITA / IEC/IEEE 82079-1（JIS Z 82079-1） / ミニマリズム理論（v7.3.5 執筆・レビュー基準として参照）。v7.3.6 では GitHub Issue `#1`〜`#17`（検証フェーズ認識・`R-ADD` 集計・403 短期 TTL キャッシュ・`dada_sync.py`・証拠バンドル・上流 2 エージェント統合モード等）を反映しました。
 - **外部パッケージ／API**: `tools/*.py`・`tests/*.py`・`tests_template/*.py` は Python 3.8 以降の標準ライブラリのみで基本動作します。任意導入する `janome` や Office ライブラリ、API（`gemini-decision-2`, `gemini-decision-1`, `context7`）には各提供元の規約が適用されます。
 - **リポジトリ名変更のお知らせ**: 本リポジトリは **`AntigravityTemplate`** から **`DADAProcess`** へ名称変更しました（`https://github.com/yamaPiT/DADAProcess`）。既存クローンは `git remote set-url origin https://github.com/yamaPiT/DADAProcess.git` で更新できます。

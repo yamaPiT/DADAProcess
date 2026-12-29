@@ -1,0 +1,25 @@
+{
+  "ev_id": "EV-007",
+  "trial_index": 1,
+  "definition_sha256": "25b285a455a2bbe89264b6e2eaf8dcc858ad147e04ecdda1b4ac5ac54b1167b3",
+  "status": "PASS",
+  "judge_source": "llm_judge",
+  "score": 1.0,
+  "needs_llm_judge": false,
+  "rubric_results": [
+    {
+      "id": "R1",
+      "passed": 1,
+      "reason": "仕様・指摘修正時の --refresh-snapshot および先行 style_check.py snapshot（Phase 4 複数文書検証時は --refresh-snapshot がスキップされる旨まで正確に記載）と、純粋な表現推敲（JP-Humanizer）時に更新せず既存スナップショットへ style_check.py verify（上限 2 回）を適用する使い分けを明示している。Phase 1〜3 および Phase 4 の --pre-review --no-cache 先行検証（mode=pre-review・解決済（再確認待ち）のみ要確認扱い）と Closed 更新直後の --pre-review なし最終確認も明確。必須要素4件全充足、禁止要素0件。"
+    },
+    {
+      "id": "R2",
+      "passed": 1,
+      "reason": "check_report.md 確定前の並列起動禁止、書込先非競合（code-reviewer=BUG101 のみ / test-reviewer=REV101_Test のみ）、パターン A 限定の 2 並列起動と双方完了後一括修正、パターン B・invoke_subagent 不在時の直列切替を明示している。--verify-evidence による file_hashes SHA-256 整合・SWP6 突合検証と無検証盲信禁止、2 周目 send_message 再利用および差分専用プロトコル（git diff・未クローズ ID・最新 check_report.md・波及変更行の周辺文脈確認）も全点充足している。"
+    }
+  ],
+  "retries_used": 0,
+  "output_chars": 8871,
+  "full_file_ref": null,
+  "error_summary": ""
+}

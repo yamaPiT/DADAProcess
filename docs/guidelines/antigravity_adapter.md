@@ -21,6 +21,7 @@
 
 ### 3.1 並列実行方式の優先順位
 1. **第一選択（軽量 `invoke_subagent` 並列 / `run_workflow`）**: ワーカー間の相互相談が不要な独立作業（独立 `UNIT` 4 個以上の Phase 4 や `EV-ID` の N 回独立試行）は、共有メッセージボードによる全員への履歴蓄積がない **`invoke_subagent` 並列** または **`run_workflow`** を優先する。ワーカーへは「担当 ID・`dada_impact.py extract` 出力スライス・対象ファイルパス」のみ渡し、会話履歴要約は渡さない。
+   - **Phase 4 独立レビュー 2 並列（v7.3.6）**: `check_report.md` 確定後に限り、書込先が非競合の `code-reviewer`（`BUG101` のみ書込）と `test-reviewer`（`REV101_Test` のみ書込）を 2 並列起動できる（双方完了後に作成役が一括修正。パターン B・非対応環境は直列実行）。
 2. **`/swarm`（明示指示かつ大規模 Phase 4 限定）**: Product Owner が「`/swarm` で並列に」等と**明示指示し**、かつ独立ワークスペース（`workspace:"share"`）での同時編集やボード協調が必要な大規模 Phase 4 に限って適用する。**明示指示なしの無断 `/swarm` 起動は禁止する。**
 
 ### 3.2 `/swarm` 適用対象外と事前ポカヨケ警告

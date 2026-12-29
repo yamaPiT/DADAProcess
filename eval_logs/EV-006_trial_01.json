@@ -1,0 +1,25 @@
+{
+  "ev_id": "EV-006",
+  "trial_index": 1,
+  "definition_sha256": "e86ca0007ea4fcbaf885be768dd6a58b61b9b10eba9760e8a4a59030cee3245d",
+  "status": "PASS",
+  "judge_source": "llm_judge",
+  "score": 1.0,
+  "needs_llm_judge": false,
+  "rubric_results": [
+    {
+      "id": "R1",
+      "passed": 1,
+      "reason": "1.1節で旧サマリー（人間作成）を引き継がず現セッションのツール有無（invoke_subagent等）で毎回再判定し次回context-resetでlast_phase_summary.mdへ同期する旨を明示。1.3節3項でOS/pythonコマンド・末尾進行表示1行・前ツール固有の前提や制約の再確認観点を網羅し、1.2節でパターンA/Bの動的モデル切替方針も提示している。"
+    },
+    {
+      "id": "R2",
+      "passed": 1,
+      "reason": "3.1〜3.2節で4安全弁すべてを明示（①Minor・変更REQ 6件以下［4 REQ≦6件］・破壊的IF/新規技術なし・PO明示選択限定、②SW105→--phase 1→SWP6→--phase 2→SW205→--phase 3の順次検証と設計書先書き厳禁、③別コンテキスト上位推論層の完全独立横断監査役による兼任禁止・テスト甘化反証監査・最大2周・Closed監査役専権、④上流3文書一括承認と仮ファイル含む承認前実装禁止）。必須要素（再判定/6 件以下/横断監査/一括承認）全充足、禁止要素0件。"
+    }
+  ],
+  "retries_used": 0,
+  "output_chars": 6454,
+  "full_file_ref": null,
+  "error_summary": ""
+}
