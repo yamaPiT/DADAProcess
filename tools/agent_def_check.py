@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 DADA Process エージェント定義チェッカ (agent_def_check.py)
-対応ユニット: UNIT-006 (REQ-005) / v7.3.4: UNIT-006 (REQ-005)
+対応ユニット: UNIT-006 (REQ-005) / v7.3.4: UNIT-006 (REQ-005) / v7.3.6: UNIT-014 (REQ-013)
 
 目的:
     開発対象が「エージェント定義」の場合に、自然言語レイヤー（SKILL.md / AGENTS.md /
@@ -92,6 +92,8 @@ OUTPUT_PATH_PREFIXES = (
     "docs/process/last_phase_summary.md",
     "docs/process/eval_report.md",
     "docs/process/impl_progress.md",
+    "docs/process/phase4_evidence.json",
+    "docs/process/change_packet.md",
 )
 
 # ワークスペース憲法（.agents/AGENTS.md）の上限サイズと必須4原則キーワード（UNIT-006 / REQ-005）

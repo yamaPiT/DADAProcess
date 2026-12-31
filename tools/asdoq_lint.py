@@ -13,7 +13,7 @@
     複合 SHA-256 スライスキャッシュ）構造化判定・閾値フィルタリング・CLI制御、
     および6大品質特性別専門レビュアー定義の構造検証関数を提供する。
 対応機能ID（トレーサビリティ）：
-    UNIT-001 (REQ-001, REQ-002) / v7.3.2: UNIT-004 (REQ-005) / v7.3.4: UNIT-004 (REQ-004) / v7.3.5: UNIT-001 (REQ-001)
+    UNIT-001 (REQ-001, REQ-002) / v7.3.2: UNIT-004 (REQ-005) / v7.3.4: UNIT-004 (REQ-004) / v7.3.5: UNIT-001 (REQ-001) / v7.3.6: UNIT-020 (REQ-019)
 """
 
 from __future__ import annotations
@@ -1536,8 +1536,10 @@ def analyze_document_layer0(
                 else:
                     segments = [clean_ln]
                 # 貪欲マッチで 3 個以上の「を」が結合されるのを防ぐため、隣接する「を」ペア単位で検査する
+                # カギ括弧（「...」/『...』）・インラインコード（`...`）内の UI ラベルはマスキング除外する（v7.3.6 UNIT-020）
                 for seg in segments:
-                    wo_positions = [idx for idx, ch in enumerate(seg) if ch == "を"]
+                    masked_seg = re.sub(r"「[^」\n]*」|『[^』\n]*』|`[^`\n]*`", lambda m: " " * len(m.group(0)), seg)
+                    wo_positions = [idx for idx, ch in enumerate(masked_seg) if ch == "を"]
                     for p_start, p_end in zip(wo_positions, wo_positions[1:]):
                         span_text = seg[p_start:p_end + 1]
                         inner = span_text[1:-1]

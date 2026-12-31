@@ -14,7 +14,7 @@
     --input / --file 共通化、--target ファイル誤指定案内、docs/process/.verify_cache.json 統合キャッシュ、
     および docs/process/check_report.md 出力を行う。
 対応機能ID（トレーサビリティ）：
-    UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003 (REQ-003), UNIT-005 (REQ-006), UNIT-008 / v7.3.2: UNIT-006 (REQ-006) / v7.3.3: UNIT-002 (REQ-003, REQ-004, REQ-005) / v7.3.4: UNIT-003 (REQ-002, REQ-003, REQ-004) / v7.3.5: UNIT-002 (REQ-003)
+    UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003 (REQ-003), UNIT-005 (REQ-006), UNIT-008 / v7.3.2: UNIT-006 (REQ-006) / v7.3.3: UNIT-002 (REQ-003, REQ-004, REQ-005) / v7.3.4: UNIT-003 (REQ-002, REQ-003, REQ-004) / v7.3.5: UNIT-002 (REQ-003) / v7.3.6: UNIT-010 (REQ-009), UNIT-011 (REQ-010), UNIT-014 (REQ-013), UNIT-018 (REQ-017), UNIT-020 (REQ-019)
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import os
 import re
 import sys
 import time
@@ -82,11 +83,18 @@ DEFAULT_DADA_SKILLS: frozenset[str] = frozenset({
     "test-reviewer", "unit-test-generator",
 })
 
-# 統合レポート・キャッシュ・版数正本ファイルの相対パス（ルート固定パス）
+# 統合レポート・キャッシュ・版数正本・証拠バンドルファイルの相対パス（ルート固定パス）
 CHECK_REPORT_REL = Path("docs/process/check_report.md")
 VERIFY_CACHE_REL = Path("docs/process/.verify_cache.json")
+EVIDENCE_BUNDLE_REL = Path("docs/process/phase4_evidence.json")
 DADA_VERSION_REL = Path(".agents/DADA_VERSION")
 LAST_PHASE_SUMMARY_REL = Path("docs/process/last_phase_summary.md")
+
+# decision_fallback 短期 TTL キャッシュ既定秒数（v7.3.6 UNIT-011 / ADR-005）
+DEFAULT_DECISION_FALLBACK_TTL_SEC = 3600
+
+# 表キャプション不要空白揺れ検出正規表現（例: `**表 1：...**` / `**表1 ：...**` / v7.3.6 UNIT-011）
+TABLE_CAPTION_SPACE_RE = re.compile(r"^\s*\*\*(?:表\s+\d+\s*[：:]|表\d+\s+[：:]|表\d+[：:]\s{2,})[^*\n]*\*\*\s*$")
 
 # 変更セット行抽出用正規表現（太字接頭辞許容・単一行対象）
 CHANGESET_LINE_RE = re.compile(r"^\s*[-*+]\s*\*{0,2}変更セット\*{0,2}\s*[:：]\s*(.+)$", re.MULTILINE)
@@ -423,7 +431,7 @@ def _collect_scope_files(
         for p in art_dir.glob("*.md"):
             if p.name.startswith(("SW105", "SWP6", "SW205", "REV101", "BUG101")):
                 tracked.add(p.resolve())
-            elif p.name.startswith("TM101") and phase in ("2", "3", "4", "all") and dada_check.is_filled_tm101(p):
+            elif p.name.startswith("TM101") and phase in ("3", "4", "all") and dada_check.is_filled_tm101(p):
                 tracked.add(p.resolve())
 
     # --changed-ids auto のキャッシュキー整合のため last_phase_summary.md を常時追跡する
@@ -664,8 +672,8 @@ def _resolve_asdoq_targets(
         if doc_id in docs:
             chosen_prof = profile if profile != "general" else default_prof
             targets.append((docs[doc_id].path, chosen_prof))
-    # 記入済みの TM101 が実在する場合のみ phase 2/3/4/all の検査対象へ自動包含 (IMP-008 / v7.3.4 UNIT-003)
-    if phase in ("2", "3", "4", "all"):
+    # 記入済みの TM101 が実在する場合のみ phase 3/4/all の検査対象へ自動包含（--phase 2 は未同期ノイズ抑止 / v7.3.6 UNIT-020）
+    if phase in ("3", "4", "all"):
         tm_path = dada_check.find_artifact(root, "TM101")
         if tm_path is not None and dada_check.is_filled_tm101(tm_path):
             targets.append((tm_path, "general"))
@@ -739,6 +747,9 @@ def run_verification(
     scale: str = "minor",
     pre_review: bool = False,
     auto_snapshot: bool = False,
+    refresh_snapshot: bool = False,
+    retry_decision: bool = False,
+    forbid_terms: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """
     関数名：run_verification
@@ -993,10 +1004,10 @@ def run_verification(
     elif not skip_regression and baseline is None:
         notes.append("[dada_regression] 既定ベースライン未作成のため初回開発として回帰比較をスキップした")
 
-    # 3. dada_check の各検査を実行する
+    # 3. dada_check の各検査を実行する（v7.3.6 UNIT-010: phase を各検査へ受け渡す）
     dada_sections: List[dada_check.Section] = [
-        dada_check.check_trace(root, docs),
-        dada_check.check_lint(root, docs),
+        dada_check.check_trace(root, docs, phase=phase),
+        dada_check.check_lint(root, docs, phase=phase),
     ]
     if phase in ("4", "all"):
         dada_sections.append(dada_check.check_code(root, docs))
@@ -1004,7 +1015,7 @@ def run_verification(
     # Phase 4 は --skip-report 指定時を除き自動で report 検査を包含し、他フェーズは --include-report 時のみ実行する（UNIT-004）
     run_report = (not skip_report) if phase == "4" else bool(include_report)
     if run_report:
-        dada_sections.append(dada_check.check_report(root, docs, pre_review=pre_review))
+        dada_sections.append(dada_check.check_report(root, docs, pre_review=pre_review, phase=phase))
 
     for sec in dada_sections:
         for n in sec.notes:
@@ -1022,6 +1033,35 @@ def run_verification(
                 "message": f.message,
                 "hint": f.hint,
             })
+
+    # 3.5 --refresh-snapshot: verify_against_snapshot 実行前にスナップショットを更新する（v7.3.6 UNIT-011）
+    if refresh_snapshot:
+        if input_path is None:
+            notes.append("[refresh_snapshot] 複数文書検証（--input 未指定）のためスナップショット事前更新をスキップした")
+        else:
+            orig_snap_dir = style_check.SNAPSHOT_DIR
+            try:
+                style_check.SNAPSHOT_DIR = root / "docs" / "process" / ".style_snapshots"
+                refreshed_p = style_check.save_snapshot(input_path)
+            finally:
+                style_check.SNAPSHOT_DIR = orig_snap_dir
+            notes.append(f"[refresh_snapshot] 事前更新完了: {_rel_path(root, refreshed_p)}")
+
+    # 3.6 decision_fallback 短期 TTL キャッシュ判定（--no-cache 時も透過有効 / ADR-005 / v7.3.6 UNIT-011）
+    api_key_hash16 = hashlib.sha256(resolved_api_key.encode("utf-8")).hexdigest()[:16] if resolved_api_key else ""
+    fallback_entry = cache_data.get("decision_fallback") if isinstance(cache_data.get("decision_fallback"), dict) else None
+    using_cached_fallback = False
+    clear_fallback_on_success = False
+    if decision1 == "auto" and not retry_decision and resolved_api_key and fallback_entry:
+        try:
+            rec_at = float(fallback_entry.get("recorded_at", 0.0))
+            ttl_sec = float(fallback_entry.get("ttl_sec", DEFAULT_DECISION_FALLBACK_TTL_SEC))
+            same_key = str(fallback_entry.get("api_key_hash", "")) == api_key_hash16
+            if same_key and (time.time() - rec_at) < ttl_sec:
+                using_cached_fallback = True
+        except (TypeError, ValueError):
+            using_cached_fallback = False
+    new_decision_fallback: Optional[Dict[str, Any]] = None
 
     # 4. asdoq_lint と style_check を対象文書に対して単一パスで実行する（v7.3.5 UNIT-002 文書単位部分キャッシュ・変更範囲APIスキップ）
     asdoq_targets = _resolve_asdoq_targets(root, phase, input_path, profile, docs, skip_report=skip_report)
@@ -1043,7 +1083,7 @@ def run_verification(
         dict_path = local_dict if local_dict.is_file() else (TOOLS_DIR / "asdoq_dictionary.json")
         ruleset = asdoq_lint.load_dictionary(dict_path)
         l1_client = None
-        if decision1 in ("auto", "on") and resolved_api_key:
+        if decision1 in ("auto", "on") and resolved_api_key and not using_cached_fallback:
             l1_client = asdoq_lint.RestDecision1Client(api_key=resolved_api_key)
         l1_fell_back = False
 
@@ -1123,7 +1163,22 @@ def run_verification(
                         l1_slices = filtered_slices
                         total_skipped_l1_slices += skipped_outside_slices
 
-                if l1_fell_back:
+                if using_cached_fallback:
+                    layer1 = asdoq_lint.evaluate_layer1_decision1(
+                        candidate_slices=l1_slices,
+                        decision1_mode="off",
+                        threshold=0.30,
+                        client=None,
+                        document_excerpt=raw_doc[:120000],
+                        base_dir=root,
+                        decision_model=decision_model,
+                        profile=target_prof,
+                        cache_path=cache_file,
+                        use_cache=reuse_cache,
+                        tokenizer_mode=layer0.get("tokenizer_mode"),
+                    )
+                    layer1["decision1_mode"] = "off (cached_local_fallback)"
+                elif l1_fell_back:
                     # 先行文書で課金切れ・通信障害が発生済みのため後続文書へもローカル判定を引き継ぐ
                     layer1 = asdoq_lint.evaluate_layer1_decision1(
                         candidate_slices=l1_slices,
@@ -1155,6 +1210,15 @@ def run_verification(
                     )
                     if layer1["decision1_mode"] == "off (local_fallback_after_error)":
                         l1_fell_back = True
+                        if api_key_hash16:
+                            new_decision_fallback = {
+                                "reason": str(layer1.get("error") or "communication_or_auth_error")[:200],
+                                "recorded_at": time.time(),
+                                "ttl_sec": DEFAULT_DECISION_FALLBACK_TTL_SEC,
+                                "api_key_hash": api_key_hash16,
+                            }
+                    elif (retry_decision or decision1 == "on") and fallback_entry:
+                        clear_fallback_on_success = True
                 observed_d1_modes.append(str(layer1["decision1_mode"]))
                 notes.append(
                     f"[asdoq_lint] {rel_target} (profile={target_prof}, "
@@ -1231,6 +1295,62 @@ def run_verification(
                         "category": "意味極性変化疑義",
                         "message": ci,
                         "hint": "否定・義務表現の意図を確認する",
+                    })
+
+    # 4.5 プリフライト追加検査（--forbid-terms・表キャプション不要空白揺れ / v7.3.6 UNIT-011）
+    norm_forbid_terms: List[str] = []
+    if forbid_terms:
+        seen_ft = set()
+        for raw_ft in forbid_terms:
+            for part in re.split(r"[,、]+", str(raw_ft)):
+                tok = part.strip()
+                if tok and tok not in seen_ft:
+                    seen_ft.add(tok)
+                    norm_forbid_terms.append(tok)
+
+    preflight_files: List[Path] = [tf for tf, _prof in asdoq_targets]
+    if phase in ("4", "all") and norm_forbid_terms:
+        for src_p in dada_check.iter_source_files(root):
+            if src_p not in preflight_files:
+                preflight_files.append(src_p)
+
+    for pf in preflight_files:
+        if not pf.is_file():
+            continue
+        rel_pf = _rel_path(root, pf)
+        pf_lines = pf.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+        in_fence = False
+        is_md = pf.suffix.lower() == ".md"
+        for lno, pline in enumerate(pf_lines, start=1):
+            if is_md and re.match(r"^\s*```", pline):
+                in_fence = not in_fence
+                continue
+            if norm_forbid_terms:
+                for term in norm_forbid_terms:
+                    if term in pline:
+                        raw_findings.append({
+                            "source": "dada_verify",
+                            "section": "プリフライト禁止語検査",
+                            "severity": HIGH,
+                            "file": rel_pf,
+                            "line": lno,
+                            "rule_id": "FORBID-TERM",
+                            "category": "禁止語残存",
+                            "message": f"指定禁止語 `{term}` が残存しています",
+                            "hint": f"`--forbid-terms` の対象語句 `{term}` を新用語へ置換または削除する",
+                        })
+            if is_md and not in_fence and pf in [t for t, _ in asdoq_targets]:
+                if TABLE_CAPTION_SPACE_RE.match(pline):
+                    raw_findings.append({
+                        "source": "dada_verify",
+                        "section": "プリフライト表キャプション検査",
+                        "severity": MID,
+                        "file": rel_pf,
+                        "line": lno,
+                        "rule_id": "TABLE-CAPTION-SPACE",
+                        "category": "表キャプション空白揺れ",
+                        "message": f"表キャプション行に不要な空白揺れがあります: `{pline.strip()}`",
+                        "hint": "正規形 `**表1：タイトル**` のように不要な空白を除去する",
                     })
 
     # 5. agent_def_check の実行（Phase 3 / 4 / all かつ .agents 存在時、従来型プログラム時は自動スキップ）
@@ -1355,6 +1475,10 @@ def run_verification(
                 existing_doc_cache = {}
             existing_doc_cache.update(new_doc_verify_entries)
             latest_cache_data["doc_verify_cache"] = existing_doc_cache
+        if new_decision_fallback is not None:
+            latest_cache_data["decision_fallback"] = new_decision_fallback
+        elif clear_fallback_on_success and "decision_fallback" in latest_cache_data:
+            del latest_cache_data["decision_fallback"]
 
         latest_cache_data["entries"][cache_key] = {
             "file_hashes": file_hashes,
@@ -1525,6 +1649,37 @@ def build_parser() -> argparse.ArgumentParser:
         help="単一文書検証（--input 指定）かつ High=0 時に style_check スナップショットを自動更新する",
     )
     parser.add_argument(
+        "--refresh-snapshot",
+        action="store_true",
+        help="仕様・指摘修正時に、verify_against_snapshot 実行前にスナップショットを更新する",
+    )
+    parser.add_argument(
+        "--retry-decision",
+        action="store_true",
+        help="decision_fallback 短期 TTL キャッシュを無視して外部判定 API を強制再試行する",
+    )
+    parser.add_argument(
+        "--forbid-terms",
+        nargs="+",
+        default=None,
+        help="残存を禁止する旧用語（カンマ区切りまたは複数指定可。検出時は High/FORBID-TERM）",
+    )
+    parser.add_argument(
+        "--emit-evidence",
+        action="store_true",
+        help="Phase 4 証拠バンドル JSON（docs/process/phase4_evidence.json）を出力する",
+    )
+    parser.add_argument(
+        "--test-cmd",
+        default=None,
+        help="--emit-evidence 時に実行する単体テストコマンド",
+    )
+    parser.add_argument(
+        "--verify-evidence",
+        action="store_true",
+        help="docs/process/phase4_evidence.json の全ファイル SHA-256 と SWP6 突合整合を検証する",
+    )
+    parser.add_argument(
         "--skip-report",
         action="store_true",
         help="Phase 4 検証時に SWP6 5〜6章（dada_check.py report 相当）の報告書検証を除外する",
@@ -1589,6 +1744,203 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _collect_evidence_hashes(root: Path) -> Dict[str, str]:
+    """証拠バンドル検証対象の文書・ツール・テストファイルの SHA-256 マニフェストを作成する（v7.3.6 UNIT-014）。"""
+    hashes: Dict[str, str] = {}
+    candidates: List[Path] = []
+    art = root / "docs" / "artifacts"
+    if art.is_dir():
+        for p in sorted(art.glob("*.md")):
+            candidates.append(p)
+    for dname in ("tools", "tests", "src"):
+        dp = root / dname
+        if dp.is_dir():
+            for p in sorted(dp.rglob("*.py")):
+                if "__pycache__" in p.parts:
+                    continue
+                candidates.append(p)
+    for p in candidates:
+        hashes[_rel_path(root, p)] = _sha256_file(p)
+    return hashes
+
+
+def _reconcile_swp6_results(root: Path) -> Dict[str, Any]:
+    """SWP6 4 章 TC-ID と 5.2 節結果表の突合要約を返す（v7.3.6 UNIT-014）。"""
+    docs = dada_check.load_docs(root)
+    swp6 = docs.get("SWP6")
+    if swp6 is None:
+        return {"ok": False, "matched": 0, "mismatched": 0, "missing": ["SWP6_NOT_FOUND"]}
+    _ph, p_rows = swp6.tc_table()
+    r_hdr, r_rows = swp6.result_tc_table()
+    col_res = swp6.column(r_hdr, "検査結果") if r_hdr else -1
+    plan_ids = [
+        dada_check.normalize_id_list(cells[0], "TC")[0]
+        for _ln, cells in p_rows
+        if dada_check.normalize_id_list(cells[0], "TC")
+        and not dada_check.normalize_id_list(cells[0], "TC")[0].endswith("-EX")
+    ]
+    res_map: Dict[str, str] = {}
+    for _ln, cells in r_rows:
+        ids = dada_check.normalize_id_list(cells[0], "TC")
+        if ids and not ids[0].endswith("-EX"):
+            res_map[ids[0]] = cells[col_res].strip() if 0 <= col_res < len(cells) else ""
+    matched = 0
+    mismatched = 0
+    missing: List[str] = []
+    for tid in plan_ids:
+        if tid not in res_map:
+            missing.append(tid)
+        else:
+            val = res_map[tid]
+            if val and ("Pass" in val or "Carry-over" in val) and "Fail" not in val:
+                matched += 1
+            else:
+                mismatched += 1
+    return {
+        "ok": (len(missing) == 0 and mismatched == 0),
+        "matched": matched,
+        "mismatched": mismatched,
+        "missing": missing,
+    }
+
+
+def _detect_default_test_cmd(root: Path) -> str:
+    """テスト構成（tests/ 直下 vs tests/app/ 分離）に応じた既定テストコマンドを選択する（v7.3.6 UNIT-018）。"""
+    tests_dir = root / "tests"
+    app_dir = tests_dir / "app"
+    has_root_tests = tests_dir.is_dir() and any(tests_dir.glob("test_*.py"))
+    if not has_root_tests and app_dir.is_dir():
+        return "python -B -m unittest discover -s tests/app"
+    return "python -B -m unittest discover -s tests"
+
+
+def emit_evidence_bundle(
+    root: Path,
+    test_cmd: Optional[str] = None,
+    verify_result: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """docs/process/phase4_evidence.json（証拠バンドル）を生成・保存する（v7.3.6 UNIT-014, UNIT-018）。"""
+    import shlex
+    import subprocess
+
+    cmd_str = test_cmd or _detect_default_test_cmd(root)
+    test_result: Dict[str, Any] = {
+        "ran": 0,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "elapsed_sec": 0.0,
+        "exit_code": 0,
+    }
+    t0 = time.perf_counter()
+    try:
+        tokens = [
+            t[1:-1] if len(t) >= 2 and t[0] == '"' and t[-1] == '"' else t
+            for t in shlex.split(cmd_str, posix=False)
+        ]
+        child_env = dict(os.environ)
+        child_env["PYTHONDONTWRITEBYTECODE"] = "1"
+        src_dir = root / "src"
+        if src_dir.is_dir():
+            existing_pp = child_env.get("PYTHONPATH", "")
+            src_str = str(src_dir.resolve())
+            child_env["PYTHONPATH"] = f"{src_str}{os.pathsep}{existing_pp}" if existing_pp else src_str
+        proc = subprocess.run(
+            tokens,
+            cwd=str(root),
+            env=child_env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=300,
+        )
+        out_all = (proc.stdout or "") + "\n" + (proc.stderr or "")
+        m_ran = re.search(r"Ran\s+(\d+)\s+tests?\s+in\s+([\d.]+)s", out_all)
+        if m_ran:
+            test_result["ran"] = int(m_ran.group(1))
+            test_result["elapsed_sec"] = float(m_ran.group(2))
+        else:
+            test_result["elapsed_sec"] = round(time.perf_counter() - t0, 4)
+        m_fail = re.search(r"failures=(\d+)", out_all)
+        m_err = re.search(r"errors=(\d+)", out_all)
+        m_skip = re.search(r"skipped=(\d+)", out_all)
+        test_result["failures"] = int(m_fail.group(1)) if m_fail else 0
+        test_result["errors"] = int(m_err.group(1)) if m_err else 0
+        test_result["skipped"] = int(m_skip.group(1)) if m_skip else 0
+        test_result["exit_code"] = int(proc.returncode)
+        if test_result["exit_code"] != 0:
+            test_result["warning"] = f"test command exited with {test_result['exit_code']}"
+        elif test_result["ran"] == 0:
+            test_result["warning"] = "no tests discovered (ran=0)"
+    except Exception as exc:
+        test_result["exit_code"] = 2
+        test_result["errors"] = 1
+        test_result["error_detail"] = str(exc)[:200]
+        test_result["warning"] = f"test execution error: {str(exc)[:120]}"
+
+    file_hashes = _collect_evidence_hashes(root)
+    counts = (verify_result or {}).get("counts", {})
+    skip_violations = sum(
+        1 for f in (verify_result or {}).get("findings", [])
+        if "Skip" in str(f.get("message", "")) or "skipTest" in str(f.get("message", ""))
+    )
+    swp6_rec = _reconcile_swp6_results(root)
+    payload: Dict[str, Any] = {
+        "schema_version": "1.0",
+        "created_at": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "test_cmd": cmd_str,
+        "test_result": test_result,
+        "file_hashes": file_hashes,
+        "frozen_diff_summary": {
+            "checked": bool(verify_result is not None),
+            "high_count": int(counts.get(HIGH, 0)) if isinstance(counts, dict) else 0,
+        },
+        "static_audit": {
+            "skip_violations": skip_violations,
+            "high_count": int(counts.get(HIGH, 0)) if isinstance(counts, dict) else 0,
+            "mid_count": int(counts.get(MID, 0)) if isinstance(counts, dict) else 0,
+        },
+        "swp6_reconcile": swp6_rec,
+    }
+    ev_path = root / EVIDENCE_BUNDLE_REL
+    ev_path.parent.mkdir(parents=True, exist_ok=True)
+    ev_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return payload
+
+
+def verify_evidence_bundle(root: Path) -> Tuple[int, str]:
+    """docs/process/phase4_evidence.json のハッシュ整合と SWP6 突合を決定論検証する（v7.3.6 UNIT-014）。"""
+    ev_path = root / EVIDENCE_BUNDLE_REL
+    if not ev_path.is_file():
+        return 1, f"EVIDENCE-VERIFY: NG | reason=missing ({EVIDENCE_BUNDLE_REL.as_posix()})"
+    try:
+        data = json.loads(ev_path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return 2, f"EVIDENCE-VERIFY: ERROR | reason=corrupt_json ({exc})"
+    if not isinstance(data, dict) or not isinstance(data.get("file_hashes"), dict):
+        return 2, "EVIDENCE-VERIFY: ERROR | reason=invalid_schema"
+
+    mismatched_files: List[str] = []
+    for rel_p, expected_sha in sorted(data["file_hashes"].items()):
+        fp = root / rel_p
+        if not fp.is_file() or _sha256_file(fp) != expected_sha:
+            mismatched_files.append(rel_p)
+    swp6_rec = _reconcile_swp6_results(root)
+    if mismatched_files:
+        return 1, f"EVIDENCE-VERIFY: NG | hash_mismatch={len(mismatched_files)} | sample={','.join(mismatched_files[:5])}"
+    if not swp6_rec.get("ok"):
+        return 1, f"EVIDENCE-VERIFY: NG | swp6_reconcile=NG | mismatched={swp6_rec.get('mismatched')} | missing={len(swp6_rec.get('missing', []))}"
+    tr = data.get("test_result")
+    if isinstance(tr, dict):
+        tr_exit = int(tr.get("exit_code", 0))
+        tr_ran = int(tr.get("ran", 0))
+        if tr_exit != 0 or tr_ran == 0:
+            reason = f"test_exit={tr_exit}" if tr_exit != 0 else "ran=0"
+            return 1, f"EVIDENCE-VERIFY: NG | test_result={reason}"
+    return 0, f"EVIDENCE-VERIFY: OK | files={len(data['file_hashes'])} | swp6_matched={swp6_rec.get('matched')}"
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     """
     関数名：main
@@ -1613,6 +1965,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.version:
         print(f"DADAProcess v{read_dada_version(root)}")
         return 0
+
+    # 1.3 --verify-evidence 単独実行時は証拠バンドル整合検証のみ実行する（v7.3.6 UNIT-014）
+    if args.verify_evidence and not args.emit_evidence:
+        ev_code, ev_msg = verify_evidence_bundle(root)
+        print(ev_msg)
+        return ev_code
 
     # 1.5 --target 指定値の検証（ファイルパス誤指定時は --input 案内を出して終了コード 2）
     raw_target = str(args.target)
@@ -1676,10 +2034,33 @@ def main(argv: Optional[List[str]] = None) -> int:
             scale=args.scale,
             pre_review=bool(args.pre_review),
             auto_snapshot=bool(args.auto_snapshot),
+            refresh_snapshot=bool(args.refresh_snapshot),
+            retry_decision=bool(args.retry_decision),
+            forbid_terms=args.forbid_terms,
         )
     except (asdoq_lint.InputDocumentError, asdoq_lint.DictionaryValidationError, ValueError, RuntimeError) as exc:
         print(f"[ERROR] 検証実行エラー: {exc}", file=sys.stderr)
         return 2
+
+    # 4.5 --emit-evidence 指定時は証拠バンドル JSON を出力する（v7.3.6 UNIT-014, UNIT-018）
+    if args.emit_evidence:
+        ev_payload = emit_evidence_bundle(root, test_cmd=args.test_cmd, verify_result=result)
+        ev_tr = ev_payload["test_result"]
+        ev_ok = (
+            int(ev_tr.get("exit_code", 0)) == 0
+            and int(ev_tr.get("ran", 0)) > 0
+            and bool(ev_payload["swp6_reconcile"]["ok"])
+        )
+        ev_label = "OK" if ev_ok else "WARN"
+        warn_suffix = f" | warning={ev_tr['warning']}" if ev_tr.get("warning") else ""
+        ev_line = (
+            f"EVIDENCE-EMIT: {ev_label} | path={EVIDENCE_BUNDLE_REL.as_posix()} | "
+            f"files={len(ev_payload['file_hashes'])} | "
+            f"ran={ev_tr.get('ran', 0)} | "
+            f"test_exit={ev_tr['exit_code']} | "
+            f"swp6_ok={ev_payload['swp6_reconcile']['ok']}{warn_suffix}"
+        )
+        print(ev_line)
 
     # 5. 出力と終了コード返却
     if args.summary:

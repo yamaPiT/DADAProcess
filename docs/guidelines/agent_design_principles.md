@@ -9,6 +9,14 @@ description: 開発対象が「エージェント定義」である場合に、�
 
 # エージェント定義 設計原則 (Agent Design Principles)
 
+**目的別ジャンプ目次**
+
+| やりたいこと | 読むべき章 |
+| :--- | :--- |
+| 本ガイドの位置づけ・従来型との違いを知る | 第 0〜1 章 |
+| 三原則（Simplicity/Transparency/ACI）と 5 パターンを確認する | 第 2 章 |
+| 役割分割・レイヤー責務分担・二重評価・ポカヨケ基準を引く | 第 3〜5 章 |
+
 ## 0. 位置づけとロードタイミング
 - **適用条件**: Phase 0で開発対象が「エージェント定義」と判定された場合のみ（`requirements-engineer` / `test-engineer` / `architect` / `programmer` / 各レビュアーが、`docs/guidelines/agent_def_phase_addon.md` と併せて参照する）。
 - **従来型プログラム開発では本ファイルをロードしない**。

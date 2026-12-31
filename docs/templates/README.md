@@ -7,6 +7,7 @@
 | ファイル | 役割 |
 | :--- | :--- |
 | `IEEE29148_2018_SRS.md` | IEEE 29148:2018 準拠の要求仕様書テンプレート |
+| `TM101_トレーサビリティマトリクス.md` | トレーサビリティマトリクス 6 列標準ひな形（`tools/dada_sync.py tm101` 対応・`RULE-209` 0 件） |
 | `agent/` | **エージェント定義開発用**のひな形一式（Phase 1〜3・記入例分離リファレンス）。詳細は `docs/templates/agent/README.md` |
 | `dist/` | **非エンジニア配布・マルチクライアント入口**の雛形一式（`USER_MANUAL_TEMPLATE.md`・`site/index.html`・GitHub Actions ワークフロー・入口ファイル・`release_config.example.json`）。詳細は `docs/templates/dist/README.md` |
 | `office/` | **Office文書（Word / Excel / PowerPoint）変換用**の標準テンプレート一式。詳細は `docs/templates/office/README.md` |

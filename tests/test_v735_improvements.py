@@ -11,6 +11,7 @@
 対応機能ID（トレーサビリティ）：
     UNIT-009 (REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007, REQ-008)
     / TC-001, TC-002, TC-004, TC-005, TC-006, TC-007, TC-008, TC-009, TC-010, TC-012, TC-013, TC-014, TC-015, TC-017, TC-018, TC-019
+    / v7.3.6: UNIT-016 (REQ-015)
 """
 
 from __future__ import annotations
@@ -426,22 +427,32 @@ class TestV735Improvements(unittest.TestCase):
         args = eval_harness.build_arg_parser().parse_args(["--cases", "x.json", "--strip-markdown"])
         self.assertTrue(args.strip_markdown)
 
-        # 版数・LICENSE 同期確認（案件独自 README へ差し替えられたテスト環境では README 本文の DADA 版数確認をスキップ）
-        self.assertEqual((REPO_ROOT / ".agents/DADA_VERSION").read_text(encoding="utf-8").strip(), "7.3.5")
-        readme_txt = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-        if "DADA Process" in readme_txt:
-            self.assertIn("v7.3.5", readme_txt)
-            self.assertIn("多義的接続表現", readme_txt)
-            self.assertIn("ISO/IEC/IEEE 26514", readme_txt)
-            self.assertIn("82079-1", readme_txt)
-        self.assertIn("v7.3.5", (REPO_ROOT / "docs/guidelines/upgrade_guide.md").read_text(encoding="utf-8"))
-        license_txt = (REPO_ROOT / "LICENSE").read_text(encoding="utf-8")
-        if "DADAProcess" in license_txt:
-            for kw in (
-                "MIT License", "ADL 1.1", "yomiyasu", "v7.3.5",
-                "ISO/IEC/IEEE 26514", "82079-1", "DITA", "Ausubel", "Sweller", "Carroll", "多義的接続表現",
-            ):
-                self.assertIn(kw, license_txt, msg=f"LICENSE 記載欠落: {kw}")
+        # 版数・LICENSE 同期確認（連続マイナ改訂互換の semver 判定。README.md / LICENSE 不在の導入先案件では安全にスキップ）
+        ver_str = (REPO_ROOT / ".agents/DADA_VERSION").read_text(encoding="utf-8").strip()
+        m_ver = re.match(r"^(\d+)\.(\d+)\.(\d+)$", ver_str)
+        self.assertIsNotNone(m_ver, msg=f"DADA_VERSION が semver 形式ではありません: {ver_str}")
+        ver_tuple = tuple(int(g) for g in m_ver.groups())
+        self.assertGreaterEqual(ver_tuple, (7, 3, 5))
+
+        readme_path = REPO_ROOT / "README.md"
+        if readme_path.is_file():
+            readme_txt = readme_path.read_text(encoding="utf-8")
+            if "DADA Process" in readme_txt:
+                self.assertRegex(readme_txt, r"v7\.3\.[5-9]\d*|v[89]\.\d+\.\d+")
+                self.assertIn("多義的接続表現", readme_txt)
+                self.assertIn("ISO/IEC/IEEE 26514", readme_txt)
+                self.assertIn("82079-1", readme_txt)
+        upgrade_txt = (REPO_ROOT / "docs/guidelines/upgrade_guide.md").read_text(encoding="utf-8")
+        self.assertRegex(upgrade_txt, r"v7\.3\.[5-9]\d*|v[89]\.\d+\.\d+")
+        license_path = REPO_ROOT / "LICENSE"
+        if license_path.is_file():
+            license_txt = license_path.read_text(encoding="utf-8")
+            if "DADAProcess" in license_txt:
+                for kw in (
+                    "MIT License", "ADL 1.1", "yomiyasu", "v7.3.5",
+                    "ISO/IEC/IEEE 26514", "82079-1", "DITA", "Ausubel", "Sweller", "Carroll", "多義的接続表現",
+                ):
+                    self.assertIn(kw, license_txt, msg=f"LICENSE 記載欠落: {kw}")
 
 
 if __name__ == "__main__":

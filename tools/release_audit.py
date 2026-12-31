@@ -12,7 +12,7 @@
     .bat / .ps1 / .exe）を Python 標準ライブラリのみで走査し、生機密値をマスクして
     監査レポートおよび終了コード（0/1/2）を返す安全監査ツール。
 対応機能ID（トレーサビリティ）：
-    UNIT-007 (REQ-005) / v7.3.2: UNIT-002 (REQ-001, REQ-004, REQ-007) / v7.3.4: UNIT-001 (REQ-001) / v7.3.5: UNIT-004 (REQ-007)
+    UNIT-007 (REQ-005) / v7.3.2: UNIT-002 (REQ-001, REQ-004, REQ-007) / v7.3.4: UNIT-001 (REQ-001) / v7.3.5: UNIT-004 (REQ-007) / v7.3.6: UNIT-012 (REQ-011), UNIT-014 (REQ-013)
 
 終了コード：
     0 = 違反なし（Git履歴走査未実施時の警告出力を含む）
@@ -56,6 +56,7 @@ SUPPRESSED_EMAIL_DOMAINS: frozenset = frozenset({
     "example.com",
     "example.org",
     "example.net",
+    "example.invalid",
     "test.local",
     "localhost",
 })
@@ -134,6 +135,8 @@ DEFAULT_DADA_TEMP_PATHS: Tuple[str, ...] = (
     "docs/process/.verify_cache.json",
     "docs/process/check_report.md",
     "docs/process/agent_def_check_report.md",
+    "docs/process/phase4_evidence.json",
+    "docs/process/change_packet.md",
 )
 
 # ADR-003 誤検知抑止: tools/asdoq_dictionary.json の RULE-807 既知定義・例示文字列
@@ -369,7 +372,7 @@ def _is_abstract_home_user(username: str) -> bool:
     return False
 
 
-def _is_suppressed_domain(domain: str, custom_domains: Set[str]) -> bool:
+def _is_suppressed_domain(domain: str, custom_domains: Set[str], strict_emails: bool = False) -> bool:
     """
     関数名：_is_suppressed_domain
     戻り値：bool（抑止対象ドメインなら True）
@@ -378,6 +381,10 @@ def _is_suppressed_domain(domain: str, custom_domains: Set[str]) -> bool:
     対応機能ID（トレーサビリティ）：UNIT-007 (REQ-005)
     """
     d = domain.lower().strip(".")
+    if strict_emails:
+        return d in custom_domains or any(d.endswith("." + base) for base in custom_domains)
+    if d == "invalid" or d.endswith(".invalid"):
+        return True
     all_domains = SUPPRESSED_EMAIL_DOMAINS | custom_domains
     if d in all_domains:
         return True
@@ -493,7 +500,7 @@ def _mask_line_secrets(line: str, cfg: Dict[str, Any]) -> str:
     def _mask_email(match: re.Match) -> str:
         addr = match.group(1)
         _, _, domain = addr.partition("@")
-        if _is_suppressed_domain(domain, cfg["exclude_domains"]):
+        if _is_suppressed_domain(domain, cfg["exclude_domains"], strict_emails=bool(cfg.get("strict_emails", False))):
             return addr
         return MASK_TOKEN
 
@@ -593,7 +600,7 @@ def _scan_text_lines(
         for m in EMAIL_RE.finditer(line):
             addr = m.group(1)
             _, _, domain = addr.partition("@")
-            if _is_suppressed_domain(domain, cfg["exclude_domains"]):
+            if _is_suppressed_domain(domain, cfg["exclude_domains"], strict_emails=bool(cfg.get("strict_emails", False))):
                 continue
             if _matches_exclude_pattern(addr, line, exclude_patterns):
                 continue
@@ -996,17 +1003,32 @@ def _sanitize_root_display(root_path: Path) -> str:
     return "<repo-root>"
 
 
+def _is_git_ignored_untracked(root: Path, rel_posix: str) -> bool:
+    """`git check-ignore -q` が成功かつ `git ls-files --error-unmatch` が未追跡（終了コード 1）の双方を確認できた場合のみ True。
+
+    Git 不在・Worktree 制限で判定不能な場合は安全側の False（FAIL 維持）を返す（v7.3.6 UNIT-012）。
+    """
+    rc_ign, _, _ = _run_git_command(root, ["check-ignore", "-q", rel_posix])
+    if rc_ign != 0:
+        return False
+    rc_trk, _, _ = _run_git_command(root, ["ls-files", "--error-unmatch", "--", rel_posix])
+    if rc_trk != 1:
+        return False
+    return True
+
+
 def audit_repository(
     root: Union[str, Path],
     scope: str = "all",
     config_path: Optional[Union[str, Path]] = None,
+    strict_emails: bool = False,
 ) -> Dict[str, Any]:
     """
     関数名：audit_repository
     戻り値：Dict[str, Any]（監査結果・違反一覧・警告・1行サマリを含む構造化辞書）
-    引数：root - 監査対象ルートディレクトリ / scope - 走査スコープ / config_path - 任意の設定JSONパス
+    引数：root - 監査対象ルートディレクトリ / scope - 走査スコープ / config_path - 任意の設定JSONパス / strict_emails - 予約ドメインもFAIL対象化
     関数の概要：リポジトリおよび成果物の安全監査を実行し、UNIT-008（package_release.py）からも直接呼出可能な結果辞書を返す。
-    対応機能ID（トレーサビリティ）：UNIT-007 (REQ-005)
+    対応機能ID（トレーサビリティ）：UNIT-007 (REQ-005) / v7.3.6: UNIT-012 (REQ-011)
     """
     if scope not in VALID_SCOPES:
         allowed = ", ".join(VALID_SCOPES)
@@ -1017,8 +1039,10 @@ def audit_repository(
         raise AuditInputError(f"指定された --root が存在しないかディレクトリではありません: {root_path}")
 
     cfg = _load_audit_config(config_path, root_path)
+    cfg["strict_emails"] = bool(strict_emails)
 
     findings: List[Dict[str, Any]] = []
+    ignored_sensitive_files: List[Dict[str, Any]] = []
     warnings: List[str] = []
     scanned_files = 0
     history_scan_status = "skipped_not_requested"
@@ -1028,6 +1052,22 @@ def audit_repository(
     # スコープに応じた走査の実行
     if scope == "all":
         scanned_files += _scan_directory_tree(root_path, [root_path], cfg, findings)
+        # scope="all" かつ .gitignore 済み未追跡の確定時のみ sensitive_file を INFO 枠へ分離（ADR-006 / v7.3.6 UNIT-012）
+        kept_findings: List[Dict[str, Any]] = []
+        for item in findings:
+            if (
+                item.get("category") == "sensitive_file"
+                and isinstance(item.get("path"), str)
+                and _is_git_ignored_untracked(root_path, item["path"])
+            ):
+                ignored_sensitive_files.append({
+                    "path": item["path"],
+                    "severity": "INFO",
+                    "detail": f".gitignore 除外済み・未追跡のローカル機密ファイル: {item['path']}",
+                })
+                continue
+            kept_findings.append(item)
+        findings = kept_findings
         del_ok, deleted_files = _scan_git_deleted_files(root_path)
         if del_ok:
             deleted_scan_status = "executed"
@@ -1119,6 +1159,7 @@ def audit_repository(
         "history_warning": history_warning,
         "warnings": warnings,
         "findings": findings,
+        "ignored_sensitive_files": ignored_sensitive_files,
         "summary_line": summary_line,
     }
 
@@ -1163,6 +1204,11 @@ def render_markdown_report(result: Dict[str, Any]) -> str:
     else:
         lines.append("違反は検出されませんでした。")
 
+    if result.get("ignored_sensitive_files"):
+        lines.extend(["", "## INFO: `.gitignore` 除外済み・未追跡のローカル機密ファイル", ""])
+        for info_item in result["ignored_sensitive_files"]:
+            lines.append(f"- [INFO] `{info_item['path']}`: {info_item['detail']}")
+
     lines.extend(["", result["summary_line"]])
     return "\n".join(lines)
 
@@ -1196,6 +1242,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--output", default=None, help="監査レポート保存先ファイルパス")
     parser.add_argument("--summary", action="store_true", help="1行サマリのみ標準出力へ表示する")
+    parser.add_argument("--strict-emails", action="store_true", help="RFC 2606 予約テストドメイン（@example.invalid 等）も違反として検出する")
     return parser
 
 
@@ -1219,6 +1266,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             root=args.root,
             scope=args.scope,
             config_path=args.config,
+            strict_emails=args.strict_emails,
         )
     except AuditInputError as exc:
         _safe_print(f"[ERROR] {exc}", sys.stderr)

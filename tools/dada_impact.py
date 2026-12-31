@@ -11,7 +11,7 @@
     該当実装・テストファイル、関連 TC/EV を抽出し、実変更ファイル一覧との照合で凍結範囲違反を検知する。
     循環依存を訪問済み集合で安全に打ち切り、5.0 秒以内で完了する（外部通信なし）。
 対応機能ID（トレーサビリティ）：
-    UNIT-002 (REQ-003, REQ-004) / 互換: UNIT-007 (REQ-006)
+    UNIT-002 (REQ-003, REQ-004) / 互換: UNIT-007 (REQ-006) / v7.3.6: UNIT-013 (REQ-012), UNIT-019 (REQ-018)
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ SHARED_GOV_EXACT_PREFIXES = (
 )
 SHARED_GOV_PATTERNS = (
     re.compile(r"^docs/artifacts/(?:SW105|SWP6|SW205).*\.md$"),
+    re.compile(r"^docs/artifacts/TM101.*\.md$"),
     re.compile(r"^docs/artifacts/REV101_.*\.md$"),
     re.compile(r"^docs/artifacts/BUG101.*\.md$"),
 )
@@ -708,6 +709,226 @@ def extract_id_blocks(
     }
 
 
+def _detect_hub_units(
+    graph: Dict[str, Any],
+    total_reqs: int,
+    hub_threshold: Optional[int] = None,
+) -> Set[str]:
+    """接続 REQ がしきい値以上のハブユニットを検知する（v7.3.6 UNIT-019）。"""
+    hubs: Set[str] = set()
+    unit_reqs: Dict[str, Set[str]] = graph.get("unit_reqs", {})
+    for uid, reqs in unit_reqs.items():
+        cnt = len(reqs)
+        if hub_threshold is not None:
+            if cnt >= hub_threshold:
+                hubs.add(uid)
+        elif total_reqs > 0 and cnt >= 4 and (cnt / total_reqs) >= 0.5:
+            hubs.add(uid)
+    return hubs
+
+
+def _summarize_block_line(blk: Dict[str, Any]) -> str:
+    """抽出ブロックから 1 行要約文字列を生成する（v7.3.6 UNIT-019）。"""
+    content = blk.get("content", "")
+    lines = [ln.strip() for ln in content.splitlines() if ln.strip() and not ln.strip().startswith("| :---")]
+    if blk.get("doc") == "SWP6" and len(lines) >= 3:
+        candidate = lines[2]
+    elif lines:
+        candidate = lines[0]
+    else:
+        candidate = ""
+    candidate = re.sub(r"\s+", " ", candidate.replace("|", "\\|")).strip()
+    if len(candidate) > 90:
+        candidate = candidate[:87] + "..."
+    return candidate
+
+
+def _build_index_table(blocks: List[Dict[str, Any]], heading: str = "### 圧縮インデックス（ID・1 行要約）") -> str:
+    """ブロック一覧を ID と 1 行要約の Markdown 表へ変換する（v7.3.6 UNIT-019）。"""
+    if not blocks:
+        return ""
+    rows = [
+        heading,
+        "",
+        "| ID | 文書 | 種別 | 行範囲 | 1 行要約 |",
+        "| :--- | :--- | :--- | :--- | :--- |",
+    ]
+    for blk in blocks:
+        rows.append(
+            f"| `{blk['id']}` | {blk['doc']} | {blk['kind']} | {blk['start_line']}-{blk['end_line']} | {_summarize_block_line(blk)} |"
+        )
+    return "\n".join(rows) + "\n"
+
+
+def build_change_packet(
+    root: Path,
+    target_ids: List[str],
+    output_path: Optional[Path] = None,
+    doc_filter: Optional[List[str]] = None,
+    depth: str = "1",
+    max_bytes: int = 40960,
+    hub_threshold: Optional[int] = None,
+) -> Dict[str, Any]:
+    """変更セットの抽出スライスと凍結範囲ダイジェストをまとめた change_packet.md を生成する（v7.3.6 UNIT-013, UNIT-019）。"""
+    import hashlib
+
+    if depth not in ("1", "all"):
+        raise ImpactError(f"--depth は 1 または all を指定してください: {depth}")
+    if max_bytes <= 0:
+        raise ImpactError(f"--max-bytes は正の整数を指定してください: {max_bytes}")
+    if hub_threshold is not None and hub_threshold <= 0:
+        raise ImpactError(f"--hub-threshold は正の整数を指定してください: {hub_threshold}")
+
+    ext_res = extract_id_blocks(root=root, target_ids=target_ids, doc_filter=doc_filter, with_impact=True)
+    docs = dada_check.load_docs(root)
+    resolved_set = set(ext_res["resolved_ids"])
+    sw105 = docs.get("SW105")
+    sw205 = docs.get("SW205")
+    total_reqs = len([b for b in sw105.id_blocks("REQ") if not b["id"].endswith("-EX")]) if sw105 is not None else 0
+    hub_units: Set[str] = set()
+    if sw205 is not None:
+        graph = _parse_sw205_graph(sw205)
+        hub_units = _detect_hub_units(graph, total_reqs, hub_threshold=hub_threshold)
+
+    digest_rows: List[str] = []
+    for doc_id, prefix in (("SW105", "REQ"), ("SWP6", "TC"), ("SW205", "UNIT")):
+        doc = docs.get(doc_id)
+        if doc is None:
+            continue
+        raw_bytes = doc.path.read_bytes()
+        sha12 = hashlib.sha256(raw_bytes).hexdigest()[:12]
+        line_cnt = len(doc.lines)
+        if prefix == "TC":
+            _ph, rows = doc.tc_table()
+            all_ids = {
+                dada_check.normalize_id_list(cells[0], "TC")[0]
+                for _ln, cells in rows
+                if dada_check.normalize_id_list(cells[0], "TC")
+                and not dada_check.normalize_id_list(cells[0], "TC")[0].endswith("-EX")
+            }
+        else:
+            all_ids = {b["id"] for b in doc.id_blocks(prefix) if not b["id"].endswith("-EX")}
+        frozen_cnt = len(all_ids - resolved_set)
+        digest_rows.append(f"| `{doc.rel}` | {line_cnt} 行 | {frozen_cnt} 件 | `{sha12}` |")
+
+    out_file = output_path if output_path is not None else (root / "docs" / "process" / "change_packet.md")
+    if not out_file.is_absolute():
+        out_file = root / out_file
+
+    allowed_files: List[str] = []
+    direct_ids: Set[str] = set(ext_res["requested_ids"])
+    seed_ru = [tid for tid in target_ids if tid.startswith(("REQ-", "UNIT-"))]
+    if seed_ru:
+        try:
+            imp = analyze_impact(root, seed_ru)
+            allowed_files = sorted(imp.get("impacted_files", []))
+            direct_ids.update(imp.get("seed_units", []))
+            direct_ids.update(imp.get("direct_dependencies", []))
+        except ImpactError:
+            allowed_files = []
+
+    # depth=="1" かつハブユニットが存在する場合は、直接対象外のハブ経由波及先をインデックス表へ圧縮する
+    all_blocks = list(ext_res["blocks"])
+    hub_compressed = False
+    if depth == "1" and hub_units and (set(ext_res["resolved_ids"]) & hub_units):
+        full_blocks: List[Dict[str, Any]] = []
+        comp_blocks: List[Dict[str, Any]] = []
+        for blk in all_blocks:
+            if blk["id"] in direct_ids or blk["id"] in hub_units:
+                full_blocks.append(blk)
+            else:
+                comp_blocks.append(blk)
+        if comp_blocks:
+            hub_compressed = True
+            slice_parts = [
+                "# DADA ID ブロック抽出結果 (dada_impact.py extract)",
+                "",
+                f"- 要求 ID: {', '.join(ext_res['requested_ids'])}",
+                f"- 抽出 ID ({len(ext_res['resolved_ids'])} 件): {', '.join(ext_res['resolved_ids'])}",
+                f"- ハブユニット検知（圧縮対象）: {', '.join(sorted(hub_units & set(ext_res['resolved_ids'])))}",
+                "",
+            ]
+            for blk in full_blocks:
+                slice_parts.append(f"### [{blk['doc']}:{blk['start_line']}-{blk['end_line']}] {blk['id']} ({blk['kind']})")
+                slice_parts.append(blk["content"])
+                slice_parts.append("")
+            slice_parts.append(_build_index_table(comp_blocks, heading="### ハブ経由波及先インデックス（depth=1 圧縮）"))
+            slice_md = "\n".join(slice_parts).rstrip() + "\n"
+        else:
+            slice_md = ext_res["markdown"]
+    else:
+        slice_md = ext_res["markdown"]
+
+    def _assemble(body_md: str, truncated: bool, orig_bytes: int, red_pct: float) -> str:
+        meta_lines = [
+            "# 差分変更パケット (Change Packet / UNIT-013, UNIT-019)",
+            "",
+            f"- **起点 ID**: {', '.join(ext_res['requested_ids'])}",
+            f"- **展開済み変更セット ID**: {', '.join(ext_res['resolved_ids'])}",
+            f"- **depth**: `{depth}` / **max-bytes**: `{max_bytes}` / **truncated**: `truncated={truncated}`"
+            + (f" / **元サイズ**: `{orig_bytes} B` / **削減率**: `{red_pct:.1f}%`" if truncated or hub_compressed else ""),
+            f"- **ハブユニット**: {', '.join(sorted(hub_units & set(ext_res['resolved_ids']))) or 'なし'}",
+            f"- **許可ファイル一覧**: {', '.join(f'`{f}`' for f in allowed_files) if allowed_files else '（なし / 共有管理文書のみ）'}",
+            "",
+            "## 凍結範囲ダイジェスト",
+            "",
+            "| 文書パス | 行数 | 凍結 ID 件数 | SHA-256（先頭 12 桁） |",
+            "| :--- | :--- | :--- | :--- |",
+            *digest_rows,
+            "",
+            "## 抽出仕様スライス",
+            "",
+            body_md,
+            "",
+        ]
+        return "\n".join(meta_lines)
+
+    full_uncompressed_bytes = len(_assemble(ext_res["markdown"], False, 0, 0.0).encode("utf-8"))
+    packet_md = _assemble(slice_md, False, full_uncompressed_bytes, 0.0)
+    cur_bytes = len(packet_md.encode("utf-8"))
+    truncated = False
+    reduction_pct = (
+        ((full_uncompressed_bytes - cur_bytes) / full_uncompressed_bytes) * 100.0
+        if full_uncompressed_bytes > 0 else 0.0
+    )
+
+    if cur_bytes > max_bytes:
+        truncated = True
+        digest_body = _build_index_table(all_blocks, heading="### 上限超過ダイジェスト（ID・1 行要約）")
+        draft_md = _assemble(digest_body, True, full_uncompressed_bytes, 0.0)
+        draft_bytes = len(draft_md.encode("utf-8"))
+        reduction_pct = (
+            ((full_uncompressed_bytes - draft_bytes) / full_uncompressed_bytes) * 100.0
+            if full_uncompressed_bytes > 0 else 0.0
+        )
+        packet_md = _assemble(digest_body, True, full_uncompressed_bytes, reduction_pct)
+        cur_bytes = len(packet_md.encode("utf-8"))
+    elif hub_compressed:
+        packet_md = _assemble(slice_md, False, full_uncompressed_bytes, reduction_pct)
+        cur_bytes = len(packet_md.encode("utf-8"))
+
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    out_file.write_text(packet_md, encoding="utf-8", newline="\n")
+    try:
+        rel_p = out_file.resolve().relative_to(root.resolve()).as_posix()
+    except ValueError:
+        rel_p = out_file.name
+    return {
+        "packet_path": rel_p,
+        "requested_ids": ext_res["requested_ids"],
+        "resolved_ids": ext_res["resolved_ids"],
+        "blocks": len(all_blocks),
+        "bytes": cur_bytes,
+        "original_bytes": full_uncompressed_bytes,
+        "reduction_pct": round(reduction_pct, 1),
+        "depth": depth,
+        "max_bytes": max_bytes,
+        "truncated": truncated,
+        "hub_units": sorted(hub_units & set(ext_res["resolved_ids"])),
+        "markdown": packet_md,
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     """
     関数名：build_parser
@@ -735,6 +956,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_ext.add_argument("--root", default=".", help="リポジトリルート（既定: .）")
     p_ext.add_argument("--docs", nargs="+", default=None, choices=["SW105", "SW205", "SWP6"], help="抽出対象文書を限定する")
     p_ext.add_argument("--with-impact", action="store_true", help="影響推移閉包上の関連 ID も併せて抽出する")
+    p_ext.add_argument("--packet", nargs="?", const="docs/process/change_packet.md", default=None,
+                       help="変更スライスと凍結範囲ダイジェストをまとめた変更パケットを出力する（既定: docs/process/change_packet.md）")
+    p_ext.add_argument("--depth", choices=["1", "all"], default="1",
+                       help="change_packet 展開深度（既定: 1=ハブ経由圧縮, all=全展開）")
+    p_ext.add_argument("--max-bytes", dest="max_bytes", type=int, default=40960,
+                       help="change_packet 上限バイト数（既定: 40960）")
+    p_ext.add_argument("--hub-threshold", dest="hub_threshold", type=int, default=None,
+                       help="ハブユニット判定の接続 REQ 件数しきい値（未指定時は全体の50%%以上かつ4件以上）")
     p_ext.add_argument("--format", dest="out_format", default="markdown", choices=["markdown", "json"])
     p_ext.add_argument("--summary", action="store_true")
 
@@ -761,6 +990,34 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
 
     if args.command == "extract":
+        if args.packet is not None:
+            try:
+                pkt = build_change_packet(
+                    root=root,
+                    target_ids=args.ids,
+                    output_path=Path(args.packet),
+                    doc_filter=args.docs,
+                    depth=args.depth,
+                    max_bytes=args.max_bytes,
+                    hub_threshold=args.hub_threshold,
+                )
+            except ImpactError as exc:
+                print(f"[ERROR] {exc}", file=sys.stderr)
+                return 2
+            summary_line = (
+                f"DADA-IMPACT-PACKET: OK | path={pkt['packet_path']} | "
+                f"ids={len(pkt['resolved_ids'])} | blocks={pkt['blocks']} | bytes={pkt['bytes']} | "
+                f"depth={pkt['depth']} | truncated={pkt['truncated']} | reduction={pkt['reduction_pct']}%"
+            )
+            if args.summary:
+                print(summary_line)
+            elif args.out_format == "json":
+                payload = dict(pkt)
+                payload["summary_line"] = summary_line
+                print(json.dumps(payload, ensure_ascii=False, indent=2))
+            else:
+                print(summary_line)
+            return 0
         try:
             ext_res = extract_id_blocks(
                 root=root,

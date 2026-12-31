@@ -51,7 +51,8 @@ python tools/setup_adapter.py check --root . --summary
 ```
 
 - **診断区分と終了コード（`SW205` 表 5-9 準拠）**:
-  - **必須項目（欠落時は終了コード `1`）**: Python 3.8 以上、Git、`.gitignore`（必須除外 4 項目：`docs/process/.verify_cache.json`・`docs/process/check_report.md`・`docs/process/agent_def_check_report.md`・`docs/process/.style_snapshots/`）。
+  - **必須項目（欠落時は終了コード `1`）**: Python 3.8 以上、Git、`.gitignore`（必須除外 4 項目：`docs/process/.verify_cache.json`・`docs/process/check_report.md`・`docs/process/agent_def_check_report.md`・`docs/process/.style_snapshots/`、および先頭スラッシュなし `dist/` 誤除外検知）。
+  - **v7.3.6 推奨 `.gitignore` 項目（既定 `[WARN]`・`--strict-gitignore` 指定時は終了コード `1`）**: `docs/process/phase4_evidence.json`・`docs/process/change_packet.md`。
   - **推奨項目（未導入時は警告のみ・終了コード `0`）**: `janome`（日本語形態素詳細解析用）、`GEMINI_API_KEY`（Decision 2 / Decision 1 利用可否。**生値は一切表示せず** `configured (env)` / `configured (.env.local)` / `configured (.env)` / `not configured` の状態文字列のみ出力）。
   - **終了コード `2`**: 不正なコマンド・引数、または存在しない `--root` 指定時。
 - 終了コード `1` の場合は入口ファイル生成や開発開始へ進まず、不足している必須項目（特に `.gitignore` の必須除外項目）の解消手順をユーザーへ案内してください。
@@ -277,10 +278,15 @@ Codex・Claude Code・Grok Build・GitHub Copilot のいずれでも、`GEMINI_A
 
 Codex・Claude Code・Grok Build・GitHub Copilot を利用中の既存案件リポジトリへ新版の DADA プロセスを取り込む場合は、[`docs/guidelines/upgrade_guide.md`](upgrade_guide.md) と連携して以下の順序で安全に追従します。
 
-1. **DADA 本体ファイルの更新**: `upgrade_guide.md` の「上書き対象」のみを更新し、「案件保護対象」（案件側でカスタマイズ済みの入口ファイルを含む）は保護します。
+1. **DADA 本体ファイルの更新（`dada_upgrade.py`）**: まず新版側の `python -B <新版>/tools/dada_upgrade.py --from <新版> --to . --dry-run` で非破壊ドライラン差分（保護対象拒否・独自追記ガード・stale file）を確認し、問題なければ `--apply --sync-gitignore` で「上書き対象」のみ安全適用します。「案件保護対象」（案件側でカスタマイズ済みの入口ファイルを含む）は無断上書きしません。
 2. **既存入口ファイルの互換確認**: 既存の入口ファイル（`AGENTS.md` / `CLAUDE.md` / `.cursor/rules/dada.mdc` / `.github/copilot-instructions.md`）に、`.agents/AGENTS.md`・`.agents/skills/`・最新ガイド（`multi_tool_setup_guide.md` / `upgrade_guide.md` / `model_allocation_guide.md`）およびモデル配分ルールの参照記述が揃っているか確認します。
-3. **`setup_adapter.py check` と保護付き再同期**: `python tools/setup_adapter.py check --root .` で `.gitignore` の実案件分離・評価作業領域 3 項目（`work_private/`・`docs/target/private/`・`eval_work/`）と推奨設定を確認します。入口ファイルを最新テンプレートへ合わせる場合はまず `--force` なしで `generate` を実行して差分警告を確認し、**人間の明示承認を得た後のみ** `--force` で再同期します。
-4. **最終検証**: `upgrade_guide.md` 第 7 章の検証コマンド 4 本に加え、`python tools/release_audit.py --root . --scope all --summary` を実行し、全終了コード `0` を確認します。
+3. **`setup_adapter.py check` と保護付き再同期**: `python -B tools/setup_adapter.py check --root .`（推奨 2 項目まで必須検査する場合は `--strict-gitignore`）で `.gitignore` 推奨 10 項目（機械生成物 6＋隔離・作業 3＋配布 ZIP 1）と推奨設定を確認します。入口ファイルを最新テンプレートへ合わせる場合はまず `--force` なしで `generate` を実行して差分警告を確認し、**人間の明示承認を得た後のみ** `--force` で再同期します。
+4. **最終検証**: `PYTHONDONTWRITEBYTECODE=1` と `python -B` を併用して `upgrade_guide.md` 第 7.1 章（導入先案件向け：`tests/app/`・`--skills-only` 等）および `python -B tools/release_audit.py --root . --scope all --summary` を実行し、全終了コード `0` を確認します。
+
+### 7.1 複数 AI ツール横断引き継ぎ時の確認観点（v7.3.6 / Issue #3・#8）
+- **動作モード毎回再判定**: `docs/process/last_phase_summary.md` に残る旧環境の `動作モード` ではなく、現セッションの利用可能ツール（`invoke_subagent` 等）の有無で毎回再判定し、次回サマリー更新時に同期する。
+- **進行表示と環境前提の再棚卸し**: 末尾進行表示 1 行、OS / `python` コマンド、前ツール固有のホスティング前提や実行制約が残っていないか確認する。
+- **導入先 `tests/` 分離**: 案件テストは `tests/app/` 等へ配置して `python -B -m unittest discover -s tests/app` で実行し、DADA 本体テストは一時クローン側で検証する（既存同居案件は `-s tests/app` へ分離移行する）。
 
 ---
 
@@ -294,6 +300,6 @@ Codex・Claude Code・Grok Build・GitHub Copilot を利用中の既存案件リ
 | DADA 工程に入らない | 案内ファイル（`AGENTS.md` / `CLAUDE.md` / `.cursor/rules/dada.mdc` / `.github/copilot-instructions.md`）から `.agents/AGENTS.md` と `dada-process` を参照しているか、Agent モードか確認 |
 | スキルが認識されない | `.agents/skills/` が残っているか確認（`/skills` コマンドで確認可） |
 | 点検ツールが動かない | `python --version`（Python 3.8 以降）を確認 |
-| `setup_adapter.py check` が終了コード `1` | `.gitignore` に必須 4 項目（`docs/process/check_report.md`・`docs/process/agent_def_check_report.md`・`docs/process/.style_snapshots/`・`docs/process/.verify_cache.json`）があるか、Python 3.8+ / Git が利用可能か確認 |
+| `setup_adapter.py check` が終了コード `1` | `.gitignore` に必須 4 項目（`docs/process/check_report.md`・`docs/process/agent_def_check_report.md`・`docs/process/.style_snapshots/`・`docs/process/.verify_cache.json`）があるか、先頭スラッシュなし `dist/` 誤除外がないか、`--strict-gitignore` 指定時は推奨 2 項目（`phase4_evidence.json`・`change_packet.md`）が揃っているか、Python 3.8+ / Git が利用可能か確認 |
 | `setup_adapter.py generate` が `[SKIP][WARN]` になる | 既存の入口ファイルが保護されている正常動作（終了コード `0`）。差分を確認し、上書きが必要な場合のみ人間承認後に `--force` を指定 |
 | `setup_adapter.py` が終了コード `2` | `--client` が許可値（`auto`/`codex`/`claude`/`grok`/`copilot`/`all`）か、`--root` が実在するディレクトリか確認 |

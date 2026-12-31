@@ -12,7 +12,7 @@
     既存ファイル上書き保護付きで生成し、必須環境（Python 3.8+ / Git / .gitignore）と
     推奨環境（janome / GEMINI_API_KEY［生値非表示］）を区分診断する。
 対応機能ID（トレーサビリティ）：
-    UNIT-009 (REQ-007 / TC-026, TC-027) / v7.3.2: UNIT-003 (REQ-003) / v7.3.4: UNIT-006 (REQ-005)
+    UNIT-009 (REQ-007 / TC-026, TC-027) / v7.3.2: UNIT-003 (REQ-003) / v7.3.4: UNIT-006 (REQ-005) / v7.3.6: UNIT-017 (REQ-016)
 
 終了コード：
     0 = 正常（generate の既存ファイル保護スキップ、check の推奨項目未導入警告を含む）
@@ -75,6 +75,12 @@ REQUIRED_GITIGNORE_ENTRIES: Tuple[str, ...] = (
     "docs/process/check_report.md",
     "docs/process/agent_def_check_report.md",
     "docs/process/.style_snapshots/",
+)
+
+# v7.3.6 推奨の .gitignore 除外項目2件（既定 [WARN] / --strict-gitignore で exit 1 / UNIT-017）
+RECOMMENDED_V736_GITIGNORE_ENTRIES: Tuple[str, ...] = (
+    "docs/process/phase4_evidence.json",
+    "docs/process/change_packet.md",
 )
 
 # GEMINI_API_KEY 診断ステータス固定ラベル（APIキー生値露出禁止のポカヨケ）
@@ -594,6 +600,26 @@ def _check_gitignore(root: Path) -> Tuple[bool, str]:
     return True, f"必須除外 {len(REQUIRED_GITIGNORE_ENTRIES)} 項目登録済"
 
 
+def _check_gitignore_recommended_v736(root: Path) -> Tuple[bool, str]:
+    """v7.3.6 新設一時生成物 2 項目の .gitignore 登録有無を診断する（v7.3.6 UNIT-017）。"""
+    gitignore_path = root / ".gitignore"
+    if not gitignore_path.is_file():
+        return False, "未登録: " + ", ".join(RECOMMENDED_V736_GITIGNORE_ENTRIES)
+    try:
+        raw_text = gitignore_path.read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        return False, ".gitignore 読込失敗"
+    entries = {
+        raw_line.strip().lstrip("/")
+        for raw_line in raw_text.splitlines()
+        if raw_line.strip() and not raw_line.strip().startswith("#")
+    }
+    missing = [item for item in RECOMMENDED_V736_GITIGNORE_ENTRIES if item not in entries]
+    if missing:
+        return False, "推奨除外項目未登録: " + ", ".join(missing)
+    return True, f"推奨除外 {len(RECOMMENDED_V736_GITIGNORE_ENTRIES)} 項目登録済"
+
+
 def check_environment(
     root: Path,
     *,
@@ -601,6 +627,7 @@ def check_environment(
     git_runner: Optional[Callable[[], Tuple[bool, str]]] = None,
     janome_checker: Optional[Callable[[], Tuple[bool, str]]] = None,
     env: Optional[Mapping[str, str]] = None,
+    strict_gitignore: bool = False,
 ) -> Dict[str, Any]:
     """
     関数名：check_environment
@@ -611,10 +638,11 @@ def check_environment(
         git_runner (Optional[Callable[[], Tuple[bool, str]]]) - Git確認関数注入（テスト用DI）
         janome_checker (Optional[Callable[[], Tuple[bool, str]]]) - janome確認関数注入（テスト用DI）
         env (Optional[Mapping[str, str]]) - 環境変数マップ注入（テスト用DI）
+        strict_gitignore (bool) - v7.3.6 推奨 .gitignore 2 項目欠落を FAIL（exit 1）扱いにするフラグ
     関数の概要：
-        必須環境（Python 3.8+・Git・.gitignore必須除外項目）と推奨環境（janome・GEMINI_API_KEY）
-        を区分診断し、必須欠落時は exit_code=1、推奨未導入のみ時は exit_code=0 を返す。
-    対応機能ID（トレーサビリティ）：UNIT-009 (REQ-007, TC-026, TC-027)
+        必須環境（Python 3.8+・Git・.gitignore必須除外項目）と推奨環境（janome・GEMINI_API_KEY・v7.3.6推奨除外2項目）
+        を区分診断し、必須欠落時は exit_code=1、推奨未導入のみ時は exit_code=0（--strict-gitignore 時は 1）を返す。
+    対応機能ID（トレーサビリティ）：UNIT-009 (REQ-007, TC-026, TC-027) / v7.3.6: UNIT-017 (REQ-016)
     """
     py_ver = tuple(sys.version_info[:3]) if python_version is None else tuple(python_version)
     py_ok = (py_ver[0], py_ver[1]) >= (3, 8) if len(py_ver) >= 2 else False
@@ -625,6 +653,7 @@ def check_environment(
     git_ok, git_detail = git_fn()
 
     gitignore_ok, gitignore_detail = _check_gitignore(root)
+    gi_v736_ok, gi_v736_detail = _check_gitignore_recommended_v736(root)
 
     janome_fn = _default_janome_checker if janome_checker is None else janome_checker
     janome_ok, janome_detail = janome_fn()
@@ -637,10 +666,16 @@ def check_environment(
         {"name": "Git", "status": "OK" if git_ok else "FAIL", "detail": git_detail},
         {"name": ".gitignore", "status": "OK" if gitignore_ok else "FAIL", "detail": gitignore_detail},
     ]
+    if strict_gitignore and not gi_v736_ok:
+        required_items.append({"name": ".gitignore (v7.3.6)", "status": "FAIL", "detail": gi_v736_detail})
     recommended_items: List[Dict[str, str]] = [
         {"name": "janome", "status": "OK" if janome_ok else "WARN", "detail": janome_detail},
         {"name": "GEMINI_API_KEY", "status": "OK" if key_ok else "WARN", "detail": key_status},
     ]
+    if not (strict_gitignore and not gi_v736_ok):
+        recommended_items.append(
+            {"name": ".gitignore (v7.3.6)", "status": "OK" if gi_v736_ok else "WARN", "detail": gi_v736_detail}
+        )
 
     all_required_ok = all(item["status"] == "OK" for item in required_items)
     exit_code = 0 if all_required_ok else 1
@@ -740,6 +775,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="既存の入口ファイルがあるクライアントのみ対象とし新規作成しない",
     )
     parser.add_argument(
+        "--strict-gitignore",
+        action="store_true",
+        help="v7.3.6 推奨 .gitignore 2 項目（phase4_evidence.json / change_packet.md）の欠落を FAIL（exit 1）扱いにする",
+    )
+    parser.add_argument(
         "--summary",
         action="store_true",
         help="1行要約のみを標準出力へ表示する",
@@ -786,7 +826,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             safe_print(format_generate_output(gen_result, summary=bool(args.summary)))
             return int(gen_result["exit_code"])
 
-        chk_result = check_environment(root=root_path)
+        chk_result = check_environment(root=root_path, strict_gitignore=bool(args.strict_gitignore))
         safe_print(format_check_output(chk_result, summary=bool(args.summary)))
         return int(chk_result["exit_code"])
     except OSError as exc:

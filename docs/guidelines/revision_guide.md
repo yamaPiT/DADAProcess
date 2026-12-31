@@ -1,8 +1,18 @@
-<!-- UNIT-013 (既存: UNIT-010) / REQ-002, REQ-003, REQ-004, REQ-006, REQ-007, REQ-008 | UNIT-006 / REQ-005 | UNIT-011 / REQ-003 | v7.3.2: UNIT-009 (REQ-007) | v7.3.3: UNIT-007 (REQ-004, REQ-008) | v7.3.4: UNIT-007 (REQ-006) -->
+<!-- UNIT-013 (既存: UNIT-010) / REQ-002, REQ-003, REQ-004, REQ-006, REQ-007, REQ-008 | UNIT-006 / REQ-005 | UNIT-011 / REQ-003 | v7.3.2: UNIT-009 (REQ-007) | v7.3.3: UNIT-007 (REQ-004, REQ-008) | v7.3.4: UNIT-007 (REQ-006) | v7.3.6: UNIT-010 (REQ-009), UNIT-012 (REQ-011), UNIT-015 (REQ-014), UNIT-021 (REQ-020) -->
 
 # DADA 改訂開発オンデマンドガイドライン (Revision Guide)
 
 本ガイドラインは、Phase 0 で **Hotfix / Minor / Major の改訂開発**と判定されたときのみオンデマンドで読み込む手順正本です（新規開発では一切読み込まない）。改訂の実行および運用チェックリスト・計画回答時は、応答冒頭（開始・完了時）に思考過程 3 項目（**①現在地 ②判断の根拠 ③次の一手**）を明示する。
+
+**目的別ジャンプ目次**
+
+| やりたいこと | 読むべき節 |
+| :--- | :--- |
+| 改訂スケール 4 分岐・マイナ改訂宣言・統合ゲートを確認する | 第 1〜2 節 |
+| 差分執筆・差分レビュー・`Carry-over` 厳格基準を確認する | 第 3〜4 節 |
+| 改訂用 CLI（`dada_impact` / `dada_sync` / `dada_regression`）を引く | 第 5 節 |
+| Hotfix 軽量反映・クローズ 5 点セット・同版追補 4 条件を確認する | 第 6〜7.3 節 |
+| 上流 2 エージェント統合モード・クリーンリビルド手順を使う | 第 7.4〜8 節 |
 
 ## 1. Phase 0 改訂スケール 4 分岐判定基準
 
@@ -49,7 +59,9 @@
 - 影響範囲解析（カンマ区切り可）: `python tools/dada_impact.py analyze --ids REQ-002 --summary`
 - 凍結範囲違反検査（Worktree 等で `git diff` 不可時は `.regression_baseline.json` へ自動フォールバック）: `python tools/dada_impact.py check --ids REQ-002 --git-diff --summary`
 - ベースライン保存（`files` ハッシュ含む）: `python tools/dada_regression.py snapshot --version 1.0 --summary`
-- 文書デグレード検査（カンマ区切り可。Major 全面リベース時は `--scale major` または `--changed-ids all`）: `python tools/dada_regression.py verify-docs --changed-ids REQ-002 --summary`
+- 文書デグレード検査（カンマ区切り可。v7.3.6 より既定で影響 ID 自動展開有効、`--no-expand-impact` で抑止、`--changed-ids auto` で `last_phase_summary.md` 抽出可。Major 全面リベース時は `--scale major` または `--changed-ids all`）: `python tools/dada_regression.py verify-docs --changed-ids REQ-002 --summary`
+- `TM101` 自動生成・差分検査（v7.3.6）: `python -B tools/dada_sync.py tm101 --root . --check --summary`
+- 差分変更パケット生成（v7.3.6）: `python -B tools/dada_impact.py extract --ids REQ-002 --packet --summary`
 - 回帰・Carry-over検査（カンマ区切り可）: `python tools/dada_regression.py verify-tests --impact-tcs TC-002 --summary`
 - **変更範囲優先統合検証（Phase 4 は既定で `report` と `SWP6` 文章品質を包含）**:
   - `python -B tools/dada_verify.py --phase 1 --target auto --input docs/artifacts/SW105_ソフトウェア要求仕様書.md --profile sw105 --changed-ids REQ-002 --focus-changed --decision1 auto`（既定 `auto`、外部通信抑止時は `--decision1 off`）
@@ -96,11 +108,27 @@ Phase 5 人間評価で発見された不具合の改修（Hotfix / Minor）を�
 
 ### 7.3 検収〜リリース直前チェックリストと追補レビュー記録様式（v7.3.5）
 - **検収承認〜リリース直前チェックリスト（正本参照）**: 文書クローズ同期・`git status --short` での意図しない削除（`D`）検知・最終監査確認の正本は [phase5_evaluation_guide.md](../process/phase5_evaluation_guide.md) 第 5 節を参照すること（SSOT 集約）。
+- **Phase 5 同版追補（マイクロ修正）4 条件（正本参照）**: 版数を上げずに局所修正を行う場合の厳格 4 条件と最小差分手順は [phase5_evaluation_guide.md](../process/phase5_evaluation_guide.md) 第 6 節を参照すること。
 - **同一改訂サイクル内の追補レビュー追記様式（`REV101`）**: 1 回の改訂サイクル内で追加要求や追補レビューが発生した場合は、既存指摘 ID を上書き・欠番再利用せず、`R-ADD-001` 形式の連番で `REV101_*.md` 末尾へ追記する。
 
-| 指摘ID | 発生日 | 対象ドキュメント・箇所 | 指摘内容（追補） | 対応結果・修正内容 | ステータス |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| R-ADD-001 | YYYY-MM-DD | （追補対象・節） | （`[ASDoQ:特性-副特性]` / `❌ Before` / `✅ After`） | （作成役は `解決済（再確認待ち）` 止め） | Open / 解決済（再確認待ち） / Closed |
+| 指摘ID | 発生日 | 対象ドキュメント・箇所 | 重要度 | 指摘内容（追補） | 対応結果・修正内容 | ステータス |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| R-ADD-001 | YYYY-MM-DD | （追補対象・節） | High / Mid / Low | （`[ASDoQ:特性-副特性]` / `❌ Before` / `✅ After`） | （作成役は `解決済（再確認待ち）` 止め） | Open / 解決済（再確認待ち） / Closed |
+
+## 7.4 小規模マイナ改訂向け「上流 2 エージェント統合モード（オプション）」（v7.3.6）
+
+既定は Phase 1 → 2 → 3 のフェーズ分離維持とする。ただし以下の **4 つの安全弁をすべて満たす場合のみ**、上流サブエージェント数を 6 体 → 2 体へ集約できる（`.agents/AGENTS.md` ではなく本節を正本とする）。
+
+1. **厳格な適用条件**: `Minor` 改訂かつ変更 `REQ` 6 件以下・破壊的 IF 変更なし・新規技術選定なし・**Product Owner の明示選択時のみ**適用する。条件外や未指定時は既定のフェーズ分離工程を実行する。
+2. **一貫作成役 1 体内部の順次検証強制**: 単一コンテキストで `SW105` → `--phase 1` 検証 → `SWP6`（1〜4 章）→ `--phase 2` 検証 → `SW205` → `--phase 3` 検証の順を必ず守り、上流を飛ばして先に設計書を書かない。
+3. **完全独立横断監査役 1 体（役割分離厳守）**: 作成役と別コンテキストの上位推論層が、3 文書＋文書間整合＋ASDoQ 品質＋「設計都合によるテスト甘化がないか」を最大 2 周で反証監査する（兼任禁止）。
+4. **承認ゲート時の一括承認・承認前実装禁止**: 承認ゲート型では「上流 3 文書一括承認」として PO 合意を得てから Phase 4 へ進み、承認前のコード・仮ファイル作成を厳禁とする。
+
+**上流統合モードの記録・監査・リセット運用規約（v7.3.6 追補）**:
+- **`autoloop_log.md` 記録（2 行）**: 自律型では上流統合区間の開始時に `START` 行、監査合格・ゲート通過時に `PROCEED` 行の計 **2 行** を記録する。
+- **上流完了後の `context-reset`（1 回）**: Phase 1・2・3 ごとではなく、上流 3 文書すべての監査合格・承認後に **`context-reset` を 1 回** 実行し、`docs/process/last_phase_summary.md` を Phase 4 着手向けへ更新する。
+- **3 つの `REV101` への `R-ADD` 振り分け**: 横断監査役（`Upstream Auditor`）の指摘は、該当文書に応じて `REV101_Requirements.md` / `REV101_Test.md` / `REV101_Design.md` の 3 ファイルへ **`R-ADD-NNN`** 連番で振り分け記録する。
+- **軽量 `change_packet.md`（`--depth 1`）活用**: `Upstream Auditor` へ渡す入力には、全文ではなく `python -B tools/dada_impact.py extract --ids <変更REQ-ID> --packet --depth 1` で生成した軽量 `docs/process/change_packet.md`（ハブ経由波及圧縮済）を優先活用する。
 
 ## 8. 要件原点クリーンリビルド手順（`IMP-001` / v7.3.4）
 

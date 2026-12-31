@@ -10,7 +10,7 @@
     4スキルセット切り出し整合性（リンク切れ0件・agent_def_check通過）および
     切り出し元ファイル欠損時の異常終了を検証する単体テストスイート。
 対応機能ID（トレーサビリティ）：
-    UNIT-010 (REQ-001, REQ-005) / TC-015, TC-016
+    UNIT-010 (REQ-001, REQ-005) / TC-015, TC-016 / v7.3.6: UNIT-013 (REQ-012), UNIT-017 (REQ-016)
 """
 
 from __future__ import annotations
@@ -69,6 +69,8 @@ def _build_valid_export_source(root: Path) -> None:
         "tools/dada_check.py",
         "tools/dada_verify.py",
         "tools/dada_benchmark.py",
+        "tools/dada_sync.py",
+        "tools/dada_upgrade.py",
         "tools/agent_def_check.py",
         "tools/asdoq_lint.py",
         "tools/asdoq_dictionary.json",

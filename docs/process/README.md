@@ -18,7 +18,9 @@ DADAプロセスの**状態管理・計測記録・文脈復元**を担うファ
 | `eval_cases.json` | **エージェント定義**の評価セット定義 JSON（`tools/eval_harness.py` 入力） | Phase 4 評価準備時にAIが作成・更新 |
 | `.verify_cache.json` | 統合機械検証・Decision 2 スライスキャッシュ（`dada_verify.py` / `asdoq_lint.py`） | 検証実行時に自動更新（Git管理対象外） |
 | `.style_snapshots/` | `style_check.py` 意味保持検証スナップショット | 推敲・検証時に自動保存（Git管理対象外） |
-| `phase5_evaluation_guide.md` | Phase 5 人間評価ガイド（推奨） | **人間専用参照ガイド**（AIは更新しない） |
+| `phase4_evidence.json` | Phase 4 証拠バンドル（テスト結果・SHA-256 マニフェスト・静的監査・`swp6_reconcile`） | `dada_verify.py --emit-evidence` 実行時に出力（Git管理対象外） |
+| `change_packet.md` | マイナ改訂用「差分変更パケット」（変更スライス・凍結範囲ダイジェスト） | `dada_impact.py extract --packet` 実行時に出力（Git管理対象外） |
+| `phase5_evaluation_guide.md` | Phase 5 人間評価ガイド（推奨・改修クローズ 5 点セット・リリース直前チェックリスト・同版追補 4 条件） | 検収・リリース準備・同版追補判断時 |
 
 ## 運用ルール
 
