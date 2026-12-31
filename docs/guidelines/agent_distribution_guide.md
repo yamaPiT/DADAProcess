@@ -123,16 +123,18 @@ AI から報告が返ってきたら、確認箇所をチェックして気に�
 `tools/package_release.py` は `docs/dist/release_config.json` があれば自動で読み込み（構成 Z2）、なければ標準構成（構成 Z1）で動作するため、**構成 Z1・Z2 共通の 1 つのチャット文**で実行できます。AI が安全監査（`tools/release_audit.py`）と配布 ZIP 自動生成（`tools/package_release.py`）を実行します。
 
 ```text
-配布する成果物の安全監査と配布 ZIP 作成を行ってください（構成 Z1 / Z2 共通）。
-1. python tools/release_audit.py --root . --scope all --summary を実行し、
-   個人情報・秘密情報・未署名実行ファイル（.bat / .ps1 / .exe）の混入がないか確認する
-   （Git 履歴も確認可能なら --scope git-history も実行する）。
+配布する成果物の安全監査と配布 ZIP 作成を行ってください（構成 Z1 / Z2 共通・PYTHONDONTWRITEBYTECODE=1 と python -B を併用）。
+1. python -B tools/release_audit.py --root . --scope all --summary を実行し、
+   個人情報・秘密情報・Git 追跡済み削除ファイル・未署名実行ファイル（.bat / .ps1 / .exe）の混入がないか確認する
+   （Git 履歴も確認可能なら --scope git-history も実行する。なお scope="all" 時は .gitignore 済み未追跡 .env が INFO 分離され、
+   追跡済み .env や scope="dist"・判定不能時は安全側の FAIL 維持）。
    違反が見つかった場合は ZIP を作らずに報告して停止してください。
 2. SW205 を確認し、既存 DADA スキルへの依存がある場合だけ同梱対象（--include または
    docs/dist/release_config.json の include）へ追加する。
 3. docs/dist/release_config.json がある場合（構成 Z2）はその設定（--preset end-user・--map 等）を
    読み込み、ない場合（構成 Z1）は標準構成で、python -B tools/package_release.py の --dry-run により
-   DADA 本体資産・.git・.env.local が除外された同梱一覧を確認してください。
+   DADA 本体資産（tools/dada_upgrade.py・dada_sync.py を含む tools/dada_*.py）・.agents/DADA_VERSION・
+   開発用入口ファイル 4 点・.git・.env.local が除外された同梱一覧を確認してください。
 4. 問題なければ、--forbid-unsigned-scripts・--audit（マニュアル PDF がある場合は --require-manual、
    独自除外設定がある場合は --audit-config docs/dist/audit_config.json も）を
    有効にして dist/ へ本番 ZIP を生成してください（一般公開 P2 や固定名配布が必要な場合は
@@ -217,7 +219,7 @@ GitHub（origin）へプッシュしてください。
   - **方式 R1（既存開発リポジトリ公開）の補足**:
     - 既存リポジトリに同名タグ（例: `v4.8.0`）が既にある場合は、上書きせず新しいタグ（例: `v5.0.0`）を発行するか、`Actions` タブの `Release Package` から `workflow_dispatch`（`Run workflow`）を手動起動してください。
     - 初回 Pages 設定（Step 4 操作 A）より先にワークフローが走って失敗した場合は、操作 A 完了後に `Actions` タブ → `Deploy Download Page` → **`Run workflow`**（または再実行）を行ってください。
-    - `.github/workflows/release.yml` では `__pycache__` 誤検知防止のため `PYTHONDONTWRITEBYTECODE: "1"` と `python -B` を既定にしています。従来型プログラム案件で `unittest` を回す場合は、**(パターン A・軽量CI推奨)** 案件独自テストのみ `-p "test_<project>*.py"` で実行するか、**(パターン B・全件回帰)** Office 依存 7 パッケージ（`python-docx openpyxl python-pptx pypdf pdfplumber reportlab pillow`）を導入してから `python -B -m unittest discover -s tests` を実行してください。
+    - `.github/workflows/release.yml` では `__pycache__` 誤検知防止のため `PYTHONDONTWRITEBYTECODE: "1"` と `python -B` を既定にしています。従来型プログラム案件で `unittest` を回す場合は、**(パターン A・導入先分離構成推奨)** `python -B -m unittest discover -s tests/app`（または `-p "test_<project>*.py"`）で実行するか、**(パターン B・全件回帰)** Office 依存 7 パッケージ（`python-docx openpyxl python-pptx pypdf pdfplumber reportlab pillow`）を導入してから `python -B -m unittest discover -s tests` を実行してください。
 
 ---
 
@@ -247,15 +249,15 @@ GitHub（origin）へプッシュしてください。
 
 | 開発対象 | 取り出すもの（配布・運用に使う成果） | 除外するもの（DADA 本体の開発用資産） |
 | :--- | :--- | :--- |
-| **従来型プログラム** | ソースコード（`src/` 配下）、依存定義（`requirements.txt` / `package.json`）、案件用テスト（`tests/`）、必要な開発文書（`docs/artifacts/` や `docs/artifacts/office/`）、**`docs/dist/README_DIST.md` → ZIP 直下 `README.md`・`docs/dist/LICENSE_DIST.txt` → ZIP 直下 `LICENSE`** | `.agents/AGENTS.md`、DADA 開発用入口ファイル（`AGENTS.md`・`CLAUDE.md`・`.cursor/rules/dada.mdc`・`.github/copilot-instructions.md`）、`.agents/skills/`、`docs/guidelines/`、`docs/templates/`、`docs/examples/`、`docs/process/`、`docs/dist/`（元パス）、`tools/dada_*.py`・`tools/package_release.py`、開発用ルート `README.md` / `LICENSE`、`tests_template/`、`scratch/`、`.env` / `.env.local` / `.git/` |
-| **エージェント定義** | 開発したスキル（`.agents/skills/<作成スキル>/`）、専用ルール（作成時）、専用補助ツール（例: `tools/<専用ツール>`）、案件用テスト（`tests/`）、依存定義、評価記録・開発文書（`docs/artifacts/`・`docs/process/eval_report.md`）、**`docs/dist/README_DIST.md` → ZIP 直下 `README.md`・`docs/dist/LICENSE_DIST.txt` → ZIP 直下 `LICENSE`** | DADA 本体の `.agents/AGENTS.md`、DADA 開発用入口ファイル（`AGENTS.md`・`CLAUDE.md`・`.cursor/rules/dada.mdc`・`.github/copilot-instructions.md`）、DADA 標準スキル 17 本（`dada-process/` ほか ※依存スキルのみ明示同梱）、`docs/guidelines/`、`docs/templates/`、`docs/process/`、`docs/dist/`（元パス）、`tools/dada_*.py`・`tools/package_release.py`、開発用ルート `README.md` / `LICENSE`、`tests_template/`、`scratch/`、`.env` / `.env.local` / `.git/` |
+| **従来型プログラム** | ソースコード（`src/` 配下）、依存定義（`requirements.txt` / `package.json`）、案件用テスト（`tests/app/` または案件用 `tests/`）、必要な開発文書（`docs/artifacts/` や `docs/artifacts/office/`）、**`docs/dist/README_DIST.md` → ZIP 直下 `README.md`・`docs/dist/LICENSE_DIST.txt` → ZIP 直下 `LICENSE`** | `.agents/AGENTS.md`、`.agents/DADA_VERSION`、DADA 開発用入口ファイル（`AGENTS.md`・`CLAUDE.md`・`.cursor/rules/dada.mdc`・`.github/copilot-instructions.md`）、`.agents/skills/`、`docs/guidelines/`、`docs/templates/`、`docs/examples/`、`docs/process/`（一時生成物 `phase4_evidence.json`・`change_packet.md` 含む）、`docs/dist/`（元パス）、`tools/dada_*.py`（`dada_upgrade.py`・`dada_sync.py` 含む）・`tools/package_release.py`、開発用ルート `README.md` / `LICENSE`、`tests_template/`、`scratch/`、`.env` / `.env.local` / `.git/` |
+| **エージェント定義** | 開発したスキル（`.agents/skills/<作成スキル>/`）、専用ルール（作成時）、専用補助ツール（例: `tools/<専用ツール>`）、案件用テスト（`tests/app/` または案件用 `tests/`）、依存定義、評価記録・開発文書（`docs/artifacts/`・`docs/process/eval_report.md`）、**`docs/dist/README_DIST.md` → ZIP 直下 `README.md`・`docs/dist/LICENSE_DIST.txt` → ZIP 直下 `LICENSE`** | DADA 本体の `.agents/AGENTS.md`、`.agents/DADA_VERSION`、DADA 開発用入口ファイル（`AGENTS.md`・`CLAUDE.md`・`.cursor/rules/dada.mdc`・`.github/copilot-instructions.md`）、DADA 標準スキル 17 本（`dada-process/` ほか ※依存スキルのみ明示同梱）、`docs/guidelines/`、`docs/templates/`、`docs/process/`（一時生成物含む）、`docs/dist/`（元パス）、`tools/dada_*.py`（`dada_upgrade.py`・`dada_sync.py` 含む）・`tools/package_release.py`、開発用ルート `README.md` / `LICENSE`、`tests_template/`、`scratch/`、`.env` / `.env.local` / `.git/` |
 
 > [!NOTE]
 > 配布先へ DADA 本体の `.agents/AGENTS.md` や `dada-process/`、開発用入口ファイルが混ざると、利用者が起動したときに開発工程（Phase 0〜5）が誤って動き出します。この誤起動を防ぐため、`tools/package_release.py` はこれらを既定で自動除外します。
 
 ### 2.2 なぜ配布用ファイルを `docs/dist/` に隔離するのか（2 つの衝突防止）
 
-1. **開発用 `README.md` を書き換えてもテストが壊れない**: DADA テンプレート自身の `README.md` を点検するテストは `tests_template/` へ分離済です。そのため、ルート `README.md` を案件用へ書き換えても `python -m unittest discover -s tests` は衝突・スキップなしで完走します。
+1. **開発用 `README.md` を書き換えてもテストが壊れない**: DADA テンプレート自身の `README.md` を点検するテストは `tests_template/` へ分離済です。そのため、ルート `README.md` を案件用へ書き換えても `python -B -m unittest discover -s tests`（導入先分離構成では `-s tests/app`）は衝突・スキップなしで完走します。
 2. **開発中の AI ルールと配布先用の AI ルールがぶつからない**: 配布用入口ひな形（`AGENTS_DIST.md` / `CLAUDE_DIST.md` / `cursor_rules.mdc`）を開発ルート直下へ `AGENTS.md` として直接置くと、開発側のルールと競合します。開発中は `docs/dist/` に隔離し、ZIP 生成時だけ `--map` で所定位置へ配置します（Codex 等で開発時に `setup_adapter.py` が生成した開発用入口ファイルは `tools/package_release.py` が自動除外するため衝突しません）。
 
 ### 2.3 個人情報・機密データの保護（流出 3 ケースと必須記載 4 項目）
@@ -363,9 +365,10 @@ Step 3 の安全監査（`tools/release_audit.py`）では、表4の 5 項目を
 - **手段 M2（AI にフォルダ抽出させる）**: 次のチャット文を貼り付けます。
 
 ```text
-SW205 の構成一覧から、DADA 本体資産（.agents/AGENTS.md・DADA 標準スキル群・
-tools/dada_*.py・docs/guidelines/・tests_template/・scratch/）を除いた成果物だけを
-../release_<プロジェクト名>/ へ取り出してください。
+PYTHONDONTWRITEBYTECODE=1 と python -B を併用して事前に release_audit.py --root . --scope all --summary の合格を確認したうえで、
+SW205 の構成一覧から、DADA 本体資産（.agents/AGENTS.md・.agents/DADA_VERSION・DADA 標準スキル群・
+tools/dada_*.py［dada_upgrade.py・dada_sync.py 含む］・docs/guidelines/・docs/process/・tests_template/・scratch/）を除いた成果物
+（案件テストは tests/app/ を保持）だけを ../release_<プロジェクト名>/ へ取り出してください。
 あわせて docs/dist/README_DIST.md を README.md へ、docs/dist/LICENSE_DIST.txt を
 LICENSE へリネーム同梱してください。
 ```
@@ -396,16 +399,16 @@ LICENSE へリネーム同梱してください。
 
 ```bash
 # 安全監査（全体 / Git 履歴）
-python tools/release_audit.py --root . --scope all --summary
-python tools/release_audit.py --root . --scope git-history --summary
+python -B tools/release_audit.py --root . --scope all --summary
+python -B tools/release_audit.py --root . --scope git-history --summary
 
 # 構成 Z1（通常プログラム／Antigravity 専用エージェント定義）
-python tools/package_release.py --root . --output dist/my_release.zip --dry-run
-python tools/package_release.py --root . --output dist/my_release.zip
+python -B tools/package_release.py --root . --output dist/my_release.zip --dry-run
+python -B tools/package_release.py --root . --output dist/my_release.zip
 
 # 構成 Z2（マルチクライアント配布＋再現設定 docs/dist/release_config.json）
-python tools/package_release.py --root . --dry-run
-python tools/package_release.py --root . --output dist/my_agent_v1.0.0.zip \
+python -B tools/package_release.py --root . --dry-run
+python -B tools/package_release.py --root . --output dist/my_agent_v1.0.0.zip \
   --fixed-output dist/my_agent_latest.zip \
   --require-manual --forbid-unsigned-scripts --audit
 ```

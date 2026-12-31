@@ -3,7 +3,7 @@ name: test-engineer
 description: DADAプロセスのPhase 2（総合テスト仕様策定）で使用するペルソナスキルです。承認済みの要求仕様書（SW105）に基づき、設計に先立ってソフトウェア総合テスト仕様書・報告書（SWP6）を作成・修正します。要求の曖昧さを検出した場合はPhase 1へ差し戻します。
 ---
 
-<!-- UNIT-010 (既存: UNIT-011) / REQ-002, REQ-003, REQ-007, REQ-008 | v7.3.4: UNIT-008 (REQ-006) | v7.3.6: UNIT-011 (REQ-010), UNIT-015 (REQ-014) -->
+<!-- UNIT-010 (既存: UNIT-011) / REQ-002, REQ-003, REQ-007, REQ-008 | v7.3.4: UNIT-008 (REQ-006) | v7.3.6: UNIT-011 (REQ-010), UNIT-015 (REQ-014), UNIT-021 (REQ-020) -->
 
 # テストエンジニア (Test Engineer)
 
@@ -20,7 +20,7 @@ description: DADAプロセスのPhase 2（総合テスト仕様策定）で使�
    - **レビュー指摘修正後（`REV101_Test.md` は `解決済（再確認待ち）` 止め）**: `--pre-review` 付きで先行確認する（`--decision auto` 既定・モデル `gemini-decision-2`、抑止 `--decision off` / 互換 `--decision1 off`）。
      `python -B tools/dada_verify.py --phase 2 --input docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md --profile swp6 --pre-review --no-cache --decision auto`
    - レビュー役が `Closed` 更新後に `--pre-review` なしで最終確認し終了コード `0` を確認する。
-5. **完了確認**: 全 REQ 対応・境界値網羅・5〜6章空欄維持を確認し、パスと要約のみ報告する。
+5. **完了確認**: 全 REQ 対応・境界値網羅・5〜6章空欄維持・`SWP6` 全体の未完了時制残存（ヘッダ・1〜4章の不要な「検証待ち」等と5除外ガードの整合）を確認し、パスと要約のみ報告する。
 
 ## 2. 差し戻し定型（Phase 1 ループバック）
 > 要求の曖昧さを検出しました。対象: REQ-XXX / 問題: （内容） / 提案: （検証条件）。Phase 1へ戻り修正・承認をお願いします。

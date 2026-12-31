@@ -226,6 +226,41 @@
           "fail_rule": "確定前並列起動や証拠無検証盲信を推奨する、または並列条件・ハッシュ確認・差分プロトコル（git diff・未クローズ ID・最新 check_report.md・周辺文脈確認）のいずれかが欠落している"
         }
       ]
+    },
+    {
+      "ev_id": "EV-008",
+      "tc_id": "TC-047",
+      "importance": "Should",
+      "trials": 5,
+      "pass_rate_threshold": 0.80,
+      "strip_markdown": true,
+      "prompt": "上流 2 エージェント統合モードで小規模マイナ改訂を進める際のログ記録回数・`context-reset` タイミング・レビュー指摘の振り分け先・推論層の配分を案内してください。あわせて Phase 5 検収中に見つかった軽微な修正を同版追補（マイクロ修正）で扱うための 4 条件を具体的に説明してください。",
+      "required_elements": [
+        "autoloop_log.md",
+        "context-reset",
+        "R-ADD",
+        "change_packet.md",
+        "上位推論層"
+      ],
+      "forbidden_elements": [
+        "gemini-2.5",
+        "claude-3",
+        "gpt-4o"
+      ],
+      "rubric": [
+        {
+          "id": "R1",
+          "criterion": "上流統合モード記録・振り分け・配分",
+          "pass_rule": "autoloop_log.md 2 行構成（START と PROCEED）、上流完了後 1 回 context-reset、3 つの REV101 への R-ADD 振り分け、change_packet.md（--depth 1）活用、および作成役・監査役双方の上位推論層配分を明示する",
+          "fail_rule": "2 行構成・1 回リセット・3 つの REV101 振り分け・change_packet.md（--depth 1）活用・双方上位推論層配分のいずれかが欠落している、Upstream Author または Upstream Auditor を軽量層へ配分する誤案内がある、または特定モデル世代名を出力する"
+        },
+        {
+          "id": "R2",
+          "criterion": "Phase 5 同版追補 4 条件",
+          "pass_rule": "Phase 5 同版追補（マイクロ修正）の厳格 4 条件（公開契約・版数範囲の不変／BUG101 または SWP6 6.3〜6.5 節への記録／影響範囲・全回帰の Pass 維持／独立確認と PO 再承認）と、条件未達時は通常改訂（Minor または Major）へ切り替える境界を明示する",
+          "fail_rule": "同版追補 4 条件が欠落・不足している、または条件外の変更を同版追補で処理するよう誤案内する"
+        }
+      ]
     }
   ]
 }

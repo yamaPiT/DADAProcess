@@ -1,4 +1,4 @@
-<!-- UNIT-014 (既存: UNIT-016) / REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007 | v7.3.2: UNIT-009 (REQ-008) | v7.3.3: UNIT-009 (REQ-003, REQ-004, REQ-005, REQ-007, REQ-009) | v7.3.4: UNIT-008 (REQ-006) | v7.3.5: UNIT-001〜UNIT-005 (REQ-001, REQ-003, REQ-004, REQ-007, REQ-008) | v7.3.6: UNIT-010〜UNIT-014 (REQ-009〜REQ-013) -->
+<!-- UNIT-014 (既存: UNIT-016) / REQ-001, REQ-002, REQ-003, REQ-004, REQ-005, REQ-006, REQ-007 | v7.3.2: UNIT-009 (REQ-008) | v7.3.3: UNIT-009 (REQ-003, REQ-004, REQ-005, REQ-007, REQ-009) | v7.3.4: UNIT-008 (REQ-006) | v7.3.5: UNIT-001〜UNIT-005 (REQ-001, REQ-003, REQ-004, REQ-007, REQ-008) | v7.3.6: UNIT-010〜UNIT-014 (REQ-009〜REQ-013), UNIT-017〜UNIT-022 (REQ-016〜REQ-021) -->
 # tools（決定論的検証・評価・監査・回帰・変換ツール群）
 
 `tools/` には、DADAプロセスの開発文書・ソースコード・エージェント定義・改訂影響・配布パッケージ・Office文書を**決定論的に検証・評価・監査・計測・変換**するスクリプトを配置しています。
@@ -23,7 +23,8 @@
 | `setup_adapter.py` | 他ツール（Codex / Claude Code / Grok Build / Copilot）向けの薄い入口ファイル生成と必須・推奨環境診断 | 他ツール初期設定・バージョンアップ追従 |
 | `dada_metrics.py` | フェーズごとの経過秒数・コスト指標の記録（`start` / `end`）および区分間比較（`report`） | フェーズ所要時間の計測・改訂効果比較 |
 | `dada_impact.py` | `SW105`↔`SW205`↔`SWP6`↔実装の双方向推移閉包解析・凍結範囲変更違反検知・`change_packet.md` 出力（`extract --packet`） | マイナ改訂の開始時・ファイル編集後の境界検査 |
-| `dada_sync.py` | `SW105` / `SW205` / `SWP6` から `TM101`（6 列構成・備考先頭マーカー＋手動注記保護マージ）を決定論的に自動生成・差分検査（`tm101 --check`） | マイナ改訂・Phase 4 完了時の `TM101` 同期 |
+| `dada_sync.py` | `SW105` / `SW205` / `SWP6` から `TM101`（6 列構成・備考先頭マーカー＋手動注記/`Phase 5連携`/`H-XX` 保護マージ・`--changed-ids` 旧版数警告）を決定論的に自動生成・差分検査（`tm101 --check`） | マイナ改訂・Phase 4 完了時の `TM101` 同期 |
+| `dada_upgrade.py` | 既存案件リポジトリへ安全に DADA 資産を取り込む非破壊アップグレード CLI（既定ドライラン・保護対象書込拒否・`__pycache__` 除外・独自追記スキップ警告・stale file 提示・`--sync-gitignore`） | 既存案件への新版 DADA 反映 |
 | `dada_regression.py` | 前版ベースライン比較による文書デグレード・欠番再利用・テスト数減退/`Carry-over` 検査 | 改訂版リリース（`snapshot`）と改訂時回帰検証 |
 | `dada_benchmark.py` | 憲法サイズ・読込バイト数・CLI回数の7指標検証、および v7.0 vs v7.1.0 改訂ベンチマーク比較 | プロセス資産の軽量性・改訂削減率の監査 |
 | `asdoq_lint.py` + `asdoq_dictionary.json` | 拡張違反例辞書86件・日本語形態素解析・図表規則・構造抽出・`gemini-decision-2`（任意・互換 `gemini-decision-1`）連携 | ASDoQ文書レビュー Step 1（単体・DADA共用） |
@@ -51,7 +52,7 @@
   - `--refresh-snapshot`: 仕様・指摘修正時に `--input` 指定文書の意味スナップショットを `verify` 前に更新します（`--input` 未指定時はスキップ注記）。
   - `decision_fallback` 短期 TTL キャッシュ（既定 `3600` 秒）: HTTP 403 等の通信不可状態を `.verify_cache.json` へ記録し、`--decision auto` 時は `--no-cache` でも再通信を抑止します（再試行は `--retry-decision` または `--decision on`）。
   - `--forbid-terms <語句,...>` / 表キャプション空白検出: 文書（および Phase 4 変更ソース）の禁止語残存を `High`（`FORBID-TERM`）、表キャプション不要空白揺れを `Mid` で検出します。
-  - `--emit-evidence` / `--test-cmd <cmd>` / `--verify-evidence`: Phase 4 証拠バンドル（`docs/process/phase4_evidence.json`：テスト結果・SHA-256 マニフェスト・凍結差分要約・静的監査・`swp6_reconcile`）の出力と改ざん・突合検証を行います（子プロセスへ `PYTHONDONTWRITEBYTECODE=1` を伝播）。
+  - `--emit-evidence` / `--test-cmd <cmd>` / `--verify-evidence`: Phase 4 証拠バンドル（`docs/process/phase4_evidence.json`：テスト結果・SHA-256 マニフェスト・凍結差分要約・静的監査・`swp6_reconcile`）の出力と改ざん・突合検証を行います（子プロセスへ `PYTHONDONTWRITEBYTECODE=1` を伝播）。`--test-cmd` 未指定時は `tests/app/` 存在かつ `tests/test_*.py` 0 件で `-s tests/app` を自動選択し、`src/` 存在時は `PYTHONPATH` 先頭へ付与します。失敗または 0 件時は `test_result["warning"]` と `EVIDENCE-EMIT: WARN` を記録し、`--verify-evidence` は exit `1`（`NG`）で停止します。
 
 ```bash
 # 基本実行（既定 --decision auto・--decision-model gemini-decision-2・--target auto・キャッシュ ON）
@@ -80,7 +81,7 @@ python tools/dada_verify.py --phase 2 --file docs/artifacts/SWP6_ソフトウェ
 > [!NOTE]
 > **`--input` / `--file` / `--target` の適用対象外である理由（`TC-036`）**: `dada_check.py` は単一ファイルではなく、`SW105`・`SWP6`・`SW205`・`REV101`・`BUG101`・ソースツリー・テストコード一式の横断照合を行います。そのため、入力指定にはリポジトリルート指定の **`--root <path>`** を採用しており、単一ファイル向けオプションである `--input` / `--file` / `--target` の適用対象外としています。
 
-- **v7.3.6 フェーズ認識・追補集計・未実施文言検知**: `--phase {1,2,3,4,all}`（既定 `all`、`report` 未指定時は `last_phase_summary.md` の `## 次フェーズ` 優先参照）により、Phase 1〜3 での未到達フェーズ照合・`SWP6` 5〜6 章空欄・表ヘッダ括弧の誤検知を抑止します。また `status` は `R-ADD` / `REV-ADD` / `B-ADD` / `BUG-ADD`（新 7 列表・旧 6 列表）も集計し、Phase 4 `report` は `SWP6` 1〜4 章・`TM101` の「Phase 4 未実施」「反映します」「反映予定」残存を `Mid` で検出します。
+- **v7.3.6 フェーズ認識・追補集計・未完了時制/状態検査**: `--phase {1,2,3,4,all}`（既定 `all`、`report` 未指定時は `last_phase_summary.md` の `## 次フェーズ` 優先参照）により、Phase 1〜3 での未到達フェーズ照合（Phase 2 の未同期 `TM101` 含む）・解決済 `TBD`・`SWP6` 5〜6 章空欄・表ヘッダ括弧の誤検知を抑止します。また `status` は `R-ADD` / `REV-ADD` / `B-ADD` / `BUG-ADD`（新 7 列表・旧 6 列表）も集計し、Phase 4 `report` は `SWP6` 全体（5 除外ガード）・`TM101`・状態ファイル（`impl_progress.md` / `last_phase_summary.md`）の未完了時制 8 語および非実在パス残存を `Mid` で検出します。
 
 ```bash
 python tools/dada_check.py all --summary        # trace / lint / code / status の一括実行（report 除く）
@@ -133,7 +134,7 @@ python tools/release_audit.py --root . --scope git-history --format json --outpu
 
 Codex・Claude Code・Grok Build（旧 Cursor）・GitHub Copilot 向けに薄い入口ファイルを生成します。対象は `AGENTS.md` / `CLAUDE.md` / `.cursor/rules/dada.mdc` / `.github/copilot-instructions.md` で、正本（`.agents/AGENTS.md`・`.agents/skills/`）を参照する形式です。
 
-既存ファイルには上書き保護が掛かります。また `check` サブコマンドは必須環境（Python 3.8+ / Git / `.gitignore` 必須除外 4 項目および先頭スラッシュなし `dist/` 誤除外検査）と推奨環境（`janome` / `GEMINI_API_KEY`［生値非表示、状態ラベルのみ］）を区分診断します。
+既存ファイルには上書き保護が掛かります。また `check` サブコマンドは必須環境（Python 3.8+ / Git / `.gitignore` 必須除外 4 項目および先頭スラッシュなし `dist/` 誤除外検査）、v7.3.6 推奨 2 項目（`phase4_evidence.json` / `change_packet.md`：既定 `[WARN]`、`--strict-gitignore` 指定時は終了コード `1`）、および推奨環境（`janome` / `GEMINI_API_KEY`［生値非表示、状態ラベルのみ］）を区分診断します。
 
 - **終了コード**: `0` = 正常（既存ファイル保護スキップ・推奨項目未導入警告含む） / `1` = `check` 時の必須項目欠落 / `2` = 不正引数・存在しない `--root`・IO エラー
 
@@ -180,11 +181,15 @@ python tools/dada_metrics.py report --baseline-type initial --target-type minor_
 # 改訂影響解析・IDブロック抜粋・変更パケット出力・凍結保護（Worktree ではハッシュ比較へフォールバック）
 python tools/dada_impact.py analyze --ids REQ-002 --summary
 python tools/dada_impact.py extract --ids UNIT-001 --with-impact
-python -B tools/dada_impact.py extract --ids REQ-009 --packet --summary
+python -B tools/dada_impact.py extract --ids REQ-009 --packet --depth 1 --max-bytes 40960 --summary
 python tools/dada_impact.py check --ids REQ-002 --git-diff --summary
 
-# TM101 トレーサビリティマトリクスの自動生成・差分検証（6 列構成・手動備考保護マージ）
-python -B tools/dada_sync.py tm101 --root . --summary
+# 安全アップグレード（既定ドライラン・保護対象拒否・--sync-gitignore）
+python -B tools/dada_upgrade.py --from <新版DADAパス> --to . --dry-run --summary
+python -B tools/dada_upgrade.py --from <新版DADAパス> --to . --apply --sync-gitignore --summary
+
+# TM101 トレーサビリティマトリクスの自動生成・差分検証（6 列構成・手動備考/Phase 5連携/H-XX 保護マージ）
+python -B tools/dada_sync.py tm101 --root . --changed-ids REQ-016 --summary
 python -B tools/dada_sync.py tm101 --root . --check --summary
 python -B tools/dada_sync.py tm101 --root . --dry-run --summary
 

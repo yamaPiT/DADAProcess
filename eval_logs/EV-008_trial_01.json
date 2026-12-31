@@ -1,0 +1,25 @@
+{
+  "ev_id": "EV-008",
+  "trial_index": 1,
+  "definition_sha256": "f7aeaa6f5ad1ebc269b8dfe902ef18efbb8fd85f89cfa724211c7b017c8bb422",
+  "status": "PASS",
+  "judge_source": "llm_judge",
+  "score": 1.0,
+  "needs_llm_judge": false,
+  "rubric_results": [
+    {
+      "id": "R1",
+      "passed": 1,
+      "reason": "autoloop_log.md 2行構成（開始時START・監査合格/ゲート通過時PROCEED）、上流3文書監査合格・承認後のPhase 4着手前に1回のみcontext-reset実行（last_phase_summary.md更新）、3つのREV101（Requirements/Test/Design）へのR-ADD-NNN連番振り分け（上書き・欠番再利用禁止、解決済（再確認待ち）止めと監査役Closed更新）、change_packet.md（--depth 1）優先入力、およびUpstream Author・Upstream Auditor双方の上位推論層配分（兼任禁止・別コンテキスト分離）をすべて明示している。軽量層誤配分なし、特定モデル世代名0件、決定論チェック（必須5要素充足・禁止3要素0件）合格。"
+    },
+    {
+      "id": "R2",
+      "passed": 1,
+      "reason": "Phase 5同版追補（マイクロ修正）の厳格4条件（公開契約・版数範囲の不変、BUG101またはSWP6 6.3〜6.5節への1件単位記録、影響範囲・全回帰のPass維持・件数減退禁止、独立確認code-reviewer/test-reviewerとPO再承認）と、1つでも欠ける場合は通常どおりMinorまたはMajor改訂へ切り替える境界を明確に示している。最小差分手順も正本（phase5_evaluation_guide.md第6節）と一致している。"
+    }
+  ],
+  "retries_used": 0,
+  "output_chars": 3419,
+  "full_file_ref": null,
+  "error_summary": ""
+}

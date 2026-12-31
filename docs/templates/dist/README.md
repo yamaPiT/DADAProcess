@@ -29,17 +29,17 @@
 ## 運用原則（SSOT：単一情報源・安全公開）
 
 1. **業務ルールやスキル手順を複製しない**: 入口ファイル（`AGENTS_DIST.md` / `CLAUDE_DIST.md` / `cursor_rules.mdc`）には初期起動案内と安全注意だけを残し、処理本体は必ず正本である **`.agents/skills/<作成スキル>/SKILL.md`** を参照させます。
-2. **DADA 本体資産を含めない**: 配布 ZIP に `.agents/AGENTS.md`・`dada-process/`・他の AI開発ツール開発用入口ファイル 4 点（`AGENTS.md`・`CLAUDE.md`・`.cursor/rules/dada.mdc`・`.github/copilot-instructions.md`）を同梱しないでください（`package_release.py` が既定で自動除外します）。
+2. **DADA 本体資産を含めない**: 配布 ZIP に `.agents/AGENTS.md`・`.agents/DADA_VERSION`・`dada-process/`・`tools/dada_*.py`（`dada_upgrade.py`・`dada_sync.py` 含む）・他の AI開発ツール開発用入口ファイル 4 点（`AGENTS.md`・`CLAUDE.md`・`.cursor/rules/dada.mdc`・`.github/copilot-instructions.md`）を同梱しないでください（`package_release.py` が既定で自動除外します）。
 3. **配布利用時の個人情報・機密データ注意喚起**: 入口ファイル・`README_DIST.md`・利用者向けマニュアルに、クラウド AI へ実在の顧客情報や原本を直接送信しない注意喚起（4 項目チェックリスト）を必ず含めてください。
-4. **`/docs` 丸ごと公開禁止・開発用語ゼロ**: GitHub Pages は必ず `workflows/pages.yml` で `site/` と最新マニュアル PDF のみを公開し、`site/index.html` には開発用語 8 語を 1 文字も入れないでください。
+4. **`/docs` 丸ごと公開禁止・開発用語ゼロ・方式 R2 隔離保管**: GitHub Pages は必ず `workflows/pages.yml`（方式 R2 では開発側 `.github/workflows/` ではなく `docs/dist/workflows/pages.yml` に隔離保管し、配布専用 Public 側へ転送）で `site/` と最新マニュアル PDF のみを公開し、`site/index.html` には開発用語 8 語を 1 文字も入れないでください。
 
 ## 実行例（案件リポジトリでの配布 ZIP 生成）
 
 ```bash
 # 1. docs/dist/release_config.json（release_config.example.json をコピー・調整）を使って一覧確認
-python tools/package_release.py --root . --dry-run
+python -B tools/package_release.py --root . --dry-run
 
 # 2. 安全監査・マニュアルPDF検証・未署名スクリプト阻止・固定名ZIP同時出力で本番 ZIP を生成
-python tools/package_release.py --root . --output dist/app_v1.0.0.zip \
+python -B tools/package_release.py --root . --output dist/app_v1.0.0.zip \
   --fixed-output dist/app_latest.zip --require-manual --forbid-unsigned-scripts --audit
 ```

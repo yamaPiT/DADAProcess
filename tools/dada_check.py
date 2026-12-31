@@ -11,7 +11,7 @@
     コード照合、Skip構文7種検知、REV101/BUG101 4形式ID・状態集合・High判定、
     SWP6 総合テスト報告書および Conditional Pass 判定）を決定論的に実行する。
 対応機能ID（トレーサビリティ）：
-    UNIT-003 (REQ-002, REQ-003) / 既存: UNIT-008 (REQ-006), UNIT-005 (REQ-005) / v7.3.4: UNIT-002 (REQ-001, REQ-002, REQ-003, REQ-004) / v7.3.6: UNIT-010 (REQ-009)
+    UNIT-003 (REQ-002, REQ-003) / 既存: UNIT-008 (REQ-006), UNIT-005 (REQ-005) / v7.3.4: UNIT-002 (REQ-001, REQ-002, REQ-003, REQ-004) / v7.3.6: UNIT-010 (REQ-009), UNIT-020 (REQ-019)
 
 前提:
     Python 3.8 以降の標準ライブラリのみ。外部依存なし。
@@ -760,9 +760,9 @@ def check_trace(root: Path, docs: dict, phase: str = "all") -> Section:
                     "SWP6 網羅性の確認欄の件数を実テスト項目テーブルの件数へ同期する",
                 )
 
-    # --- TM101 3者整合チェック（実在かつ非テンプレート時のみ / v7.3.4 UNIT-002, v7.3.6 UNIT-010） ---
-    if eff_phase == "1":
-        sec.note("Phase 1 のため、TM101 とのクロス照合をスキップした（未到達フェーズ）。")
+    # --- TM101 3者整合チェック（実在かつ非テンプレート時のみ / v7.3.4 UNIT-002, v7.3.6 UNIT-010, UNIT-020） ---
+    if eff_phase in ("1", "2"):
+        sec.note("Phase {} のため、TM101 とのクロス照合をスキップした（未到達フェーズ）。".format(eff_phase))
     else:
         _check_tm101_consistency(root, sw105, swp6, sw205, req_set, sec, phase=eff_phase)
 
@@ -1100,12 +1100,33 @@ def check_lint(root: Path, docs: dict, phase: str = "all") -> Section:
             sec.note("{}: 規範的記述の外に曖昧語・指示語を含む行が {} 行ある（背景説明での使用は許容。"
                      "要求・仕様に該当する行なら書き直す）".format(doc.rel, outside))
 
-        # (c) TBDの解消計画（見出しと表の列名は対象外）
+        # (c) TBDの解消計画（見出しと表の列名は対象外 / v7.3.6 UNIT-020: 解決・確定済み TBD-NNN は除外）
+        resolved_tbd_ids: set[str] = set()
+        tbd_resolved_words = ("解決済", "解消済", "解消", "確定", "決定済", "対応済")
+        for scan_doc in (docs.get("SW105"), doc):
+            if scan_doc is None:
+                continue
+            for _hdr_no, _hdr, rows in iter_tables(scan_doc.lines, scan_doc.kinds):
+                for _tln, cells in rows:
+                    row_joined = " ".join(cells)
+                    if any(w in row_joined for w in tbd_resolved_words):
+                        for m_tbd in re.finditer(r"\bTBD-(\d+)\b", row_joined):
+                            resolved_tbd_ids.add(m_tbd.group(1))
         for lineno, ln in doc.body_lines:
             if SECTION_RE.match(ln):
                 continue
             if TBD_RE.search(ln):
-                if not any(h in ln for h in TBD_PLAN_HINTS):
+                if any(h in ln for h in TBD_PLAN_HINTS):
+                    continue
+                unresolved_hit = False
+                for m_hit in TBD_RE.finditer(ln):
+                    after = ln[m_hit.start():]
+                    m_num = re.match(r"TBD-(\d+)\b", after)
+                    if m_num and m_num.group(1) in resolved_tbd_ids:
+                        continue
+                    unresolved_hit = True
+                    break
+                if unresolved_hit:
                     sec.add(MID, "{}:{}".format(doc.rel, lineno),
                             "TBD・未定に解消計画（決定時期・決定方法）が併記されていない",
                             "「TBD（Phase 3のADRで決定）」のように時期と方法を書く（執筆ルール第10条）")
@@ -1804,35 +1825,115 @@ def _is_valid_remaining_conditions(cond_text: str) -> bool:
     return True
 
 
-# Phase 4 完了後に SWP6 1〜4章・TM101 へ残存してはならない未実施文言（v7.3.6 UNIT-010）
-STALE_PHASE4_PATTERNS = (
-    re.compile(r"Phase\s*4\s*未実施"),
-    re.compile(r"Phase\s*4\s*で[^。\n]{0,40}反映します"),
-    re.compile(r"5[〜~-]\s*6\s*章へ反映予定"),
+# Phase 4 完了後に SWP6 全体・TM101・状態ファイルへ残存してはならない未完了時制 8 語（v7.3.6 UNIT-010, UNIT-020）
+STALE_PHASE4_WORDS = (
+    "検証待ち",
+    "検証後に確定",
+    "最終記入",
+    "記入予定",
+    "レビュー待ち",
+    "未実施",
+    "反映します",
+    "反映予定",
 )
+STALE_PHASE4_PATTERNS = tuple(re.compile(re.escape(w)) for w in STALE_PHASE4_WORDS)
+INLINE_CODE_MASK_RE = re.compile(r"`[^`\n]*`")
+RULE_CONTEXT_HINTS = ("必須形式", "先頭マーカー", "運用ルール", "検出対象", "禁止する", "残さない", "残存させない", "例:", "（例", "(例", "判定基準", "として扱う", "除外")
+STATE_PATH_RE = re.compile(r"(?<![A-Za-z0-9_.\-/])((?:tests|src|tools)/[A-Za-z0-9_.\-/]+\.[A-Za-z0-9]{1,8})(?![A-Za-z0-9_.\-/])")
+
+
+def _mask_inline_code(line: str) -> str:
+    """インラインコード（バッククォート内）を空文字へ置換する（v7.3.6 UNIT-020）。"""
+    return INLINE_CODE_MASK_RE.sub("", line)
+
+
+def _compute_swp6_excluded_lines(swp6: Document) -> set[int]:
+    """SWP6 内で未完了時制検査から除外する行番号（ガード 3/4/5）を収集する（v7.3.6 UNIT-020）。"""
+    excluded: set[int] = set()
+    cur_h2 = ""
+    cur_h3 = ""
+    in_rem_cond = False
+    for i, ln in enumerate(swp6.lines):
+        lineno = i + 1
+        if swp6.kinds[i] != "text":
+            excluded.add(lineno)
+            continue
+        m_sec = SECTION_RE.match(ln)
+        if m_sec:
+            level = len(m_sec.group(1))
+            title = m_sec.group(2).strip()
+            if level == 2:
+                cur_h2 = title
+                cur_h3 = ""
+                in_rem_cond = False
+            elif level == 3:
+                cur_h3 = title
+                in_rem_cond = False
+            excluded.add(lineno)
+            continue
+        # ガード 4: 3.3 節 PO 連携表
+        if cur_h3.startswith("3.3"):
+            excluded.add(lineno)
+            continue
+        # ガード 5: 過去改訂履歴・6.3 / 6.4 / 6.5 確定記録
+        if cur_h3.startswith(("6.3", "6.4", "6.5")) or "改訂履歴" in cur_h2 or "改訂履歴" in cur_h3:
+            excluded.add(lineno)
+            continue
+        # ガード 3: 6.2 節 残条件
+        if cur_h3.startswith("6.2"):
+            stripped = ln.strip()
+            if "残る条件" in stripped:
+                in_rem_cond = True
+                excluded.add(lineno)
+                continue
+            if in_rem_cond:
+                if SUB_BULLET_RE.match(ln) or (stripped.startswith("|") and not is_separator_row(ln)):
+                    excluded.add(lineno)
+                    continue
+                if stripped:
+                    in_rem_cond = False
+        # 5.3 以降は検査対象外（ただし 5.1/5.2 は検査対象）
+        if cur_h3.startswith("5.3"):
+            excluded.add(lineno)
+            continue
+        if cur_h2.startswith("6.") and not cur_h3.startswith(("6.1", "6.2")):
+            excluded.add(lineno)
+            continue
+
+    # ガード 5 補足: 改訂履歴テーブル行の除外
+    for _hdr_no, hdr, rows in iter_tables(swp6.lines, swp6.kinds):
+        hdr_join = " ".join(hdr)
+        if any(k in hdr_join for k in ("改訂", "変更履歴")):
+            for lineno, _cells in rows:
+                excluded.add(lineno)
+    return excluded
 
 
 def _scan_stale_phase4_phrases(root: Path, swp6: Document, sec: Section) -> None:
-    """SWP6 1〜4 章および記入済み TM101 データ行に残る未実施表現を Mid 検出する（v7.3.6 UNIT-010）。"""
-    p4_start = _find_swp6_phase4_start_line(swp6)
-    limit = p4_start if p4_start is not None else (len(swp6.lines) + 1)
+    """SWP6 全体（ヘッダ・1〜4章・5.1/5.2節・5除外ガード）および TM101 の未完了時制語を Mid 検出する（v7.3.6 UNIT-010, UNIT-020）。"""
+    excluded_lines = _compute_swp6_excluded_lines(swp6)
     for i, ln in enumerate(swp6.lines):
         lineno = i + 1
-        if lineno >= limit:
-            break
+        if lineno in excluded_lines:
+            continue
+        # ガード 2: コードブロック / 引用 / 運用ルール行
         if swp6.kinds[i] != "text":
             continue
         stripped = ln.strip()
         if stripped.startswith(">") or SECTION_RE.match(stripped):
             continue
+        if any(h in stripped for h in RULE_CONTEXT_HINTS):
+            continue
+        # ガード 1: インラインコード（バッククォート内）マスキング
+        masked = _mask_inline_code(ln)
         for pat in STALE_PHASE4_PATTERNS:
-            m = pat.search(ln)
+            m = pat.search(masked)
             if m:
                 sec.add(
                     MID,
                     "{}:{}".format(swp6.rel, lineno),
-                    "Phase 4 報告書作成後も未実施・反映予定文言が残存している（該当: `{}`）".format(m.group(0)),
-                    "SWP6 1〜4 章の記述を実施済み／5〜6 章に反映済みへ同期更新する",
+                    "Phase 4 報告書作成後も未完了時制・未実施・反映予定文言が残存している（該当: `{}`）".format(m.group(0)),
+                    "SWP6 の記述を実施済み／確定結果へ同期更新する",
                 )
                 break
 
@@ -1841,17 +1942,61 @@ def _scan_stale_phase4_phrases(root: Path, swp6: Document, sec: Section) -> None
         tm_doc = Document("TM101", tm_path, root)
         for _hdr_no, _hdr, rows in iter_tables(tm_doc.lines, tm_doc.kinds):
             for lineno, cells in rows:
-                row_text = " ".join(cells)
+                row_text = _mask_inline_code(" ".join(cells))
                 for pat in STALE_PHASE4_PATTERNS:
                     m = pat.search(row_text)
                     if m:
                         sec.add(
                             MID,
                             "{}:{}".format(tm_doc.rel, lineno),
-                            "TM101 データ行に未実施・反映予定文言が残存している（該当: `{}`）".format(m.group(0)),
+                            "TM101 データ行に未完了時制・反映予定文言が残存している（該当: `{}`）".format(m.group(0)),
                             "TM101 備考列を Phase 4 実施済へ同期する（`tools/dada_sync.py tm101`）",
                         )
                         break
+
+
+def _scan_process_state_files(root: Path, sec: Section, pre_review: bool = False) -> None:
+    """プロセス状態ファイル（impl_progress.md / last_phase_summary.md）の未完了時制語と非実在パスを Mid 検出する（v7.3.6 UNIT-020）。"""
+    state_rels = (
+        "docs/process/impl_progress.md",
+        "docs/process/last_phase_summary.md",
+    )
+    for rel_p in state_rels:
+        fpath = root / rel_p
+        if not fpath.is_file():
+            continue
+        lines = read_lines(fpath)
+        kinds = classify_lines(lines)
+        for idx, ln in enumerate(lines):
+            lineno = idx + 1
+            if kinds[idx] != "text":
+                continue
+            stripped = ln.strip()
+            if stripped.startswith(">") or SECTION_RE.match(stripped):
+                continue
+            masked = _mask_inline_code(ln)
+            for word in STALE_PHASE4_WORDS:
+                if pre_review and word == "レビュー待ち":
+                    continue
+                if word in masked:
+                    sec.add(
+                        MID,
+                        "{}:{}".format(rel_p, lineno),
+                        "状態ファイルに未完了時制文言が残存している（該当: `{}`）".format(word),
+                        "Phase 4 完了状態に合わせて記述を同期更新する",
+                    )
+                    break
+            for m_path in STATE_PATH_RE.finditer(ln):
+                cand_rel = m_path.group(1)
+                if "*" in cand_rel or "<" in cand_rel or ">" in cand_rel or ".." in cand_rel:
+                    continue
+                if not (root / cand_rel).exists():
+                    sec.add(
+                        MID,
+                        "{}:{}".format(rel_p, lineno),
+                        "状態ファイルに記載されたパスが実在しない（該当: `{}`）".format(cand_rel),
+                        "正しい実在パスへ修正するか、削除済みであれば記述を整理する",
+                    )
 
 
 def check_report(root: Path, docs: dict, pre_review: bool = False, phase: str | None = None) -> Section:
@@ -2073,6 +2218,7 @@ def check_report(root: Path, docs: dict, pre_review: bool = False, phase: str | 
                      if res_map.get(tc_id, (0, None))[1] in ("Pass", "Carry-over", "Fail"))
         sec.note("報告書 TC結果: {}/{} 件が Pass / Carry-over または Fail".format(filled, len(plan_ids)))
     _scan_stale_phase4_phrases(root, swp6, sec)
+    _scan_process_state_files(root, sec, pre_review=pre_review)
     return sec
 
 def load_docs(root: Path) -> dict:

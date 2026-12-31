@@ -11,7 +11,7 @@
     SWP6 5.2 節の実施状況に応じて備考列先頭へ `Phase 4 実施済` / `Phase 4 未実施`
     マーカーを自動付与し、既存 TM101 備考列の手動カスタム注記を後ろへ保護マージする。
 対応機能ID（トレーサビリティ）：
-    v7.3.6: UNIT-013 (REQ-012)
+    v7.3.6: UNIT-013 (REQ-012), UNIT-019 (REQ-018)
 
 終了コード：
     0 = 同期完了 / --check 差分なし / --dry-run 完了
@@ -42,34 +42,68 @@ class SyncError(Exception):
     """必須文書不在や不正引数を表す例外（終了コード 2）。"""
 
 
-def _extract_existing_notes(tm_path: Path) -> Dict[str, str]:
-    """既存 TM101 の備考列から、先頭マーカーを除いた手動カスタム注記を REQ-ID ごとに抽出する。"""
+DOC_VER_RE = re.compile(r"\b(SW105|SWP6|SW205)\s+v(\d+(?:\.\d+)+)\b")
+
+
+def _extract_existing_tm101_meta(tm_path: Path) -> Tuple[Dict[str, str], Dict[str, Set[str]]]:
+    """既存 TM101 から手動備考および Phase 5 連携列・備考列の H-XX を REQ-ID ごとに抽出する（UNIT-019）。"""
     notes: Dict[str, str] = {}
+    hs_map: Dict[str, Set[str]] = {}
     if not tm_path.is_file():
-        return notes
+        return notes, hs_map
     lines = dada_check.read_lines(tm_path)
     kinds = dada_check.classify_lines(lines)
     for _hdr_no, hdr, rows in dada_check.iter_tables(lines, kinds):
         c_req = -1
+        c_p5 = -1
         c_note = -1
         for idx, h in enumerate(hdr):
             if "要求ID" in h or ("要求" in h and c_req < 0):
                 c_req = idx
+            elif "Phase 5" in h or "連携" in h:
+                c_p5 = idx
             elif "備考" in h:
                 c_note = idx
-        if c_req < 0 or c_note < 0:
+        if c_req < 0:
             continue
         for _ln, cells in rows:
-            if c_req >= len(cells) or c_note >= len(cells):
+            if c_req >= len(cells):
                 continue
             if any(c.startswith(("(例", "（例", "例:", "例：")) for c in cells):
                 continue
             reqs = [r for r in dada_check.normalize_id_list(cells[c_req], "REQ") if not r.endswith("-EX")]
-            raw_note = cells[c_note].strip()
-            custom = PHASE4_MARKER_RE.sub("", raw_note).strip()
-            if reqs and custom:
-                notes[reqs[0]] = custom
+            if not reqs:
+                continue
+            rid = reqs[0]
+            if c_note >= 0 and c_note < len(cells):
+                raw_note = cells[c_note].strip()
+                custom = PHASE4_MARKER_RE.sub("", raw_note).strip()
+                if custom:
+                    notes[rid] = custom
+                found_note_hs = set(H_ID_RE.findall(raw_note))
+                if found_note_hs:
+                    hs_map.setdefault(rid, set()).update(found_note_hs)
+            if c_p5 >= 0 and c_p5 < len(cells):
+                found_p5_hs = set(H_ID_RE.findall(cells[c_p5]))
+                if found_p5_hs:
+                    hs_map.setdefault(rid, set()).update(found_p5_hs)
+    return notes, hs_map
+
+
+def _extract_existing_notes(tm_path: Path) -> Dict[str, str]:
+    """互換ラッパー: 既存 TM101 の手動カスタム注記のみ返す。"""
+    notes, _hs = _extract_existing_tm101_meta(tm_path)
     return notes
+
+
+def _extract_doc_version(doc: Optional[dada_check.Document]) -> Optional[str]:
+    if doc is None:
+        return None
+    for ln in doc.lines[:20]:
+        m = re.search(r"\*\*版数\*\*\s*[:：]\s*v?(\d+(?:\.\d+)+)", ln)
+        if m:
+            return m.group(1)
+    return None
 
 
 def _clean_summary(text: str) -> str:
@@ -127,8 +161,13 @@ def _extract_req_summary(sw105: dada_check.Document, blk: dict) -> str:
     return _truncate_safe_markdown(_clean_summary(m.group(1) if m else head))
 
 
-def _build_tm101_markdown(root: Path, existing_notes: Dict[str, str]) -> Tuple[str, int]:
-    """SW105 / SW205 / SWP6 から 6 列構成の TM101 Markdown 本文を決定論的に構築する。"""
+def _build_tm101_markdown(
+    root: Path,
+    existing_notes: Dict[str, str],
+    existing_hs: Optional[Dict[str, Set[str]]] = None,
+    changed_ids: Optional[Set[str]] = None,
+) -> Tuple[str, int, List[str]]:
+    """SW105 / SW205 / SWP6 から 6 列構成の TM101 Markdown 本文を決定論的に構築する（UNIT-019）。"""
     docs = dada_check.load_docs(root)
     sw105 = docs.get("SW105")
     if sw105 is None:
@@ -155,6 +194,7 @@ def _build_tm101_markdown(root: Path, existing_notes: Dict[str, str]) -> Tuple[s
     req_to_tcs: Dict[str, List[str]] = {b["id"]: [] for b in req_blocks}
     req_to_hs: Dict[str, Set[str]] = {b["id"]: set() for b in req_blocks}
     tc_has_result: Dict[str, bool] = {}
+    swp6_po_hs: Set[str] = set()
 
     if swp6 is not None:
         p_hdr, p_rows = swp6.tc_table()
@@ -182,7 +222,7 @@ def _build_tm101_markdown(root: Path, existing_notes: Dict[str, str]) -> Tuple[s
             if val and ("Pass" in val or "Fail" in val or "Carry-over" in val) and "Pass / Fail" not in val:
                 tc_has_result[tcs[0]] = True
 
-        # PO連携サブ表（H-XX）が本文にある場合は REQ 紐付けを補完する
+        # SWP6 3.3節 PO連携サブ表（H-XX）を収集し、REQ 紐付け補完＋実突合集合を構築する
         for _hdr_no, hdr, rows in dada_check.iter_tables(swp6.lines, swp6.kinds):
             if not any("H-" in h or "連携" in h or "確認" in h for h in hdr):
                 continue
@@ -191,10 +231,24 @@ def _build_tm101_markdown(root: Path, existing_notes: Dict[str, str]) -> Tuple[s
                 hs = H_ID_RE.findall(row_txt)
                 if not hs:
                     continue
+                swp6_po_hs.update(hs)
                 row_reqs = [r for r in dada_check.normalize_id_list(row_txt, "REQ") if r in req_to_hs]
                 for r in row_reqs:
                     req_to_hs[r].update(hs)
 
+    # 既存 TM101 の Phase 5連携列・備考列内 H-XX を保護引き継ぎ（UNIT-019 / Issue #22）
+    if existing_hs:
+        for rid, saved_hs in existing_hs.items():
+            if rid in req_to_hs:
+                req_to_hs[rid].update(saved_hs)
+
+    current_vers = {
+        "SW105": _extract_doc_version(sw105),
+        "SWP6": _extract_doc_version(swp6),
+        "SW205": _extract_doc_version(sw205),
+    }
+    warnings: List[str] = []
+    tm101_all_hs: Set[str] = set()
     rows_md: List[str] = []
     for blk in req_blocks:
         rid = blk["id"]
@@ -202,6 +256,7 @@ def _build_tm101_markdown(root: Path, existing_notes: Dict[str, str]) -> Tuple[s
         units = sorted(req_to_units.get(rid, []))
         tcs = sorted(req_to_tcs.get(rid, []))
         hs = sorted(req_to_hs.get(rid, set()))
+        tm101_all_hs.update(hs)
 
         unit_cell = ", ".join(units) if units else "未割当"
         tc_cell = ", ".join(tcs) if tcs else "未割当"
@@ -213,9 +268,18 @@ def _build_tm101_markdown(root: Path, existing_notes: Dict[str, str]) -> Tuple[s
             marker = "Phase 4 未実施"
 
         custom = existing_notes.get(rid, "")
+        if changed_ids and rid in changed_ids and custom:
+            for dname, ver_str in DOC_VER_RE.findall(custom):
+                cur_v = current_vers.get(dname)
+                if cur_v and ver_str != cur_v:
+                    warnings.append(
+                        f"[WARN] {rid} 備考に旧版数表記 '{dname} v{ver_str}' が残存（現行 v{cur_v}）"
+                    )
         note_cell = f"{marker} / {custom}" if custom else marker
         rows_md.append(f"| {rid} | {summary} | {unit_cell} | {tc_cell} | {h_cell} | {note_cell} |")
 
+    h_match = (tm101_all_hs == swp6_po_hs)
+    h_box = "x" if h_match else " "
     lines = [
         "<!-- UNIT-013 (REQ-012) / 自動生成: tools/dada_sync.py tm101 -->",
         "# (TM101) トレーサビリティ・マトリクス",
@@ -234,11 +298,11 @@ def _build_tm101_markdown(root: Path, existing_notes: Dict[str, str]) -> Tuple[s
         "",
         "- [x] すべての要求ID（SW105）に紐づく設計ユニットID（SW205）を確認した",
         "- [x] すべての要求ID（SW105）に紐づくテストID（SWP6）を確認した",
-        "- [x] すべての Phase 5 連携ID（`H-XX`）が `SWP6` 3.3節 PO連携サブ表と一致している",
+        f"- [{h_box}] すべての Phase 5 連携ID（`H-XX`）が `SWP6` 3.3節 PO連携サブ表と一致している",
         "- [x] 設計ユニットIDに紐づく要求が不明な項目がない",
         "",
     ]
-    return "\n".join(lines), len(rows_md)
+    return "\n".join(lines), len(rows_md), warnings
 
 
 def sync_tm101(
@@ -246,14 +310,17 @@ def sync_tm101(
     output_path: Optional[Path] = None,
     dry_run: bool = False,
     check_only: bool = False,
+    changed_ids: Optional[Set[str]] = None,
 ) -> Dict[str, object]:
     """TM101 を生成し、必要に応じて書込または差分検知を行う。"""
     target = output_path if output_path is not None else (root / DEFAULT_TM101_REL)
     if not target.is_absolute():
         target = root / target
 
-    existing_notes = _extract_existing_notes(target)
-    rendered, row_count = _build_tm101_markdown(root, existing_notes)
+    existing_notes, existing_hs = _extract_existing_tm101_meta(target)
+    rendered, row_count, warnings = _build_tm101_markdown(
+        root, existing_notes, existing_hs=existing_hs, changed_ids=changed_ids
+    )
     prev = target.read_text(encoding="utf-8-sig") if target.is_file() else ""
     has_diff = prev.replace("\r\n", "\n") != rendered.replace("\r\n", "\n")
 
@@ -279,6 +346,7 @@ def sync_tm101(
         "output": rel_out,
         "rows": row_count,
         "has_diff": has_diff,
+        "warnings": warnings,
         "exit_code": exit_code,
         "content": rendered,
         "summary_line": f"DADA-SYNC: {status} | target={rel_out} | rows={row_count} | diff={int(has_diff)}",
@@ -288,12 +356,13 @@ def sync_tm101(
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="dada_sync.py",
-        description="DADA 文書同期・自動生成 CLI (UNIT-013 / REQ-012)",
+        description="DADA 文書同期・自動生成 CLI (UNIT-013 / REQ-012, UNIT-019 / REQ-018)",
     )
     sub = parser.add_subparsers(dest="command", required=True)
     p_tm = sub.add_parser("tm101", help="SW105/SW205/SWP6 から TM101 を自動生成・同期する")
     p_tm.add_argument("--root", default=".", help="リポジトリルート（既定: .）")
     p_tm.add_argument("--output", default=None, help="出力先ファイルパス（既定: docs/artifacts/TM101_トレーサビリティマトリクス.md）")
+    p_tm.add_argument("--changed-ids", default=None, help="旧版数残存警告を検査する変更対象 REQ-ID（カンマ区切り）")
     p_tm.add_argument("--dry-run", action="store_true", help="ファイルを書き込まず標準出力へプレビューする")
     p_tm.add_argument("--check", action="store_true", help="差分有無のみ検証し、差分時は終了コード 1 を返す")
     p_tm.add_argument("--summary", action="store_true", help="要約 1 行のみ出力する")
@@ -312,13 +381,25 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"[ERROR] 指定されたルートディレクトリが存在しません: {root}", file=sys.stderr)
         return 2
 
+    parsed_changed: Optional[Set[str]] = None
+    if args.changed_ids:
+        parsed_changed = set(dada_check.normalize_id_list(args.changed_ids, "REQ"))
+
     try:
         out_p = Path(args.output) if args.output else None
-        res = sync_tm101(root, output_path=out_p, dry_run=args.dry_run, check_only=args.check)
+        res = sync_tm101(
+            root,
+            output_path=out_p,
+            dry_run=args.dry_run,
+            check_only=args.check,
+            changed_ids=parsed_changed,
+        )
     except SyncError as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
         return 2
 
+    for w in res.get("warnings", []):
+        print(w, file=sys.stderr)
     if args.summary or args.check:
         print(res["summary_line"])
     elif args.dry_run:

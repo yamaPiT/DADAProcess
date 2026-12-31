@@ -8,7 +8,7 @@
 - **対象プロジェクト**: DADAProcess v7.3.6
 - **開発対象**: エージェント定義
 - **要求仕様の確認ゲート**: なし（自律型完走中）
-- **最終更新日**: 2026-12-29
+- **最終更新日**: 2026-12-31
 
 ## 遷移条件（この6条件をすべて満たすときのみ PROCEED とする）
 
@@ -44,6 +44,10 @@
 | 13 | 2026-12-29 22:21 | Phase 3: アーキテクチャ設計（`SW205` v1.4） | Phase 4: 実装・総合テスト報告 | 0 / DADA-VERIFY: WARN \| High=0 / Mid=1 / 要確認=1（`[優先:変更範囲]` 0件） | APPROVED / 0件（2周・`R-ADD-001`〜`R-ADD-006` 全Closed） | PROCEED | `SW205` v1.4 承認済（`UNIT-010`〜`UNIT-016`・表16〜20・`ADR-004`〜`006`・TBD表12確定）・`REV101_Design.md` 累計12件全Closed。自律ゲート6条件充足。 |
 | 14 | 2026-12-29 22:51 | Phase 4: 実装・総合テスト報告（v7.3.6） | Phase 5: 人間評価 | 0 / DADA-VERIFY: WARN \| High=0 / Mid=4 / 要確認=0（Mid 4は`EV-004`許容2＋`SWP6` L104/L110テスト入力引用偽陽性2）・`dada_check all`: High 0/Mid 0/要確認 0・`agent_def_check`: High 0/Mid 0/要確認 0・`release_audit`: violations=0 | APPROVED / 0件（2並列×2周・`BUG101` 5/5・`REV101_Test` 23/23・全4帳票56/56 Closed） | PROCEED | 自律ゲート6条件充足。`tests/` 181件OK（exit 0）・`tests_template/` 9件OK・`DADA-BENCHMARK: PASS`（`agents_md=10221B`/削減率`53.6%~63.1%`）・`EVAL-HARNESS: cases=7 skipped=40 executed=0 harness_errors=0 verdict=PASS`・`DADA-SYNC: OK`（15行/diff=0）・`snapshot v7.3.6`（auto_tcs=28）・9スキル`58,432B`→`30,880B`（−47.2%）・`__pycache__` 0件。 |
 | 15 | 2026-12-29 23:05 | Phase 5: 人間評価（v7.3.6） | 完了（リリース操作待機） | 0 / 最終軽量確認実施（`style_check snapshot`・`dada_check all`・`release_audit`） | PO検収承認済（「Phase 5 承認」・`EV-006`対応含む） | PROCEED | Product Owner（マサ）の明示承認を受領し、4ファイル（`SWP6`・`impl_progress`・`last_phase_summary`・`autoloop_log`）のクローズ同期を完了。 |
+| 16 | 2026-12-31 10:44 | Phase 0: v7.3.6 追補精査（Issue #18〜#27＋提案A〜D） | Phase 1〜3（上流統合モード） | 事前確認済（`.agents/AGENTS.md` `10,221 B` / 全17スキル `74,630 B` / `dada-process` `12,813 B`・`context-reset` `5,543 B`） | 対象外（Phase 0 PO承認済） | START | マサが「1. 全て採用 / 2. 自律型 / 3. 上流2エージェント統合モード採用」と明示指示。`Minor(軽微設計差分)`・エージェント定義・`REQ-016`〜`REQ-021` / `UNIT-017`〜`UNIT-022` で開始。 |
+| 17 | 2026-12-31 10:59 | Phase 1〜3: 上流統合モード（`SW105` v1.5・`SWP6` v2.5 1〜4章・`SW205` v1.5） | Phase 4: 実装・総合テスト報告 | 0 / `phase1`: 新規0(凍結L71除く) / `phase2`: exit 0 (`High=0/Mid=4`) / `phase3`: exit 0 (`DADA-VERIFY: WARN \| High=0 / Mid=4 / 要確認=1`) | APPROVED / 0件（2周・`REV101_Requirements` 4件・`REV101_Test` 5件・`REV101_Design` 4件・計13件全Closed） | PROCEED | 自律ゲート6条件充足。上流3文書一括承認通過・`context-reset` 1回実施。`REQ 21 / TC 47 / EV 8 / UNIT 22 / ADR 9`。 |
+| 18 | 2026-12-31 11:23 | Phase 4: 実装・総合テスト報告（v7.3.6 追補） | Phase 5: 人間評価 | 0 / `DADA-VERIFY: WARN \| scope=phase=4 \| High=0 / Mid=2 / 要確認=1`（`Mid 2`: `SWP6:149` `EV-004`許容・`SWP6:280` 121字メモ）・`DADA-CHECK: OK \| High 0 / Mid 0 / 要確認 0`・`AGENT-DEF-CHECK: OK \| High 0 / Mid 0 / 要確認 0`・`EVIDENCE-EMIT`/`VERIFY: OK`（`ran=186, swp6_matched=47`）・`RELEASE-AUDIT: OK`（`violations=0`） | APPROVED / 0件（2並列×2周・`BUG101` 8/8・`REV101_Test` 29/29・全4帳票73/73 Closed） | PROCEED | 自律ゲート6条件充足。`tests/` 186件OK・`tests_template/` 9件OK（単独再実行55.728s）・`DADA-BENCHMARK: PASS`（`agents_md=10221B` / 削減率`56.6%~67.6%`）・`EVAL-HARNESS: cases=8 skipped=45 executed=0 harness_errors=0 verdict=PASS`・`DADA-SYNC: OK`（21行/diff=0）・`DADA-UPGRADE: DRY-RUN`（exit 0）・`DADA-IMPACT-PACKET: OK`（`12370B`/85.8%削減）・コアスキル2本`18,356B`→`10,957B`（−40.3%）・`__pycache__` 0件・`snapshot v7.3.6`（`auto_tcs=39`）。 |
+| 19 | 2026-12-31 13:55 | Phase 5: 人間評価（v7.3.6 追補・俯瞰整合監査・README 同期） | 完了（v7.3.6 公開） | 0 / `DADA-VERIFY: WARN \| scope=phase=4 \| High=0 / Mid=1 / 要確認=1`（`Mid 1`: `SWP6:149` `EV-004` 許容例外のみ）・`DADA-CHECK: OK`・`AGENT-DEF-CHECK: OK`・`DADA-BENCHMARK: PASS` | PO検収承認済（「必要な改訂を行ったら承認・コミット・プッシュ・タグ作成・公開」） | PROCEED | 俯瞰監査2点是正（`upgrade_guide` 23本→24本、`SWP6:280` 2文分割）、`README.md` 本文の版数・削減内訳・不要補足整理、全関連文書同期完了。Worktreeコミット→`main`マージ→メイン側`release_audit`→タグ`v7.3.6`公開→Issue `#18`〜`#27`クローズへ進む。 |
 
 ## 停止時の申し送り
 

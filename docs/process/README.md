@@ -20,7 +20,7 @@ DADAプロセスの**状態管理・計測記録・文脈復元**を担うファ
 | `.style_snapshots/` | `style_check.py` 意味保持検証スナップショット | 推敲・検証時に自動保存（Git管理対象外） |
 | `phase4_evidence.json` | Phase 4 証拠バンドル（テスト結果・SHA-256 マニフェスト・静的監査・`swp6_reconcile`） | `dada_verify.py --emit-evidence` 実行時に出力（Git管理対象外） |
 | `change_packet.md` | マイナ改訂用「差分変更パケット」（変更スライス・凍結範囲ダイジェスト） | `dada_impact.py extract --packet` 実行時に出力（Git管理対象外） |
-| `phase5_evaluation_guide.md` | Phase 5 人間評価ガイド（推奨） | **人間専用参照ガイド**（AIは更新しない） |
+| `phase5_evaluation_guide.md` | Phase 5 人間評価ガイド（推奨・改修クローズ 5 点セット・リリース直前チェックリスト・同版追補 4 条件） | 検収・リリース準備・同版追補判断時 |
 
 ## 運用ルール
 

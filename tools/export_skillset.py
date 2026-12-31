@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 ファイル名: export_skillset.py
-対応ユニット: UNIT-010 (REQ-001, REQ-005) / v7.3.6: UNIT-013 (REQ-012)
+対応ユニット: UNIT-010 (REQ-001, REQ-005) / v7.3.6: UNIT-013 (REQ-012), UNIT-017 (REQ-016)
 責務: DADAProcessリポジトリ内の単体スキルセット（office-suite / jp-humanizer / asdoq-reviewer / dada-core）を
       外部プロジェクトへ切り出し（エクスポート）し、利用ガイド（README.md）を自動生成する。
 公開インターフェース:
@@ -102,6 +102,7 @@ SKILLSETS: dict[str, dict[str, object]] = {
             "tools/dada_check.py",
             "tools/dada_verify.py",
             "tools/dada_sync.py",
+            "tools/dada_upgrade.py",
             "tools/dada_benchmark.py",
             "tools/agent_def_check.py",
             "tools/asdoq_lint.py",
@@ -122,7 +123,7 @@ SKILLSETS: dict[str, dict[str, object]] = {
 
 # ---------------------------------------------------------------------------
 # 関数名: list_skillsets
-# 対応ユニット: UNIT-010 (REQ-001, REQ-005) / v7.3.6: UNIT-013 (REQ-012)
+# 対応ユニット: UNIT-010 (REQ-001, REQ-005) / v7.3.6: UNIT-013 (REQ-012), UNIT-017 (REQ-016)
 # 責務: 切り出し可能なスキルセット一覧と同梱パスを標準出力に表示する。
 # ---------------------------------------------------------------------------
 def list_skillsets() -> None:
@@ -141,7 +142,7 @@ def list_skillsets() -> None:
 
 # ---------------------------------------------------------------------------
 # 関数名: generate_bundle_readme
-# 対応ユニット: UNIT-010 (REQ-001, REQ-005) / v7.3.6: UNIT-013 (REQ-012)
+# 対応ユニット: UNIT-010 (REQ-001, REQ-005) / v7.3.6: UNIT-013 (REQ-012), UNIT-017 (REQ-016)
 # 責務: 単体スキルバンドル用のREADME.md（利用手順およびライセンス表記を含む）を生成する。
 # ---------------------------------------------------------------------------
 def generate_bundle_readme(set_name: str) -> str:
@@ -317,7 +318,7 @@ python tools/style_check.py verify --input target_doc.md
 
 # ---------------------------------------------------------------------------
 # 関数名: export_skillset
-# 対応ユニット: UNIT-010 (REQ-001, REQ-005) / v7.3.6: UNIT-013 (REQ-012)
+# 対応ユニット: UNIT-010 (REQ-001, REQ-005) / v7.3.6: UNIT-013 (REQ-012), UNIT-017 (REQ-016)
 # 責務: 指定されたスキルセットのファイルをすべて検証したうえで出力先ディレクトリへコピーする。
 #       必須ファイルが1件でも欠落している場合はコピーを行わず FileNotFoundError を送出する。
 # ---------------------------------------------------------------------------
@@ -433,7 +434,7 @@ def export_skillset(root: Path, set_name: str, out_dir: Path) -> list[str]:
 
 # ---------------------------------------------------------------------------
 # 関数名: build_parser
-# 対応ユニット: UNIT-010 (REQ-001, REQ-005) / v7.3.6: UNIT-013 (REQ-012)
+# 対応ユニット: UNIT-010 (REQ-001, REQ-005) / v7.3.6: UNIT-013 (REQ-012), UNIT-017 (REQ-016)
 # 責務: CLI引数パーサを構築する。
 # ---------------------------------------------------------------------------
 def build_parser() -> argparse.ArgumentParser:
@@ -476,7 +477,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 # ---------------------------------------------------------------------------
 # 関数名: main
-# 対応ユニット: UNIT-010 (REQ-001, REQ-005) / v7.3.6: UNIT-013 (REQ-012)
+# 対応ユニット: UNIT-010 (REQ-001, REQ-005) / v7.3.6: UNIT-013 (REQ-012), UNIT-017 (REQ-016)
 # 責務: CLIエントリーポイント。正常時は0、ファイル欠落等の異常時は1、引数エラー時は2を返す。
 # ---------------------------------------------------------------------------
 def main(argv: list[str] | None = None) -> int:

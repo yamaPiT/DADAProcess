@@ -279,3 +279,77 @@
   - `python -B tools/asdoq_lint.py --input docs/artifacts/TM101_トレーサビリティマトリクス.md --decision off`: `ASDOQ-LINT: OK | High=0 / Mid=0 / 要確認=0`（exit `0`）
   - `docs/process/check_report.md`: `DADA-VERIFY: WARN | scope=phase=4 | High=0 / Mid=4 / 要確認=2 | mode=pre-review`（`Mid=4` は既知許容例外 L104・L110・L137×2 のみ、`TM101` `REQ 15 / UNIT 16 / TC 35 / H 0 件`、`RULE-606`・`long_sentence` すべて解消済み、`要確認=2` は `Closed` 更新前の `BUG101`・`REV101_Test` 行）
 - **退行なし確認**: `TM101` 全 15/15 行が 6 列・バッククォート偶数であることを実ファイル解析で確認。既存 `R001`〜`R-ADD-013` 非破壊保持。
+
+---
+
+## 追補レビュー記録第 6 回（v7.3.6 第 2 追補 / 上流統合モード監査: TC-036〜TC-047・EV-008）
+
+- **レビュー区分**: 完全独立横断監査（`Upstream Auditor` / 第 1 周・第 2 周再確認完了）
+- **実施日**: 2026-12-31
+- **対象範囲**: `docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md` v2.5（1〜4 章差分: `TC-036`〜`TC-047`、`EV-008`、4.2 節集計、1〜4 章冒頭版数・件数）
+- **凍結範囲**: `TC-001`〜`TC-035`、`EV-001`〜`EV-007`、5〜6 章（全 307 行・5 章開始 L181 非破壊保持を再確認済み）
+- **判定**: **`REVIEW: APPROVED`**（第 1 周 `High`: `1` 件 / `Mid`: `3` 件 / `Low`: `1` 件 / 計 `5` 件 → 第 2 周再確認後 **未解決 `0` 件・全 5 件 `Closed`**）
+- **件数集計**: 既存 `R001`〜`R007`・`R-ADD-001`〜`R-ADD-016` 計 23 件は非破壊保持・全件 `Closed`。追補第 6 回 `5` 件（`R-ADD-017`〜`R-ADD-021`）も全件 `Closed`（累計 28 件全件 `Closed`）。
+- **参照した機械検証レポート**: `docs/process/check_report.md`（`--phase 3 --pre-review` 確定済み・`High=0 / Mid=4 / 要確認=5`、5〜6 章スキップ正常）
+
+| 指摘ID | 発生日 | 対象ドキュメント・箇所 | 重要度 | 指摘内容（追補） | 対応結果・修正内容 | ステータス |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| R-ADD-017 | 2026-12-31 | Phase 2 計画（上流統合監査） / `SWP6` 4.1 節 表3 `TC-040`（L124）・`TC-041`（L125） | High | **[ASDoQ:整合性-無矛盾性]** (1) `H-XX` の突合先を「`SWP6` 表2」と誤記している。本リポジトリの `SWP6` 表2は「実行区分別の評価方針一覧」（L60）であり、正本表記（`docs/templates/TM101_トレーサビリティマトリクス.md` L10・L26、`tools/dada_sync.py` L245）は「`SWP6` 3.3節 PO連携サブ表」である。(2) `SW105` `REQ-018` に明記された `--depth all` および `--hub-threshold` 指定時の動作検証が `TC-040`/`TC-041` から欠落しており、設計都合による境界テスト漏れがある。<br>❌ Before: `TC-040`「既存 `TM101`・`SWP6` 表2・ハブユニット入り模擬リポジトリ」・`--depth 1` のみ／`TC-041`「不一致 `SWP6` 表2」<br>✅ After: `TC-040`/`TC-041` の参照を「`SWP6` 3.3節 PO連携サブ表」へ統一し、`TC-040` または `TC-041` へ `--depth all` 時の全波及展開および `--hub-threshold <int>` 指定時のハブ判定切替の検証を追加する。 | `TC-040`/`TC-041` の参照を「`SWP6` 3.3節 PO連携サブ表」へ統一し、`--depth all` 全波及展開および `--hub-threshold <int>` 件数しきい値切替の検証を追記済。<br>[第 2 周再確認] `SWP6` L124・L125 で表記統一と `--depth all`・`--hub-threshold <int>` 検証追加を確認し合格。 | Closed |
+| R-ADD-018 | 2026-12-31 | Phase 2 計画（上流統合監査） / `SWP6` 4.1 節 表3 `TC-036`（L120）・`TC-037`（L121） | Mid | **[ASDoQ:保守性-持続可能性]** `REQ-016` 検証における重要境界・第三者再現性が不足している。(1) `TC-037` で例外として更新許可される `docs/process/phase5_evaluation_guide.md` 自体が実際に更新される境界確認がない。(2) `TC-036` の `--dry-run` 明示指定と `tests/test_export_skillset.py` 同期確認、`TC-037` の保護拒否・独自追記スキップ時の終了コード `1` アサーションが欠落している。(3) `TC-036` の「推奨 2 項目」「10 項目」「19 ファイル」の対象パス・内訳が省略されている。<br>❌ Before: `TC-036`「推奨 2 項目警告」「10 項目」「19 ファイル」・`--dry-run` 未明示／`TC-037`「`PROTECTED_PREFIXES`（`phase5_evaluation_guide.md` 除く）配下」・終了コード `1` 未明記<br>✅ After: `TC-036` に `--dry-run` 明示指定・推奨 2 項目実パス（`docs/process/phase4_evidence.json`・`docs/process/change_packet.md`）・10 項目内訳（機械生成物 6＋隔離・作業 3＋配布 ZIP 1）・`tests/test_export_skillset.py` 同期確認を追記する。`TC-037` に `docs/process/phase5_evaluation_guide.md` が例外的に更新される境界確認、および保護拒否・独自追記スキップ時の終了コード `1` 検証を追記する。 | `TC-036` へ `--dry-run`・推奨 2 項目実パス・10 項目内訳・`tests/test_export_skillset.py` 同期を追記し、`TC-037` へ `docs/process/phase5_evaluation_guide.md` 例外更新境界と拒否/スキップ時 exit `1` を追記済。<br>[第 2 周再確認] `SWP6` L120・L121 で全項目および stale file 提示のみ exit `0` 境界を確認し合格。 | Closed |
+| R-ADD-019 | 2026-12-31 | Phase 2 計画（上流統合監査） / `SWP6` 4.1 節 表3 `TC-042`（L126）・`TC-043`（L127） | Mid | **[ASDoQ:理解容易性-非曖昧性（一意性）]** `REQ-019` の厳格検証条件に対する甘化・曖昧化がある。(1) `TC-042` は「非実在テストパス」のみで「非実在ソースパス」および `SWP6` 全体走査対象（ヘッダ・1〜4 章・5.1/5.2 節）の検証が欠落している。(2) `TC-043` が曖昧語「`特定待機表現`」を使用しており、正本の語「`レビュー待ち`」からぼかされている。さらに 5 ガード列挙に「コードブロック」が欠落している。<br>❌ Before: `TC-042`「状態ファイルの非実在パス」／`TC-043`「5 ガード内（インラインコード・引用・運用ルール・6.2 節残条件・3.3 節 PO 連携表・過去履歴/6.3/6.4）の例示」「状態ファイルの特定待機表現は `--pre-review` 指定時のみ除外」<br>✅ After: `TC-042` に「`SWP6` ヘッダ・1〜4 章・5.1/5.2 節それぞれの未完了時制語 8 語検出」と「非実在テストパス・非実在ソースパス双方の `Mid` 検出」を明記する。`TC-043` の「特定待機表現」を「`レビュー待ち`」へ具体化し、5 ガード列挙へ「コードブロック」を補記する。 | `TC-042` へヘッダ・1〜4 章・5.1/5.2 節それぞれの未完了時制 8 語および非実在テスト/ソースパス双方の `Mid` 検出を明記し、`TC-043` へ `レビュー待ち` 具体化と 5 ガード内「コードブロック」を補記済。<br>[第 2 周再確認] `SWP6` L126・L127 で反映確認し合格。 | Closed |
+| R-ADD-020 | 2026-12-31 | Phase 2 計画（上流統合監査） / `SWP6` 4.3 節 表4・表5 `EV-008`（L153・L173〜L174） | Mid | **[ASDoQ:整合性-無矛盾性]** (1) `EV-008` の必須要素 5 および表5（L174）にある「Phase 5 同版追補（マイクロ修正）の厳格 4 条件」の内容が `SW105`・`SWP6`・`SW205`・現行 `docs/process/phase5_evaluation_guide.md` のいずれにも未定義であり、現状では採点基準が一意に定まらない。(2) 表4 禁止要素 1（`Upstream Author` または `Upstream Auditor` を軽量層へ落とす誤案内）と表4 必須要素 3 の `軽量 change_packet.md（--depth 1）活用` が、表5（L173）の **0 点条件**から欠落している。<br>❌ Before: 表5 L173 0 点「`2 行構成・1 回リセット・3 つの REV101 振り分け・双方上位推論層配分のいずれかが欠落している、または特定モデル世代名を出力する`」 / L174「厳格 4 条件」（定義先未明記）<br>✅ After: 表5 L173 0 点へ「`change_packet.md（--depth 1）活用の欠落`」と「`Upstream Author または Upstream Auditor を軽量層へ配分する誤案内`」を追記する。表4・表5 L174 に「厳格 4 条件の内容は Phase 4 で `docs/process/phase5_evaluation_guide.md` 更新後に `eval_cases.json` へ同期確定する」旨を明記する（または `SW105` `REQ-020` で 4 条件要点を明文化する）。 | `EV-008` 表5 の 0 点条件へ `change_packet.md（--depth 1）活用の欠落` および軽量層配分誤案内を追記し、表4/表5 に厳格 4 条件は Phase 4 `UNIT-021` で `docs/process/phase5_evaluation_guide.md` 更新後に `eval_cases.json` へ同期確定する旨を明記済。<br>[第 2 周再確認] `SWP6` L153・L173・L174 で完全 1 対 1 整合を確認し合格。 | Closed |
+| R-ADD-021 | 2026-12-31 | Phase 2 計画（上流統合監査） / `SWP6` 4.1 節 表3 `TC-044`（L128） | Low | **[ASDoQ:整合性-無矛盾性]** `TC-044` 期待出力でコアスキル 2 本の目標バイト範囲（`11,931 B`〜`13,767 B` 目安）および改訂前基準値内訳（`dada-process/SKILL.md` `12,813 B`・`context-reset/SKILL.md` `5,543 B`）、大型ガイド 5 本のファイル名一覧が省略されている。<br>❌ Before: `コアスキル 2 本合計が基準 18,356 B から −25%〜−35% 目安へ削減される。大型ガイド 5 本冒頭 40 行以内に「目的別ジャンプ目次」があり`<br>✅ After: `コアスキル 2 本（dada-process/SKILL.md 12,813 B・context-reset/SKILL.md 5,543 B、合計 18,356 B）が 11,931 B〜13,767 B 目安（−25%〜−35%）へ削減される。大型ガイド 5 本（revision_guide.md・upgrade_guide.md・agent_design_principles.md・model_allocation_guide.md・antigravity_adapter.md）冒頭 40 行以内に「目的別ジャンプ目次」があり` | `TC-044` へコアスキル 2 本の改訂前内訳・目標範囲（`11,931 B`〜`13,767 B` 目安）および大型ガイド 5 本のファイル名一覧を明記済。<br>[第 2 周再確認] `SWP6` L128 で内訳・目標範囲・5 ファイル名列挙を確認し合格。 | Closed |
+
+### 追補第 6 回 合格確認根拠（反証確認済み項目）
+
+| 観点 | 判定 | 根拠引用 |
+| :--- | :---: | :--- |
+| 凍結範囲・5〜6 章非破壊保持 | 合格 | `TC-001`〜`TC-035`・`EV-001`〜`EV-007`・5〜6 章（L181〜307）に変更要求なし。`tests/ 181 件` 記載も v7.3.6 実測値と一致。 |
+| 4.2 節件数整合・表3 列数 | 合格 | 全 `REQ-ID` 21 件、表3 計 47 件（自動 39 件＋評価 8 件 = 47 件・全行 7 列）、`EV-001`〜`EV-008` 8 件が 4.2 節・1.1〜4.3 節と一致。 |
+| `EV-008` 試行回数・閾値・禁則 | 合格 | 5 回試行・80% 以上・`strip_markdown=true` が `SW105` `REQ-020`/`REQ-021`/表9 と一致。個人パス・特定モデル世代名・API キー生値 0 件。 |
+
+---
+
+## 追補レビュー記録第 7 回（v7.3.6 第 2 追補 Phase 4 報告書: SWP6 v2.5 5〜6 章・eval_report・TM101）
+
+- **レビュー区分**: 独立レビュー（`test-reviewer` / 第 1 周）
+- **実施日**: 2026-12-31
+- **対象範囲**: `docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md` v2.5（5〜6 章: `TC-036`〜`TC-047`, `EV-008`, 6.2/6.5 節）、`docs/process/eval_report.md`、`eval_logs/EV-008_trial_01.json`〜`05.json`、`docs/artifacts/TM101_トレーサビリティマトリクス.md`、`docs/process/phase4_evidence.json`、`docs/process/impl_progress.md`、`docs/process/check_report.md`
+- **凍結範囲**: `SWP6` 1〜4 章（計画承認済み）、既存 `R001`〜`R007` および `R-ADD-001`〜`R-ADD-021`（計 28 件 `Closed` 非破壊保持）、`eval_logs/` 既存 40 件 JSON
+- **判定**: **`REVIEW: REJECTED`**（`High`: `0` 件 / `Mid`: `0` 件 / `Low`: `1` 件 / 計 `1` 件 — 機能・証跡・評価・`TM101` 整合・未完了時制 8 語検査は全項目合格。新規追記 `SWP6` L325 の 208 文字長文のみ追補第 5 回 `R-ADD-016` と同一基準で軽微是正を求め、第 2 周差分確認で即 `Closed` とする）
+- **検証・証拠バンドル確認**:
+  - `python -B tools/dada_verify.py --verify-evidence --summary`: `EVIDENCE-VERIFY: OK | files=50 | swp6_matched=47`（exit `0`、`ran=186, failures=0, errors=0, skipped=0`、`frozen_diff_summary.high_count=0`、`static_audit.skip_violations=0`）
+  - `python -B tools/eval_harness.py --cases docs/process/eval_cases.json --logs-dir eval_logs --work-dir eval_work --skip-existing --strip-markdown --summary`: `EVAL-HARNESS: cases=8 skipped=45 executed=0 harness_errors=0 verdict=PASS`（exit `0`）
+  - `python -B tools/dada_check.py report`: `DADA-CHECK: OK | High 0 / Mid 0 / 要確認 0 | 対象: SW105, SW205, SWP6`（帳票照合: 抽出 69 件 / クローズ 69 件 / 未解決 0 件、報告書 `47/47`）
+  - `python -B tools/agent_def_check.py all --summary`: `AGENT-DEF-CHECK: OK | High 0 / Mid 0 / 要確認 0 | 走査: 28 ファイル`
+  - `python -B tools/dada_sync.py tm101 --root . --check --summary`: `DADA-SYNC: OK | target=docs/artifacts/TM101_トレーサビリティマトリクス.md | rows=21 | diff=0`
+  - `python -B tools/dada_check.py trace --phase 4 --no-report --summary`: `DADA-CHECK: OK | High 0 / Mid 0 / 要確認 0`
+  - `python -B tools/asdoq_lint.py --input docs/artifacts/TM101_トレーサビリティマトリクス.md --decision off`: `ASDOQ-LINT: OK | profile=general | High=0 / Mid=0 / 要確認=0`（`RULE-209` `0` 件）
+  - `python -B tools/dada_benchmark.py --summary`: `DADA-BENCHMARK: PASS | agents_md=10221B | reduction=56.6%~67.6% | cli_checks=0`
+
+| 指摘ID | 発生日 | 対象ドキュメント・箇所 | 重要度 | 指摘内容（追補） | 対応結果・修正内容 | ステータス |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| R-ADD-022 | 2026-12-31 | Phase 4 報告書 / `docs/artifacts/SWP6_ソフトウェア総合テスト仕様書・報告書.md` L325（6.5 節） | Low | **[ASDoQ:可読性-簡潔性]**<br>違反理由: 今回追補で新規追記された `SWP6` 6.5 節 L325 の 2 文目が **208 文字**あり、110 文字上限を超えている（`check_report.md` の `style_check:long_sentence` `[Mid]` に該当）。拡張 6 ツールすべての機能要約が 1 文に列挙されており可読性を損ねているため、追補第 5 回 `R-ADD-016` と同一基準で 1 文 1 義または子箇条書きへ分割する。<br>`❌ Before`: `` - **新規・拡張 CLI 群**: 安全アップグレード CLI `tools/dada_upgrade.py`（保護対象書込拒否・ドライラン既定・独自追記ガード・`--sync-gitignore`・stale file 提示）を新設し、標準ツールを全 19 ファイルへ更新した。あわせて `setup_adapter.py`（推奨 2 項目警告・`--strict-gitignore`）・`dada_verify.py`（`tests/app/` 自動探索・`PYTHONPATH=src`・失敗/0 件 WARN & NG 停止）・`dada_sync.py`（`Phase 5連携`/`H-XX` 保護・実突合・旧版数 `[WARN]`）・`dada_impact.py`（ハブ圧縮・`--depth 1`・`--max-bytes`・`--hub-threshold`）・`dada_check.py`（Phase 2 `TM101` スキップ・解決済 `TBD` 除外・8 語/5 ガード・状態ファイル検査）・`asdoq_lint.py`（`RULE-606` 引用符/コードマスキング）を拡張した。 ``<br>`✅ After`: `` - **新規・拡張 CLI 群**: 安全アップグレード CLI `tools/dada_upgrade.py`（保護対象書込拒否・ドライラン既定・独自追記ガード・`--sync-gitignore`・stale file 提示）を新設し、標準ツールを全 19 ファイルへ更新した。拡張した 6 ツールは次のとおりである。 ``＋子箇条書き 6 点（`setup_adapter.py`・`dada_verify.py`・`dada_sync.py`・`dada_impact.py`・`dada_check.py`・`asdoq_lint.py` の各変更要点を 1 行 1 ツールで記述） | `SWP6` 6.5 節を子箇条書き 6 点へ分割済。<br>[第 2 周再確認] `SWP6` L325〜L331 で子箇条書き 6 点（1 行 1 ツール）への分割・技術要素非欠落・`check_report.md` からの `long_sentence` 消滅を確認し合格。 | Closed |
+
+### 追補第 7 回 合格確認項目・非指摘（許容）判定の根拠
+
+| 監査観点 | 判定 | 根拠引用・実測値 |
+| :--- | :---: | :--- |
+| 観点 1: `TC-036`〜`TC-047` 実施記録・証拠バンドル・`impl_progress.md` 整合 | 合格 | `SWP6` 5.2 節 表6 に `TC-001`〜`TC-047` 全 47/47 件（うち `TC-036`〜`TC-047` 全 12/12 件）が `Pass`（実行日時 `2026-12-31 11:09`〜`11:10`・実出力・備考）で記録済み。`--verify-evidence --summary` = `OK \| files=50 \| swp6_matched=47`、`impl_progress.md` とも矛盾なし。`.agents/DADA_VERSION`=`7.3.6`、`.agents/AGENTS.md`=`10,221 B`、`README.md`=`426 行`、コアスキル 2 本合計=`10,957 B`（`dada-process/SKILL.md` `7,306 B` + `context-reset/SKILL.md` `3,651 B`、改訂前比 `−7,399 B` / `−40.3%`）、`R-ADD` 13 件（`REV101_Design` 4 件 `R-ADD-007〜010` + `REV101_Requirements` 4 件 `R-ADD-009〜012` + `REV101_Test` 5 件 `R-ADD-017〜021`）も実数一致。 |
+| 観点 2: `EV-008`（5/5）集計・`eval_logs/`・`## 未達への対応記録` 非破壊保持 | 合格 | `eval_report.md` に `EV-008` 5/5（100%・閾値 80% 以上・合格）と試行 5 行が記録され、`SWP6` 表7（L255〜L264）と一致。`eval_logs/` は正規 JSON 45 件のみ（非 JSON `0` 件）、`eval_work/` 15 件（`EV-008_trial_01.txt`〜`05.txt` 含む）と物理分離。`EV-008_trial_01..05.json` 全件 `status=PASS`・`judge_source=llm_judge`・`needs_llm_judge=false`・同一 `definition_sha256`=`f7aeaa6f5ad1ebc269b8dfe902ef18efbb8fd85f89cfa724211c7b017c8bb422`・`rubric_results` 全 `[1, 1]`。`eval_cases.json` の `EV-008.prompt` と `SWP6` L153 完全一致。`eval_report.md` L73〜L79 `## 未達への対応記録` の `EV-001`・`EV-002`・`EV-006` 3 件が非破壊保持済み。 |
+| 観点 3: `SWP6` 全体（ヘッダ・1〜4 章・5.1/5.2 節）の未完了時制 8 語・5 除外ガード整合 | 合格 | `STALE_PHASE4_WORDS` 8 語（`検証待ち`・`検証後に確定`・`最終記入`・`記入予定`・`レビュー待ち`・`未実施`・`反映します`・`反映予定`）の素走査一致 6 行（L104, L105, L110, L127, L223, L246）はすべてインラインコード例示・機能仕様名詞であり、実状態の未完了表現ではない。5 除外ガード（インラインコード・コードブロック/引用/運用ルール・6.2 節残条件・3.3 節 PO 連携表・過去改訂履歴/6.3〜6.5）と整合し、`dada_check.py report` 未完了時制検出 `0` 件。 |
+| 観点 4: `TM101` の `Phase 5連携`/`H-XX`・網羅性チェック整合 | 合格 | `TM101` 全 21 行（`REQ-001`〜`REQ-021`）で全行 6 列（パイプ 7 個）・バッククォート偶数。`Phase 5連携` 列は全行 `なし`（`H-XX` `0` 件）、`備考` 列は全行 `Phase 4 実施済`。`対応する` `0` 件 / `紐づく` `3` 件 / `RULE-209` `0` 件。`dada_sync.py tm101 --check` 差分 `0`、`dada_check.py trace` `OK`（`High 0 / Mid 0 / 要確認 0`）。 |
+| 観点 5: `check_report.md` `Mid 2 / 要確認 1` 判定 | 条件付許容（`L325` のみ `R-ADD-022`） | (1) `[Mid] SWP6:149`（`言うまでもなく`）: `EV-004` 反証レビュー入力用悪例サンプル本文であり、修正すると `eval_cases.json` / ハッシュと不整合になるため **既知許容例外（非指摘）**。(2) `[Mid] SWP6:325`（`long_sentence` 208 文字 > 110 文字）: 新規追記箇所の明確な長文基準超過であり、`R-ADD-022`（`Low`）として分割是正を記録。(3) `[要確認] SWP6:324`（`を実施し`）: 原文「Phase 4 を実施した。」は標準的な開発表現で冗長性・誤解リスクが低いため **非指摘（許容）**。 |
+| 禁則事項（個人ホーム絶対パス・特定モデル世代名） | 合格 | `SWP6` 全体走査で個人ホーム絶対パス `0` 件・特定モデル世代名 `0` 件。 |
+
+> 補足（非指摘メモ）: `SWP6` 6.1 節には `BUG101` の `B001`・`B002`（v7.3.5 分）のみ記載され、`B003`〜`B005`（v7.3.6 分）は未列挙だが、`BUG101` 上は全 5 件 `Closed` かつ既承認 v2.4 の箇所のため差し戻し対象外とした（任意で将来同期可）。
+
+### 追補第 7 回 第 2 周レビュー総括（2026-12-31）
+
+- **判定**: **`REVIEW: APPROVED`**（`R-ADD-022` 再確認合格・`Closed` 更新済 / 残存 `High`: `0` 件・`Mid`: `0` 件・`Low`: `0` 件 / 新規指摘: `0` 件）
+- **件数集計（実数確認済）**: 追補第 7 回抽出 `1` 件 / クローズ `1` 件（累計 `R001`〜`R007`・`R-ADD-001`〜`R-ADD-022` 計 `29` 件全件 `Closed`）
+- **再確認検証結果**:
+  - `SWP6` L325〜L331: 拡張 6 ツール（`setup_adapter.py`・`dada_verify.py`・`dada_sync.py`・`dada_impact.py`・`dada_check.py`・`asdoq_lint.py`）が子箇条書き 6 点（1 行 1 ツール）へ分割され、技術要素欠落ゼロ・周辺退行ゼロを確認。
+  - `docs/process/check_report.md`: `DADA-VERIFY: WARN | scope=phase=4 | High=0 / Mid=1 / 要確認=3 | mode=pre-review`（`Mid=1` は既知許容例外 `SWP6:149` のみ、`long_sentence` 解消済み）。
+  - `python -B tools/dada_verify.py --verify-evidence --summary`: `EVIDENCE-VERIFY: OK | files=50 | swp6_matched=47`（exit `0`）。
+  - `Closed` 更新後の `--pre-review` なし最終確認を実施し、`REV101_Test.md` の未解決 `0` 件を確認。

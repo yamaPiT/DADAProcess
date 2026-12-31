@@ -33,6 +33,7 @@ DADAプロセスの進み方は、次の2つを選ぶだけで決まります。
 | **エージェント定義（A）** | [A開発承認ゲート型](#a開発承認ゲート型-エージェント定義を区切りごとに確認しながら作る) | [A開発自律型](#a開発自律型-エージェント定義を一気に完成まで作る) |
 
 - 機能追加・修正なら：[🔄 マイナ改訂（既存成果物への追加・微調整）](#マイナ改訂)
+- 更新・配布なら：[⬆ アップグレード（`dada_upgrade.py`）](#アップグレード) / [📦 成果物切り出し・配布](#成果物切り出し配布)
 - 単体スキルだけなら：[番外編① Office文書](#番外編1-office文書扱いスキルだけを使うd-a-d-a開発工程なし) / [番外編② JP-Humanizer](#番外編2-人間っぽく書き直すスキルjp-humanizerだけを使う) / [番外編③ ASDoQレビュー](#番外編3-asdoqハイブリッド文書レビュースキルasdoq-reviewerだけを使う)
 
 > [!NOTE]
@@ -244,8 +245,65 @@ Phase 1 と Phase 2 は統合ゲートを使わず通常ゲート（個別確認
 ・変更内容：[追加・変更したい機能の概要（変更 REQ 6 件以下・破壊的 IF 変更なし・新規技術選定なし）]
 ・オプション選択：docs/guidelines/revision_guide.md 第 7.4 節の「上流 2 エージェント統合モード（4 安全弁）」を明示選択します。
   1. 一貫作成役 1 体内部で SW105 → --phase 1 → SWP6（1〜4章）→ --phase 2 → SW205 → --phase 3 の順次検証を必ず守ってください。
-  2. 別コンテキストの完全独立横断監査役 1 体（兼任禁止）が、3 文書整合と「設計都合によるテスト甘化がないか」を最大 2 周で反証監査してください。
-  3. 承認ゲート時は「上流 3 文書一括承認」として私の明示承認を得てから Phase 4 へ進み、承認前はコードや仮ファイルを作らないでください。
+  2. 別コンテキストの完全独立横断監査役 1 体（上位推論層・兼任禁止。軽量 `change_packet.md` `--depth 1` 活用）が、3 文書整合と「設計都合によるテスト甘化がないか」を最大 2 周で反証監査してください（`Upstream Author` / `Upstream Auditor` ともに上位推論層、指摘は 3 つの `REV101` へ `R-ADD` 振り分け）。
+  3. 自律型では `autoloop_log.md` に開始 `START` と通過 `PROCEED` の 2 行を記録し、上流完了後に 1 回 `context-reset` してください。承認ゲート時は「上流 3 文書一括承認」として私の明示承認を得てから Phase 4 へ進み、承認前はコードや仮ファイルを作らないでください。
+```
+
+---
+
+<a id="アップグレード"></a>
+## ⬆ 既存案件の DADA プロセスを最新版へ安全にアップグレードする（`dada_upgrade.py` 対応）
+
+**使う場面**: 進行中または完了済みの既存案件リポジトリへ、新版 DADA プロセスを保護対象を壊さず取り込みたいとき（詳細: `docs/guidelines/upgrade_guide.md`）。
+
+### Antigravity 向け（GitHub URL 指定）
+
+```text
+https://github.com/yamaPiT/DADAProcess.git の最新版から、この案件リポジトリへ DADA プロセスを安全にアップグレードしてください。
+
+1. 作業ブランチ上で最新版を一時フォルダ（スクラッチ領域または OS 一時ディレクトリ。完了後削除）へ git clone --depth 1 する。
+2. まず python -B <一時フォルダ>/tools/dada_upgrade.py --from <一時フォルダ> --to . --dry-run を実行し、保護対象拒否・独自追記ガード・stale file を報告する。
+3. 問題なければ --apply --sync-gitignore で非保護ファイルと .gitignore 推奨 10 項目のみ適用する（coding_guidelines.md の独自追記は --force せず差分マージを確認する）。
+4. 一時フォルダ削除後、PYTHONDONTWRITEBYTECODE=1 と python -B を併用して upgrade_guide.md 第 7.1 章（導入先案件向け: 版数確認・setup_adapter.py check・tests/app/・dada_verify.py --phase 4・agent_def_check.py all --skills-only・dada_benchmark.py。TM101 運用時は dada_sync.py tm101 --check も）を実行し、結果を報告してください。
+```
+
+### Antigravity 向け（手元フォルダ指定・オフライン用）
+
+```text
+../DADAProcess_new/ から、この案件リポジトリへ DADA プロセスを安全にアップグレードしてください。
+作業ブランチ上で、まず python -B ../DADAProcess_new/tools/dada_upgrade.py --from ../DADAProcess_new --to . --dry-run の差分を報告し、問題なければ --apply --sync-gitignore で適用してください（独自追記は --force せず確認）。
+適用後、PYTHONDONTWRITEBYTECODE=1 と python -B を併用して upgrade_guide.md 第 7.1 章の検証結果を報告してください。
+```
+
+### 他ツール（Codex / Claude Code / Grok Build / GitHub Copilot）追従用
+
+```text
+docs/guidelines/upgrade_guide.md と docs/guidelines/multi_tool_setup_guide.md 第 7 章に従い、GitHub 最新版へ安全にアップグレードし他ツール設定を追従させてください。
+1. 作業ブランチ上で一時取得し、python -B <一時フォルダ>/tools/dada_upgrade.py --from <一時フォルダ> --to . --dry-run を確認後、--apply --sync-gitignore で安全適用する。
+2. 既存入口ファイルの互換確認と python -B tools/setup_adapter.py check --root . を実行し、入口上書きが必要な場合は --force の前に差分を示して承認を待つ。
+3. PYTHONDONTWRITEBYTECODE=1 と python -B を併用して upgrade_guide.md 第 7.1 章および release_audit.py --root . --scope all --summary を実行し報告してください。
+```
+
+---
+
+<a id="成果物切り出し配布"></a>
+## 📦 開発成果物を切り出して安全に配布・公開する（P1 限定配布 / P2 一般公開・方式 R2）
+
+**使う場面**: 完成したプログラムやエージェント定義から DADA 本体資産を除いて配布 ZIP を作り、安全監査と公開まで進めたいとき（詳細: `docs/guidelines/agent_distribution_guide.md`）。
+
+### 最短 1 文（対話しながら進める）
+
+```text
+docs/guidelines/agent_distribution_guide.md に沿って、この案件の開発成果を公開したいです。最初に必要な確認から案内してください。
+```
+
+### 安全監査・配布 ZIP 切り出し用（構成 Z1 / Z2 共通）
+
+```text
+PYTHONDONTWRITEBYTECODE=1 と python -B を併用し、配布する成果物の安全監査と配布 ZIP 作成を行ってください（構成 Z1 / Z2 共通）。
+1. python -B tools/release_audit.py --root . --scope all --summary で個人情報・秘密情報・追跡済み削除ファイル・未署名スクリプト（.bat / .ps1 / .exe）の混入がないか監査する（違反時は停止）。
+2. SW205 の依存確認後、python -B tools/package_release.py --dry-run で DADA 本体（tools/dada_*.py・.agents/DADA_VERSION・開発用入口ファイル 4 点）・.git・.env.local が除外された同梱一覧を確認する。
+3. 問題なければ --forbid-unsigned-scripts --audit（マニュアル PDF があれば --require-manual、固定名配布時は --fixed-output）で dist/ へ生成し、SHA-256・パス・解凍後構成を報告してください（.gitignore へ追記する際は必ず先頭スラッシュ付きの /dist/ を指定）。
 ```
 
 ---

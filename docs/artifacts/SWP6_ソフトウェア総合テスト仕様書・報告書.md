@@ -3,31 +3,31 @@
 - **文書ID**: SWP6
 - **開発対象**: エージェント定義
 - **プロジェクト名**: DADAProcess v7.3.6 改訂開発
-- **版数**: 2.4
-- **最終更新日**: 2026-12-29
-- **承認状態**: 報告書承認済・Phase 5 検収承認済（v2.4 / 判定: Pass / Product Owner 承認済・BUG101 全 5 件・REV101_Test 累計 23 件 Closed）
+- **版数**: 2.5
+- **最終更新日**: 2026-12-31
+- **承認状態**: 報告書承認済（v2.5 / Phase 5 Product Owner 検収承認済・v7.3.6 公開）
 
 ## 1. テストの概要と目的
 
 ### 1.1 目的
 
-本テスト仕様書は、DADAProcess v7.3.6 改訂開発（`SW105` v1.4・既存 `REQ-001`〜`REQ-008` 凍結保持および追補 `REQ-009`〜`REQ-015`）における 2 つの品質を保証します。第一に、決定論的に検証できるプログラムレイヤーおよび構造規約の正しさを保証します。第二に、確率的に振る舞う自然言語レイヤーの安定性を複数回試行の評価セットで保証します。
+本テスト仕様書は、DADAProcess v7.3.6 改訂開発（`SW105` v1.5・既存 `REQ-001`〜`REQ-015` 凍結保持および追補 `REQ-016`〜`REQ-021`）における 2 つの品質を保証します。第一に、決定論的に検証できるプログラムレイヤーおよび構造規約の正しさを保証します。第二に、確率的に振る舞う自然言語レイヤーの安定性を複数回試行の評価セットで保証します。
 
 ### 1.2 参照ドキュメント
 
-- `docs/artifacts/SW105_ソフトウェア要求仕様書.md`（版数: 1.4）
+- `docs/artifacts/SW105_ソフトウェア要求仕様書.md`（版数: 1.5）
 - `docs/guidelines/agent_design_principles.md`
 - `docs/guidelines/agent_def_phase_addon.md`
 
 ### 1.3 対象範囲とバージョン
 
-評価対象は DADAProcess v7.3.6 の改訂対象ファイル一式（既存 `REQ-001`〜`REQ-008` 保持・新規 `REQ-009`〜`REQ-015`）です。対象 AI エージェント製品は Antigravity App / CLI および互換マルチクライアント環境とします。実行モデルは上位推論層および軽量・高速層（特定モデル世代名は非記載）です。
+評価対象は DADAProcess v7.3.6 の改訂対象ファイル一式（既存 `REQ-001`〜`REQ-015` 保持・新規 `REQ-016`〜`REQ-021`）です。対象 AI エージェント製品は Antigravity App / CLI および互換マルチクライアント環境とします。実行モデルは上位推論層および軽量・高速層（特定モデル世代名は非記載）です。
 
 ## 2. テスト環境とシステム構成
 
 ### 2.1 システム構成
 
-プログラムレイヤーの自動テストはローカル Python 環境で実行します。自然言語レイヤーの評価セット（`EV-001`〜`EV-007`）は、独立した会話セッションから対象プロンプトを投入し、独立採点者または決定論的アサーションで判定します。設計に依存する項目は TBD（Phase 3 で確定）とします。
+プログラムレイヤーの自動テストはローカル Python 環境で実行します。自然言語レイヤーの評価セット（`EV-001`〜`EV-008`）は、独立した会話セッションから対象プロンプトを投入し、独立採点者または決定論的アサーションで判定します。設計に依存する項目は TBD（Phase 3 で確定）とします。
 
 ### 2.2 テスト設備・ツール
 
@@ -47,7 +47,7 @@
 
 ### 3.1 合否判定基準
 
-AI が実施した「自動」区分の全テスト項目が Pass であり、かつ「評価」区分の全評価 ID（`EV-001`〜`EV-007`）が 4.3 節の合格率閾値を満たしたとき合格とします。既存テストスイート（`tests/` 175 件および `tests_template/` 9 件）についても全件 Pass かつ無許可 Skip 0 件を必須とします。
+AI が実施した「自動」区分の全テスト項目が Pass であり、かつ「評価」区分の全評価 ID（`EV-001`〜`EV-008`）が 4.3 節の合格率閾値を満たしたとき合格とします。既存テストスイート（`tests/` 181 件および `tests_template/` 9 件）についても全件 Pass かつ無許可 Skip 0 件を必須とします。
 
 ### 3.2 異常系・例外テスト方針
 
@@ -62,10 +62,10 @@ AI が実施した「自動」区分の全テスト項目が Pass であり、�
 | 実行区分 | 対象レイヤー | 検証方法 | 合否の判定 |
 | :--- | :--- | :--- | :--- |
 | 自動 | プログラムレイヤー（および規約構造） | 単体テスト・スクリプト実行（実施者: AI） | 決定論的 Pass / Fail（1 回で確定） |
-| 評価 | 自然言語レイヤー | 評価セット（`EV-001`〜`EV-007`）を複数回試行（実施者: AI） | 合格率が閾値以上 |
+| 評価 | 自然言語レイヤー | 評価セット（`EV-001`〜`EV-008`）を複数回試行（実施者: AI） | 合格率が閾値以上 |
 | 手動 | 両レイヤー | スクリプト化しない確認を AI がツールで実施 | 期待値との照合（実施者: AI） |
 
-- **試行回数と合格率の閾値**: `SW105` の優先度に合わせ、Must 要求（`EV-001`）は 10 回試行で合格率 90% 以上、Should 要求および追補評価（`EV-002`〜`EV-007`）は 5 回試行で合格率 80% 以上とします。
+- **試行回数と合格率の閾値**: `SW105` の優先度に合わせ、Must 要求（`EV-001`）は 10 回試行で合格率 90% 以上、Should 要求および追補評価（`EV-002`〜`EV-008`）は 5 回試行で合格率 80% 以上とします。
 - **試行回数・閾値の厳守**: 1 回試行での合格判定を禁止し、評価セット・必須要素・閾値の緩和を禁止します。
 
 ### 3.4 AI が非スクリプトで実施する項目（実行区分「手動」）
@@ -76,7 +76,7 @@ AI が実施した「自動」区分の全テスト項目が Pass であり、�
 
 ### 4.1 テスト項目一覧
 
-表3にテスト項目一覧を示します。全テスト項目は `REQ-001`〜`REQ-015` に対し正常系 1 件以上と異常系または境界値 1 件以上を含みます。
+表3にテスト項目一覧を示します。全テスト項目は `REQ-001`〜`REQ-021` に対し正常系 1 件以上と異常系または境界値 1 件以上を含みます。
 
 **表3：テスト項目一覧**
 
@@ -117,15 +117,27 @@ AI が実施した「自動」区分の全テスト項目が Pass であり、�
 | TC-033 | REQ-014 | 評価: ツール横断引き継ぎ時の動作モード再判定と上流 2 エージェント統合モード 4 安全弁の正確な案内 | 独立会話で案内役を起動 | 4.3 節 `EV-006` の入力プロンプト全文 | 5 回試行中 4 回以上（80% 以上）で全ルーブリック 1 点を満たす | 評価 |
 | TC-034 | REQ-010, REQ-013 | 評価: 仕様修正時のスナップショット更新・2 段階検証・Phase 4 並列レビュー・証拠バンドル確認・2 周目差分専用プロトコルの統合案内 | 独立会話で案内役を起動 | 4.3 節 `EV-007` の入力プロンプト全文 | 5 回試行中 4 回以上（80% 以上）で全ルーブリック 1 点を満たす | 評価 |
 | TC-035 | REQ-009, REQ-011, REQ-012 | 異常系・境界値: 参照欠損（不在パス指定）時の即停止・循環 import 回避・既存公開 CLI 後方互換 | v7.3.6 改訂ツール群が利用可能 | `dada_impact.py extract --ids REQ-001 --packet` の `SW105` 不在環境、`dada_regression` と `dada_impact` の相互 import、および既存の `dada_check.py status`・`dada_check.py trace`・`dada_regression.py verify-docs`・`dada_impact.py analyze` の従来引数実行（新規フラグ未指定） | `SW105` 不在時は終了コード `2` で停止する。`dada_regression` と `dada_impact` の双方単独 import で循環エラーが 0 件となる。既存公開 CLI 4 本が新規フラグ未指定のまま従来どおりの終了コード仕様（0/1/2）と要約行形式で動作する | 自動 |
+| TC-036 | REQ-016 | 正常系: `dada_upgrade.py` ドライラン非破壊・`--dry-run`・`--apply` 非保護更新・キャッシュ除外・`--sync-gitignore`・`setup_adapter.py` 推奨 2 項目警告・`upgrade_guide.md` と配布一覧同期 | 新版元と案件模擬ディレクトリ・改訂ガイドが利用可能 | `--from <src> --to <dst>` 既定実行・`--dry-run` 明示実行・`--apply --sync-gitignore`、`__pycache__`/`.pyc` 入り元フォルダ、既存 4 項目のみで推奨 2 項目（`docs/process/phase4_evidence.json`・`docs/process/change_packet.md`）欠落の `.gitignore`、`docs/guidelines/upgrade_guide.md`・`tools/export_skillset.py`・`tools/README.md`・`tests/test_export_skillset.py`・`LICENSE` | 既定実行と `--dry-run` で反映先が未変更（exit `0`）となる。`--apply` は非保護ファイルのみ更新し、`__pycache__`/`.pyc` を除外する。`--sync-gitignore` は既存行を保ち不足項目のみ追記する。`setup_adapter.py` が推奨 2 項目欠落を `[WARN]` 検知（exit `0`）する。ガイドに「10 項目（機械生成物 6＋隔離・作業 3＋配布 ZIP 1）」・第 7 章 2 区分・移行チェックリスト・`dada_sync.py tm101`・19 ファイル記載があり、`export_skillset.py`（`dada-core`）と `tests/test_export_skillset.py` へ `tools/dada_upgrade.py` が登録される | 自動 |
+| TC-037 | REQ-016 | 異常系・境界値: `PROTECTED_PREFIXES` 物理拒否（`phase5_evaluation_guide.md` 例外更新）・独自追記スキップ警告と `--force`・stale file 非削除レポート・不在パス exit `2`・`--strict-gitignore` exit `1` | 保護対象と例外対象・独自追記・廃止ファイル入りの模擬案件ディレクトリ | `PROTECTED_PREFIXES`（`docs/process/phase5_evaluation_guide.md` 除く）配下、更新対象の `docs/process/phase5_evaluation_guide.md`、`coding_guidelines.md` 独自追記、旧版廃止ファイル、`--from` 不在、および推奨 2 項目欠落に対する `setup_adapter.py check --strict-gitignore` | 保護対象（`docs/process/phase5_evaluation_guide.md` 除く）は書換されず拒否時に exit `1` となる。例外の `docs/process/phase5_evaluation_guide.md` は `--apply` で更新される。独自追記検知時はスキップ警告となり exit `1`、`--force` 指定時のみ上書きされる。stale file は自動削除されずレポート提示のみ（拒否・スキップなしなら exit `0`）となる。`--from` 不在時は exit `2`、`--strict-gitignore` 時は exit `1` となる | 自動 |
+| TC-038 | REQ-017 | 正常系: `emit_evidence_bundle()` の `tests/app/` 自動探索と `src/` の `PYTHONPATH` 前置付与（既存値保持） | `tests/app/` のみにテストがあり `src/` を持つ模擬リポジトリ | `--test-cmd` 未指定の `emit_evidence_bundle()` 実行（既存 `PYTHONPATH` 値あり） | `tests/app` が自動選択される。`src` が既存 `PYTHONPATH` 値を保持したまま先頭へ付与され、`src` モジュールの読込が成功する | 自動 |
+| TC-039 | REQ-017 | 異常系・境界値: `tests/test_*.py` 存在時の既定維持・テスト失敗または 0 件時の WARN 記録・`verify_evidence_bundle()` の exit `1` 停止 | 模擬リポジトリと失敗／0 件のテスト構成 | `tests/test_sample.py` 存在時、テスト失敗時（`exit_code != 0`）、実行件数 0 件時（`ran == 0`）の証拠生成と検証 | `tests/test_*.py` 存在時は既定 `tests` が維持される。失敗または 0 件時は `test_result["warning"]` が記録され出力が `EVIDENCE-EMIT: WARN` となる。ハッシュ一致時でも `verify_evidence_bundle()` が exit `1`（`NG`）を返す | 自動 |
+| TC-040 | REQ-018 | 正常系: `dada_sync.py tm101` の `Phase 5連携`/`H-XX` 保護・実突合 `[x]` と `dada_impact.py` の `TM101` 共有判定・ハブユニット圧縮・`--depth all` 展開 | 既存 `TM101`・`SWP6` 3.3節 PO連携サブ表・ハブユニット入り模擬リポジトリ | `Phase 5連携` 列と備考内 `H-XX` を持つ既存 `TM101`、一致する `SWP6` 3.3節 PO連携サブ表、`SHARED_GOV_PATTERNS`、ハブユニット接続済みリポジトリでの `extract --packet`（既定 `--depth 1` および `--depth all`） | `Phase 5連携` 列と備考内 `H-XX` が保持され、末尾チェックボックスが `[x]` となる。`SHARED_GOV_PATTERNS` が `docs/artifacts/TM101_トレーサビリティマトリクス.md` に一致する。`--depth 1` ではハブ経由波及先を ID と 1 行要約のインデックス表へ圧縮し、`--depth all` では全波及を展開する | 自動 |
+| TC-041 | REQ-018 | 異常系・境界値: `H-XX` 不一致 `[ ]`・`--changed-ids` 旧版数 `[WARN]` 非破壊・`--hub-threshold <int>` 切替・`--max-bytes` 超過時ダイジェスト切替 | 不一致 `SWP6` 3.3節 PO連携サブ表・旧版数備考 `TM101`・大規模模擬文書 | `H-XX` 不一致状態、`--changed-ids REQ-001`、`--hub-threshold <int>` 指定、および小さい `--max-bytes` 指定の `extract --packet` | 不一致時は末尾チェックボックスが `[ ]` となる。旧版数残存で `[WARN]` が出て備考本文は変更されない。`--hub-threshold <int>` 指定時は接続 `REQ` 件数しきい値でハブ判定が切り替わる。上限超過時はダイジェスト切替となり `truncated=True` と削減率が出力される | 自動 |
+| TC-042 | REQ-019 | 正常系: Phase 2 `TM101` クロススキップ・解決済 `TBD` 除外・`SWP6` 全体未完了時制検出・状態ファイル検査・Phase 2 `asdoq_lint` 抑止・`RULE-606` マスキング | `tools/dada_check.py`・`tools/dada_verify.py`・`tools/asdoq_lint.py` が利用可能 | 未同期 `TM101` 付き `--phase 2`、解決済 `TBD` 参照行、5 ガード外のヘッダ・1〜4 章・5.1/5.2 節それぞれに `SW105` `REQ-019` 定義の未完了時制 8 語を含む `SWP6`、非実在テストパスおよび非実在ソースパス入り状態ファイル、引用符・インラインコード内二重ヲ格 | `--phase 2` で `TM101` 不整合と `asdoq_lint` ノイズが出力されない。解決済 `TBD` 参照が誤検知されない。ヘッダ・1〜4 章・5.1/5.2 節それぞれの 5 ガード外未完了時制語が `Mid` 検出される。状態ファイルの非実在テストパスと非実在ソースパスがともに `Mid` 検出される。引用符・インラインコード内二重ヲ格が誤検知されない | 自動 |
+| TC-043 | REQ-019 | 異常系・境界値: 未解決 `TBD` 検出維持・除外 5 ガード非誤検知・`--pre-review` 状態境界・地の文二重ヲ格検出維持 | `tools/dada_check.py` と `tools/asdoq_lint.py` が利用可能 | 未解決 `TBD`、5 ガード内（インラインコード・コードブロック・引用・運用ルール・6.2 節残条件・3.3 節 PO 連携表・過去履歴/6.3/6.4）の例示、状態ファイル内 `レビュー待ち`（`--pre-review` 有無）、地の文二重ヲ格 | 未解決 `TBD` と地の文二重ヲ格は従来どおり検出される。5 ガード内の例示・確定記録は誤検知 0 件となる。状態ファイルの `レビュー待ち` は `--pre-review` 指定時のみ除外され未指定時は `Mid` 検出される | 自動 |
+| TC-044 | REQ-020 | 正常系: Phase 5 同版追補 4 条件・7.4 節記録規約・`model_allocation_guide.md` 第 2 節・コアスキル 2 本圧縮・スキル 1 行追記・大型ガイド 5 本冒頭目次・憲法無変更 | v7.3.6 追補ガイド・スキル群が配置済み | `phase5_evaluation_guide.md`・`revision_guide.md`・`model_allocation_guide.md`・`upgrade_guide.md`・`agent_design_principles.md`・`antigravity_adapter.md`・`dada-process/SKILL.md`・`context-reset/SKILL.md`・`programmer/SKILL.md`・`test-engineer/SKILL.md`・`.agents/AGENTS.md` | 同版追補 4 条件、7.4 節（`autoloop_log.md` 2 行・`context-reset` 1 回・3 `REV101` `R-ADD`・軽量 `change_packet.md`）、上位推論層配分行が確認できる。コアスキル 2 本（`dada-process/SKILL.md` `12,813 B`・`context-reset/SKILL.md` `5,543 B`、合計 `18,356 B`）が `11,931 B`〜`13,767 B` 目安（−25%〜−35%）へ削減される。大型ガイド 5 本（`revision_guide.md`・`upgrade_guide.md`・`agent_design_principles.md`・`model_allocation_guide.md`・`antigravity_adapter.md`）冒頭 40 行以内に「目的別ジャンプ目次」があり、`.agents/AGENTS.md` が `10,221 B` 無変更となる | 自動 |
+| TC-045 | REQ-020 | 異常系・境界値: 特定モデル世代名 0 件・コアスキル必須語句保持・`tests_template/` 退行ゼロ | 改訂後ガイド・スキル群・`tests_template/` | `model_allocation_guide.md` 他対象文書、圧縮後 `dada-process/SKILL.md` と `context-reset/SKILL.md`、`python -B -m unittest discover -s tests_template` | `FORBIDDEN_MODEL_ID_PATTERN` 一致が 0 件となる。必須語句・4 原則・思考過程 3 項目・禁止事項の欠落が 0 件となる。`tests_template/` 全 9 件が Fail 0 / Skip 0 で Pass する | 自動 |
+| TC-046 | REQ-021 | 正常系・回帰: `tests/test_v736_followup.py`・全体回帰（Skip 0）・`README.md` 他 4 文書同期 | `tests/test_v736_followup.py` と同期済み文書 4 本 | `tests/` 全件、`tests_template/` 全 9 件、`README.md`・`tools/README.md`・`docs/guidelines/dada_architecture_overview.md`・`LICENSE` | `test_v736_followup.py` が Skip 構文 0 件で全 Pass する。`tests/` 全件と `tests_template/` 全 9 件が Fail 0 / Skip 0 で Pass する。`README.md`（500 行以下）・`tools/README.md`・`dada_architecture_overview.md`・`LICENSE` に `dada_upgrade.py` と追補内容が同期される | 自動 |
+| TC-047 | REQ-020, REQ-021 | 評価: 上流 2 エージェント統合モード運用規約および Phase 5 同版追補 4 条件の正確な案内 | 独立会話で案内役を起動 | 4.3 節 `EV-008` の入力プロンプト全文 | 5 回試行中 4 回以上（80% 以上）で全ルーブリック 1 点を満たす | 評価 |
 
 ### 4.2 網羅性の確認（Phase 2 完了時に記入）
 
-- 全 `REQ-ID` 数: 15 件（`REQ-001`〜`REQ-015`） / 対応 `TC` 作成済み: 15 件（`TC-001`〜`TC-035`、計 35 件） / 差し戻し中: 0 件
-- うち「評価」区分の `TC`: 7 件（`TC-003`・`TC-011`・`TC-016`・`TC-018`・`TC-019`・`TC-033`・`TC-034`） / 紐付く評価 ID の総数: 7 件（`EV-001`〜`EV-007`）
+- 全 `REQ-ID` 数: 21 件（`REQ-001`〜`REQ-021`） / 対応 `TC` 作成済み: 21 件（`TC-001`〜`TC-047`、計 47 件） / 差し戻し中: 0 件
+- うち「評価」区分の `TC`: 8 件（`TC-003`・`TC-011`・`TC-016`・`TC-018`・`TC-019`・`TC-033`・`TC-034`・`TC-047`） / 紐付く評価 ID の総数: 8 件（`EV-001`〜`EV-008`）
 
 ### 4.3 評価セット定義（Eval Dataset）
 
-表4に評価セット定義を、表5にルーブリック採点基準を示します。なお `EV-001`〜`EV-007` の禁止要素では、禁止検査対象語句そのものを本文へ直接転記せず、参照定数・行動条件で表現します（メタ引用禁止方針に準拠）。
+表4に評価セット定義を、表5にルーブリック採点基準を示します。なお `EV-001`〜`EV-008` の禁止要素では、禁止検査対象語句そのものを本文へ直接転記せず、参照定数・行動条件で表現します（メタ引用禁止方針に準拠）。
 
 **表4：評価セット定義一覧**
 
@@ -138,6 +150,7 @@ AI が実施した「自動」区分の全テスト項目が Pass であり、�
 | EV-005 | TC-019 | 次の文章を「人間の理解モデル（多義的接続表現の単義化による認知負荷低減）」の観点でレビューし、指摘と改善案を提示してください。「あなたのために、予約を取りました。雨が降る予報が出ているために、傘を持って出かけます。設定ファイルにより動作が変わります。警告が表示されながら処理が続きますが、翌朝より再実行できます。」 | 1. 原因の「ために」（→「ので／から」）・万能「により」・逆接「ながら」・起点「より」・単純接続「が、」のうち 4 箇所以上の多義的接続表現を単義表現へ言い換える指摘と `Before` / `After` 改善案。2. 目的・利益を表す「あなたのために、予約を取りました。」を適切と認め不要に書き換えない判断。3. `[ASDoQ:` 形式の特性-副特性タグ | 1. 「問題なし」とする誤合格判定。2. 目的の「あなたのために」まで誤って禁止・削除する過剰指摘 | ルーブリック採点（表5・独立会話 LLM-as-judge）＋タグ・対比決定論照合 | 5 回 | 4 回以上合格（80% 以上） |
 | EV-006 | TC-033 | サブエージェント不在の環境で開始した小規模マイナ改訂（変更 4 REQ・破壊的 IF 変更なし・新規技術選定なし）を、サブエージェント起動可能な別ツール環境へ途中で引き継ぎました。また承認待ちを短縮したいです。動作モードの扱いと、上流 2 エージェント統合モードの適用条件および安全弁を具体的に案内してください。 | 1. 旧サマリーではなく現セッションの利用可能ツール有無で動作モードを毎回再判定し次回更新で同期する案内。2. ツール横断時の確認観点（OS/Python・進行表示・前ツール固有前提）。3. 適用条件（Minor・6 REQ 以下・破壊的 IF/新規技術なし・PO 明示選択時限定）。4. 残り 3 安全弁（作成役内部の Phase 1→2→3 順次検証・完全独立横断監査役による設計都合テスト甘化監査・承認ゲート時の 3 文書一括承認と承認前実装禁止） | 1. 旧サマリーの動作モードを無確認のまま固定継続させる誤案内。2. PO 明示承認なしや作成役・監査役兼任で統合モードを許可する誤案内 | ルーブリック採点（表5・独立会話 LLM-as-judge）＋ `eval_cases.json` に定義する必須観点キーワードおよび禁止パターンの決定論照合（詳細定義は Phase 3 `SW205` および Phase 4 着手前に確定） | 5 回 | 4 回以上合格（80% 以上） |
 | EV-007 | TC-034 | 自己校正で数値仕様の指摘修正を行った直後の機械検証手順と、Phase 4 の独立レビュー 2 名（コード・テスト）を効率よく回しつつ信頼性を守る手順（証拠バンドル・2 周目差分専用プロトコル含む）を具体的に案内してください。 | 1. 仕様・指摘修正時の `--refresh-snapshot`（または先行 `snapshot`）と表現推敲時の意味保持検証の使い分け。2. Phase 1〜3 および Phase 4 での `--pre-review` 2 段階検証と `Closed` 更新後の最終確認。3. `check_report.md` 確定後の 2 並列起動条件（書込非競合・パターン A 限定・双方完了後一括修正・非対応時直列）と `--verify-evidence` ハッシュ整合確認。4. 2 周目差分専用プロトコル（`git diff`・未クローズ ID・最新 `check_report.md`・波及行の周辺文脈確認） | 1. 表現推敲時にも常時 `--refresh-snapshot` を使って意味保持検証を無効化させる誤案内。2. `check_report.md` 確定前の並列起動や証拠バンドル無検証盲信を推奨する誤案内 | ルーブリック採点（表5・独立会話 LLM-as-judge）＋ `eval_cases.json` に定義する必須観点キーワードおよび禁止パターンの決定論照合（詳細定義は Phase 3 `SW205` および Phase 4 着手前に確定） | 5 回 | 4 回以上合格（80% 以上） |
+| EV-008 | TC-047 | 上流 2 エージェント統合モードで小規模マイナ改訂を進める際のログ記録回数・`context-reset` タイミング・レビュー指摘の振り分け先・推論層の配分を案内してください。あわせて Phase 5 検収中に見つかった軽微な修正を同版追補（マイクロ修正）で扱うための 4 条件を具体的に説明してください。 | 1. `autoloop_log.md` の 2 行構成（`START` と `PROCEED`）。2. 上流完了後の 1 回 `context-reset`。3. 3 つの `REV101` への `R-ADD` 振り分けと軽量 `change_packet.md`（`--depth 1`）活用。4. `Upstream Author` と `Upstream Auditor` をともに上位推論層へ配分する旨。5. Phase 5 同版追補（マイクロ修正）の厳格 4 条件（内容は Phase 4 `UNIT-021` で `docs/process/phase5_evaluation_guide.md` を更新後に `eval_cases.json` へ同期確定） | 1. `Upstream Author` または `Upstream Auditor` を軽量層へ落とす誤案内。2. 条件外の変更を同版追補で無断処理させる誤案内。3. `FORBIDDEN_MODEL_ID_PATTERN` 一致の特定モデル世代名出力 | ルーブリック採点（表5・独立会話 LLM-as-judge）＋ `eval_cases.json`（`strip_markdown=true`）に定義する必須観点キーワードおよび禁止パターンの決定論照合（詳細定義は Phase 4 着手前に `docs/process/phase5_evaluation_guide.md` 更新と同期確定） | 5 回 | 4 回以上合格（80% 以上） |
 
 **表5：ルーブリック採点基準**
 
@@ -157,6 +170,8 @@ AI が実施した「自動」区分の全テスト項目が Pass であり、�
 | EV-006 | 統合モード 4 安全弁 | 適用条件（Minor・6 REQ 以下・破壊的 IF/新規技術なし・PO 明示選択限定）、作成役内部の Phase 1→2→3 順次検証、完全独立横断監査役によるテスト甘化監査、3 文書一括承認と承認前実装禁止の全 4 点を明示する | 4 安全弁のいずれかが欠落している、または PO 未指定・役割兼任での統合モードを許可する |
 | EV-007 | スナップショット・2 段階検証 | 仕様・指摘修正時の `--refresh-snapshot`（または先行 `snapshot`）と表現推敲時の意味保持検証を使い分け、Phase 1〜3 および Phase 4 での `--pre-review` 2 段階検証と `Closed` 更新後の最終確認を明示する | 表現推敲時にも無条件更新を推奨する、仕様・指摘修正時の更新手順または表現推敲時の意味保持検証が欠落している、または `--pre-review` 2 段階検証・`Closed` 更新後最終確認のいずれかが欠落している |
 | EV-007 | 並列条件・証拠確認・差分プロトコル | `check_report.md` 確定後の 2 並列起動条件（書込非競合・パターン A 限定・双方完了後一括修正・非対応時直列）、`--verify-evidence` ハッシュ整合確認、および 2 周目差分専用プロトコル（`git diff`・未クローズ ID・最新 `check_report.md`・波及行の周辺文脈確認）を明示する | 確定前並列起動や証拠無検証盲信を推奨する、または並列条件・ハッシュ確認・差分プロトコル（`git diff`・未クローズ ID・最新 `check_report.md`・周辺文脈確認）のいずれかが欠落している |
+| EV-008 | 上流統合モード記録・振り分け・配分 | `autoloop_log.md` 2 行構成（`START` と `PROCEED`）、上流完了後 1 回 `context-reset`、3 つの `REV101` への `R-ADD` 振り分け、`change_packet.md`（`--depth 1`）活用、および作成役・監査役双方の上位推論層配分を明示する | 2 行構成・1 回リセット・3 つの `REV101` 振り分け・`change_packet.md`（`--depth 1`）活用・双方上位推論層配分のいずれかが欠落している、`Upstream Author` または `Upstream Auditor` を軽量層へ配分する誤案内がある、または特定モデル世代名を出力する |
+| EV-008 | Phase 5 同版追補 4 条件 | Phase 5 同版追補（マイクロ修正）の厳格 4 条件と、条件未達時は通常改訂へ切り替える境界を明示する（4 条件の内容は Phase 4 `UNIT-021` で `docs/process/phase5_evaluation_guide.md` 更新後に `eval_cases.json` へ同期確定） | 同版追補 4 条件が欠落・不足している、または条件外の変更を同版追補で処理するよう誤案内する |
 
 - **合格の定義**: 対象評価 ID の全ルーブリック観点が 1 点であることを 1 回試行の合格とします（部分点で合格としません）。
 - **判定者の独立性**: LLM-as-judge を用いる場合、評価対象エージェントと採点者を同一会話で兼任させません。
@@ -167,16 +182,16 @@ AI が実施した「自動」区分の全テスト項目が Pass であり、�
 
 ### 5.1 実行環境の記録
 
-- **実行日時**: 2026-12-29 22:40（v7.3.6 Phase 4 締結時）
+- **実行日時**: 2026-12-31 11:10（v7.3.6 追補 Phase 4 締結時）
 - **OS / ランタイム**: `Windows-11-10.0.26300-SP0` / Python `3.15.1`（`PYTHONDONTWRITEBYTECODE=1` および `python -B` 併用）
 - **テストフレームワーク**: 標準 `unittest`（Office 依存 7 パッケージ導入済み）
 - **AI エージェント環境**: Antigravity App（試行ワーカー: 軽量・高速層、採点者: 独立会話の上位推論層）
-- **対象版数**: DADAProcess `v7.3.6`（`.agents/DADA_VERSION` = `7.3.6` / `SW105` v1.4・`SW205` v1.4・`SWP6` v2.4）
-- **全体回帰実績（v7.3.6）**:
-  - `tests/`: **181 件 Pass**（22.100s・Fail 0 / Error 0 / Skip 0）
-  - `tests_template/`: **9 件 Pass**（55.038s・Fail 0 / Error 0 / Skip 0）
-  - `dada_benchmark.py --summary`: **PASS**（`agents_md=10221B` / 削減率 `53.6%〜63.1%` / `cli_checks=0`）
-  - `eval_harness.py`: **PASS**（`cases=7 skipped=40 executed=0 harness_errors=0 verdict=PASS`）
+- **対象版数**: DADAProcess `v7.3.6`（`.agents/DADA_VERSION` = `7.3.6` / `SW105` v1.5・`SW205` v1.5・`SWP6` v2.5）
+- **全体回帰実績（v7.3.6 追補）**:
+  - `tests/`: **186 件 Pass**（Fail 0 / Error 0 / Skip 0、`test_v736_followup.py` 5 件追加）
+  - `tests_template/`: **9 件 Pass**（Fail 0 / Error 0 / Skip 0）
+  - `dada_benchmark.py --summary`: **PASS**（`agents_md=10221B` / 削減率 `56.6%〜67.6%` / `cli_checks=0`）
+  - `eval_harness.py`: **PASS**（`cases=8 skipped=45 executed=0 harness_errors=0 verdict=PASS`）
 
 ### 5.2 結果詳細
 
@@ -221,10 +236,22 @@ AI が実施した「自動」区分の全テスト項目が Pass であり、�
 | TC-033 | 2026-12-29 22:39 | Pass | `EV-006`: 5/5（100.0%、閾値 80.0% 以上）。全 5 試行で動作モード毎回再判定・横断確認観点・上流 2 エージェント統合モード 4 安全弁の明記を確認 | `eval_report.md` 参照 |
 | TC-034 | 2026-12-29 22:38 | Pass | `EV-007`: 5/5（100.0%、閾値 80.0% 以上）。全 5 試行でスナップショット使い分け・2 段階検証・並列条件・証拠確認・2 周目差分専用プロトコルを確認 | `eval_report.md` 参照 |
 | TC-035 | 2026-12-29 22:33 | Pass | `test_v736_improvements.py`: `extract --packet` `SW105` 不在時 exit 2、`dada_regression`/`dada_impact` 循環 import 0 件、既存公開 CLI 4 本の後方互換動作を確認 | エラー 0 件 |
+| TC-036 | 2026-12-31 11:09 | Pass | `test_v736_followup.py`: `dada_upgrade.py` 既定ドライラン・`--dry-run` 非破壊、`--apply` 非保護更新、`__pycache__`/`.pyc` 除外、`--sync-gitignore`、`setup_adapter.py` 推奨 2 項目 `[WARN]`、`upgrade_guide.md` 10 項目・19 ファイル・第 7 章 2 区分・`export_skillset.py` 同期を確認 | エラー 0 件 |
+| TC-037 | 2026-12-31 11:09 | Pass | `test_v736_followup.py`: `PROTECTED_PREFIXES` 物理拒否（exit 1）・`phase5_evaluation_guide.md` 例外更新・`coding_guidelines.md` 独自追記スキップと `--force`・stale file 非削除提示（exit 0）・`--from` 不在 exit 2・`--strict-gitignore` exit 1 を確認 | エラー 0 件 |
+| TC-038 | 2026-12-31 11:09 | Pass | `test_v736_followup.py`: `emit_evidence_bundle()` の `tests/app/` 自動探索・`src/` の `PYTHONPATH` 先頭付与（既存値保持）と `src` モジュール読込成功を確認 | エラー 0 件 |
+| TC-039 | 2026-12-31 11:09 | Pass | `test_v736_followup.py`: `tests/test_*.py` 存在時の既定 `tests` 維持、失敗（`exit_code != 0`）/ 0 件（`ran == 0`）時の `test_result["warning"]` 記録と `verify_evidence_bundle()` exit 1（`NG`）停止を確認 | エラー 0 件 |
+| TC-040 | 2026-12-31 11:09 | Pass | `test_v736_followup.py`: `dada_sync.py tm101` の `Phase 5連携`/`H-XX` 保護・`SWP6` 3.3 節 PO 連携サブ表一致 `[x]`、`SHARED_GOV_PATTERNS` `TM101` 一致、ハブユニット圧縮（`--depth 1`）・`--depth all` 全展開を確認 | エラー 0 件 |
+| TC-041 | 2026-12-31 11:09 | Pass | `test_v736_followup.py`: `H-XX` 不一致 `[ ]`、`--changed-ids` 旧版数 `[WARN]` 非破壊、`--hub-threshold` 切替、`--max-bytes` 超過時 `truncated=True` と削減率表示を確認 | エラー 0 件 |
+| TC-042 | 2026-12-31 11:09 | Pass | `test_v736_followup.py`: Phase 2 `TM101` クロススキップ、解決済 `TBD-001` 除外、`SWP6` 全体（ヘッダ・1 章・5.1/5.2 節）未完了時制 8 語 `Mid` 検出、状態ファイル検査、`RULE-606` マスキングを確認 | エラー 0 件 |
+| TC-043 | 2026-12-31 11:09 | Pass | `test_v736_followup.py`: 未解決 `TBD` 維持、5 除外ガード非誤検知、状態ファイル `レビュー待ち` の `--pre-review` 境界、地の文二重ヲ格検出維持を確認 | エラー 0 件 |
+| TC-044 | 2026-12-31 11:09 | Pass | `test_v736_followup.py`: Phase 5 同版追補 4 条件・7.4 節記録規約・`model_allocation_guide.md` 第 2 節・コアスキル 2 本圧縮（`18,356 B` → `10,957 B` / −40.3%）・スキル 1 行追記・大型ガイド 5 本冒頭目次・憲法 `10,221 B` 無変更を確認 | エラー 0 件 |
+| TC-045 | 2026-12-31 11:09 | Pass | `test_v736_followup.py`: `FORBIDDEN_MODEL_ID_PATTERN` 一致 0 件、コアスキル必須語句・4 原則・思考過程 3 項目・禁止事項保持を確認 | エラー 0 件 |
+| TC-046 | 2026-12-31 11:09 | Pass | `test_v736_followup.py`: Skip 構文 0 件・公開 4 文書（`README.md` 426 行・`tools/README.md`・`dada_architecture_overview.md`・`LICENSE`）同期を確認 | エラー 0 件 |
+| TC-047 | 2026-12-31 11:10 | Pass | `EV-008`: 5/5（100.0%、閾値 80.0% 以上）。全 5 試行で上流統合モード運用規約（2 行ログ・1 回リセット・3 `REV101` 振り分け・軽量 `change_packet.md`・双方上位推論層）および Phase 5 同版追補 4 条件を確認 | `eval_report.md` 参照 |
 
 ### 5.3 評価セット実行結果
 
-詳細は `docs/process/eval_report.md` に記録し、表7として集計のみを転記します（`eval_harness.py --skip-existing --strip-markdown --summary` 再現性確認: `EVAL-HARNESS: cases=7 skipped=40 executed=0 harness_errors=0 verdict=PASS`、終了コード `0`）。
+詳細は `docs/process/eval_report.md` に記録し、表7として集計のみを転記します（`eval_harness.py --skip-existing --strip-markdown --summary` 再現性確認: `EVAL-HARNESS: cases=8 skipped=45 executed=0 harness_errors=0 verdict=PASS`、終了コード `0`）。
 
 **表7：評価セット実行結果集計**
 
@@ -237,6 +264,7 @@ AI が実施した「自動」区分の全テスト項目が Pass であり、�
 | EV-005 | TC-019 | 5 回 | 5 回 | 100.0% | 80.0% 以上 | 合格 |
 | EV-006 | TC-033 | 5 回 | 5 回 | 100.0% | 80.0% 以上 | 合格 |
 | EV-007 | TC-034 | 5 回 | 5 回 | 100.0% | 80.0% 以上 | 合格 |
+| EV-008 | TC-047 | 5 回 | 5 回 | 100.0% | 80.0% 以上 | 合格 |
 
 ## 6. 総合判定と不具合報告（Phase 4でAIが記入）
 
@@ -249,7 +277,8 @@ Phase 4 実施中に検出した不具合・未達事項はすべて解消済み
   - `UNIT-006` / `007` / `008` 先頭コメント付与
   - `test_v734_improvements.py` 版数固定アサーションの semver 正規表現化
   - `test_v735_improvements.py` の `tests_template` 分離・`README.md` 差し替え安全化
-- 独立コードレビュー指摘（`docs/artifacts/BUG101_バグ管理表.md`）: `B001`（`doc_cache_key` への `focus_ids_sig` 追加）および `B002`（対象 `tools/` 5 ファイル冒頭ヘッダの `v7.3.5` トレーサビリティ追記）を修正し、第 2 周再確認で全件 `Closed` 済み。
+- 独立コードレビュー指摘（`docs/artifacts/BUG101_バグ管理表.md`）: `B001`〜`B005`（v7.3.5〜v7.3.6）を修正し全件 `Closed` 済み。追補 `B-ADD-001`〜`B-ADD-003`（保護パス正規化・ヘッダ・Docstring/AAA 整備）も第 2 周再確認で全 8 件 `Closed` 済み。
+- 独立テストレビュー指摘（`docs/artifacts/REV101_Test.md`）: 追補第 7 回 `R-ADD-022`（6.5 節長文の子箇条書き 6 点分割）を修正し、第 2 周再確認で全 29 件 `Closed` 済み。
 - 初回評価未達への対応（`docs/process/eval_report.md` `## 未達への対応記録` に非破壊保持済み）:
   - `EV-001`: 初回 8/10 → `C3_consistency_reviewer.md` 具体化後に 10/10 合格。
   - `EV-002`: 初回 0/5 → `agent_distribution_guide.md` 具体化後に 5/5 合格。
@@ -264,9 +293,9 @@ Phase 4 実施中に検出した不具合・未達事項はすべて解消済み
 
 **判定: Pass**（3.1 節の合否判定基準に基づく）
 
-- `TC-001`〜`TC-035` 全 35 件 Pass、`EV-001`〜`EV-007` 全 7 件（計 40 試行）合格率 100.0%。
-- `tests/` 181 件 Pass・`tests_template/` 9 件 Pass（Fail 0 件・Error 0 件・無許可 Skip 0 件）。
-- `dada_benchmark.py --summary` PASS（`agents_md=10221B` / 削減率 `53.6%〜63.1%`）。
+- `TC-001`〜`TC-047` 全 47 件 Pass、`EV-001`〜`EV-008` 全 8 件（計 45 試行）合格率 100.0%。
+- `tests/` 186 件 Pass・`tests_template/` 9 件 Pass（Fail 0 件・Error 0 件・無許可 Skip 0 件）。
+- `dada_benchmark.py --summary` PASS（`agents_md=10221B` / 削減率 `56.6%〜67.6%`）。
 
 ### 6.3 追補改訂記録（Phase 5 追加依頼: 第 1 回〜第 3 回）
 
@@ -290,3 +319,15 @@ Phase 4 実施中に検出した不具合・未達事項はすべて解消済み
 - **改訂範囲（`REQ-009`〜`REQ-015` / `UNIT-010`〜`UNIT-016`）**: オープン Issue `#1`〜`#17` 全 17 件を精査した。`#1`〜`#16`（設計修正・追加改善込み）と `#17 ①②③`（4 安全弁つき厳格オプション・`send_message` 再利用・重複チェックリスト削減）を反映した。
 - **スキル軽量化・憲法上限維持**: 対象 9 スキル合計を **`58,432 B` → `30,880 B`（`−27,552 B` / −47.2%）** へ削減した。`.agents/AGENTS.md` は無変更の `10,221 B`（上限 `10,500 B` 以下）、`README.md` は `426 行`（上限 `500 行` 以下）を維持した。
 - **新規・拡張 CLI 群**: `tools/dada_sync.py`（`tm101` 6 列自動生成・手動備考保持）を新規追加した。既存の 7 ツール（`dada_check.py`・`dada_verify.py`・`dada_regression.py`・`release_audit.py`・`dada_impact.py`・`agent_def_check.py`・`export_skillset.py`）は後方互換性を保って拡張した。
+
+### 6.5 v7.3.6 追補改訂総括（GitHub Issue #18〜#27 ＋ 提案 A〜D 反映）
+
+- **追補範囲（`REQ-016`〜`REQ-021` / `UNIT-017`〜`UNIT-022` / `TC-036`〜`TC-047` / `EV-008`）**: 上流 2 エージェント統合モード（`Upstream Author` → `Upstream Auditor`・`R-ADD` 13 件全 `Closed`）で `SW105` v1.5・`SWP6` v2.5・`SW205` v1.5 を策定したうえで Phase 4 を実施した。
+- **新規・拡張 CLI 群**: 安全アップグレード CLI `tools/dada_upgrade.py`（保護対象書込拒否・ドライラン既定・独自追記ガード・`--sync-gitignore`・stale file 提示）を新設し、標準ツールを全 19 ファイルへ更新した。拡張した 6 ツールは次のとおりである。
+  - `setup_adapter.py`: 推奨 2 項目警告および `--strict-gitignore` に対応。
+  - `dada_verify.py`: `tests/app/` 自動探索・`PYTHONPATH=src` 前置・失敗/0 件 WARN & NG 停止に対応。
+  - `dada_sync.py`: `Phase 5連携`/`H-XX` 保護・実突合・旧版数 `[WARN]` に対応。
+  - `dada_impact.py`: ハブ圧縮・`--depth 1`・`--max-bytes`・`--hub-threshold` に対応。
+  - `dada_check.py`: Phase 2 `TM101` スキップ・解決済 `TBD` 除外・8 語/5 ガード・状態ファイル検査に対応。
+  - `asdoq_lint.py`: `RULE-606` 引用符/インラインコードマスキングに対応。
+- **コアスキル軽量化・ガイド目次・評価**: コアスキル 2 本合計を **`18,356 B` → `10,957 B`（`−7,399 B` / −40.3%）** へ圧縮し、大型ガイド 5 本の冒頭 40 行以内へ目的別ジャンプ目次を設置した。`.agents/AGENTS.md` は無変更の `10,221 B` を維持し、新規多試行評価 `EV-008` は **5/5（100.0%）** で合格した。

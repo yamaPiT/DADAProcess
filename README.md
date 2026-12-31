@@ -1,4 +1,4 @@
-<!-- UNIT-014 (既存: UNIT-006) / REQ-001, REQ-002, REQ-006, REQ-008, REQ-009 | v7.3.2: UNIT-009 (REQ-008) | v7.3.5: UNIT-009 (REQ-008) | v7.3.6: UNIT-016 (REQ-015) -->
+<!-- UNIT-014 (既存: UNIT-006) / REQ-001, REQ-002, REQ-006, REQ-008, REQ-009 | v7.3.2: UNIT-009 (REQ-008) | v7.3.5: UNIT-009 (REQ-008) | v7.3.6: UNIT-016 (REQ-015), UNIT-022 (REQ-021) -->
 # DADA Process：開発文書を中心に置いたAI駆動開発プロセステンプレート
 
 ![GitHub release (latest by date)](https://img.shields.io/github/v/release/yamaPiT/DADAProcess?label=最新バージョン)
@@ -6,7 +6,7 @@
 
 **「AI に実装は任せても、何を作るかと最終的な良し悪しは人間が握る」**
 
-本リポジトリは **Google Antigravity App** を主対象に、**DADA（Document-and-Agent-Driven Agile）プロセス** を提供する開発テンプレートです（現行版数: **v7.3.6**）。Codex / Claude Code / Grok Build（旧 Cursor） / GitHub Copilot でも利用できます。
+本リポジトリは **Google Antigravity App** を主対象に、**DADA（Document-and-Agent-Driven Agile）プロセス** を提供する開発テンプレートです。Codex / Claude Code / Grok Build（旧 Cursor） / GitHub Copilot でも利用できます。
 
 ---
 
@@ -107,7 +107,7 @@ DADAプロセスで開発を開始してください。最初に、要求の壁�
 
 GitHub 上の DADA プロセスに新版が公開されたときに、すでに進行中・完了済みの自分のプロジェクトへ新版を取り込む**別手順**です（新規開発の Step 1〜5 とは独立しています）。お使いの AI 開発ツールによって手順が異なるため、以下に該当する方を選んで進めてください。
 
-- **Antigravity をお使いの場合**: 入口ファイル（道案内ファイル）の追従は不要です。[`docs/guidelines/upgrade_guide.md`](docs/guidelines/upgrade_guide.md) 第 1 章のチャット指示例に沿って、案件の保護対象を守りながら DADA 本体を取り込んでください。
+- **Antigravity をお使いの場合**: [`docs/guidelines/upgrade_guide.md`](docs/guidelines/upgrade_guide.md) 第 1 章のチャット指示例を使って取り込んでください（`tools/dada_upgrade.py` が案件資産を保護しつつ DADA 本体と `.gitignore` を安全に更新します）。
 - **Antigravity 以外の AI 開発ツール（Codex / Claude Code / Grok Build / GitHub Copilot）をお使いの場合**: DADA 本体の更新に加えて、リポジトリ直下の入口ファイル（`AGENTS.md` / `CLAUDE.md` 等）の点検・追従が必要です。本体更新から追従・検証までをまとめた **[7.2 DADAプロセスがGitHubでバージョンアップした場合の、他のAI開発ツールでの追従](#72-dadaプロセスがgithubでバージョンアップした場合の他のai開発ツールでの追従)** のチャット例文を使ってください。
 
 ---
@@ -290,9 +290,9 @@ flowchart TD
 2. **文書目次・Office 書式・社内用語の会社標準化**: 企業テンプレートや自社辞書を差し込むだけで、Python 本体を編集せずに社内標準へ合わせられます。
 3. **意味・数値を保った日本語推敲（`JP-Humanizer`）**: 推敲前後のスナップショット比較により、数値・ID・条件・否定極性を変えずに不自然な AI 文体・長大段落・多義的接続表現を整えます。
 4. **人間の理解モデルと ASDoQ 6 大品質特性の三層ロード**: 認知心理学・国語学・マニュアル理論（ISO/IEC/IEEE 26514 / DITA・IEC/IEEE 82079-1 一般原則）を組み込んだ執筆・反証レビューと図表規則を三層で使い分け、分かりやすさとトークン消費を両立します。
-5. **3 層ハイブリッド検証と差分キャッシュ・フェーズ認識（v7.3.6）**: 決定論的解析・文書単位部分キャッシュ・変更範囲フォーカスで疑義箇所だけを絞り込み、`gemini-decision-2`（既定 `auto`）で誤検知を除いたうえで、メイン LLM が真の違反候補に集中します。`--phase` による未到達フェーズ誤検知抑止、403 短期 TTL キャッシュ（`--no-cache` 透過）、`--refresh-snapshot`、`--forbid-terms` にも対応します。
-6. **モデル役割配分と並列レビュー・軽量化・Antigravity アダプター分離（v7.3.6）**: ツール非依存のコア資産を守りつつ、定型実装は軽量層・設計監査は上位層へ配分し、精度差が出る処理は決定論ツールへ責務分離します。Phase 4 独立レビュー 2 名並列・証拠バンドル（`--emit-evidence` / `--verify-evidence`）・2 周目 `send_message` 再利用・対象 9 スキル軽量化（`58,432 B → 30,880 B` / −47.2%）も標準化しています（[`model_allocation_guide.md`](docs/guidelines/model_allocation_guide.md) / [`antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md)）。
-7. **マイナ改訂の最適化・多層デグレード防止・リリース前監査（v7.3.6）**: 変更規模を 4 分岐で判定し、凍結範囲・欠番再利用・テスト減退・意図しない削除ファイル混入を機械的に阻止します（サンプル実測で経過時間 49.8% 削減）。`dada_sync.py` による `TM101` 自動生成、`change_packet.md` 抽出、小規模マイナ改訂向け上流 2 エージェント統合モード（4 安全弁オプション）、導入先 `tests/app/` 分離規約にも対応します。
+5. **3 層ハイブリッド検証と差分キャッシュ・フェーズ認識**: 決定論的解析・文書単位部分キャッシュ・変更範囲フォーカスで疑義箇所だけを絞り込み、`gemini-decision-2`（既定 `auto`）で誤検知を除いたうえで、メイン LLM が真の違反候補に集中します。`--phase` による未到達フェーズ誤検知抑止、403 短期 TTL キャッシュ（`--no-cache` 透過）、`--refresh-snapshot`、`--forbid-terms` にも対応します。
+6. **モデル役割配分と並列レビュー・軽量化・Antigravity アダプター分離**: ツール非依存のコア資産を守りつつ、定型実装は軽量層・設計監査は上位層へ配分し、精度差が出る処理は決定論ツールへ責務分離します。Phase 4 独立レビュー 2 名並列・証拠バンドル（`--emit-evidence` / `--verify-evidence`）・2 周目 `send_message` 再利用・軽量なスキル設計も標準化しています（[`model_allocation_guide.md`](docs/guidelines/model_allocation_guide.md) / [`antigravity_adapter.md`](docs/guidelines/antigravity_adapter.md)）。
+7. **マイナ改訂の最適化・多層デグレード防止・安全アップグレード**: 変更規模を 4 分岐で判定し、凍結範囲・欠番再利用・テスト減退・意図しない削除ファイル混入を機械的に阻止します（サンプル実測で経過時間 49.8% 削減）。`dada_upgrade.py` による非破壊アップグレード（保護対象書込拒否・ドライラン既定）、`dada_sync.py` による `TM101` 自動生成と `Phase 5連携`/`H-XX` 保護、`change_packet.md` のハブユニット圧縮（`--depth 1`）、上流 2 エージェント統合モード、導入先 `tests/app/` 分離規約にも対応します。
 
 ---
 
@@ -346,7 +346,7 @@ docs/guidelines/multi_tool_setup_guide.md を読み、既存の .agents/・docs/
 
 ### 7.2 DADAプロセスがGitHubでバージョンアップした場合の、他のAI開発ツールでの追従
 
-本節は **Codex / Claude Code / Grok Build / GitHub Copilot** 向けのバージョンアップ手順です。Antigravity をお使いの場合は入口ファイルが不要なため、[2. 使い方の補足](#補足dada-プロセス自身のバージョンアップ必要時のみ全ai開発ツール共通の案内) から `upgrade_guide.md` 第 1 章の手順のみで完了します。
+本節は **Codex / Claude Code / Grok Build / GitHub Copilot** 向けのバージョンアップ手順です。Antigravity をお使いの場合は [2. 使い方の補足](#補足dada-プロセス自身のバージョンアップ必要時のみ全ai開発ツール共通の案内)（`upgrade_guide.md` 第 1 章）の手順で進めてください。
 
 Antigravity 以外の AI開発ツールは DADA 本体の `.agents/AGENTS.md` を直接読めないため、リポジトリ直下の「道案内ファイル（入口ファイル）」経由で DADA を動かしています。DADA 本体が更新された際は、本体の取り込みとあわせて道案内ファイルが古いままにならないよう点検・同期します。
 
@@ -356,17 +356,17 @@ Antigravity 以外の AI開発ツールは DADA 本体の `.agents/AGENTS.md` �
 docs/guidelines/upgrade_guide.md を読み、GitHub（https://github.com/yamaPiT/DADAProcess.git）の最新版へ
 この案件の DADA プロセスを安全に更新し、他ツール設定の追従と検証まで実施してください。
 
-1. 作業ブランチ上で最新版を一時取得し、案件のコードや文書（保護対象）を変えずに DADA 本体だけを更新する。
-2. 第 8 章に従い、既存入口ファイルの互換確認と python tools/setup_adapter.py check --root . を実行する。
-3. 入口ファイルの更新が必要な場合は、--force を使う前に差分を提示して人間の承認を待つ。
-4. PYTHONDONTWRITEBYTECODE=1 と python -B を併用して版数確認・検証コマンド 4 本と python -B tools/release_audit.py --root . --scope all --summary を実行し、結果を報告してください。
+1. 作業ブランチ上で最新版を一時取得し、まず新版側の python -B <一時取得先>/tools/dada_upgrade.py --from <一時取得先> --to . --dry-run で非破壊ドライラン差分を確認する（保護対象拒否・独自追記ガード・stale file を報告）。
+2. 問題なければ --apply --sync-gitignore で DADA 本体と .gitignore 推奨 10 項目のみ安全適用する（coding_guidelines.md 等の独自追記は --force せず差分マージを確認する）。
+3. 第 8 章に従い、既存入口ファイルの互換確認と python -B tools/setup_adapter.py check --root .（入口の上書きが必要な場合は --force を使う前に差分を提示して承認待ち）を行う。
+4. PYTHONDONTWRITEBYTECODE=1 と python -B を併用して upgrade_guide.md 第 7.1 章（導入先案件向け: 版数確認・tests/app/・--skills-only 等）および python -B tools/release_audit.py --root . --scope all --summary を実行し、結果を報告してください。
 ```
 
 ---
 
 ## 8. 開発成果の配布
 
-DADA で開発した成果物（従来型プログラム、エージェント定義）は、開発リポジトリを今後の改訂用に手元へ残したまま、**成果物だけを切り出して配布**します。配布時には、配布形態に応じた配布用ページの開設や、成果物のインストールマニュアルの作成、機密・個人情報混入の安全監査なども必要です。それらを、AI 開発ツールのチャット欄へ次の 1 文を送るだけで、AI と対話しながら進めることができます。
+DADA で開発した成果物（従来型プログラム、エージェント定義）は、開発リポジトリを今後の改訂用に手元へ残したまま、**成果物だけを切り出して配布**します（`package_release.py` が DADA 本体・`tools/dada_*.py`・`.agents/DADA_VERSION`・開発用入口ファイルを自動除外し、`release_audit.py` が安全監査を実行）。配布時には配布用ページの開設・インストールマニュアル作成・個人情報混入監査も必要になりますが、チャット欄へ次の 1 文を送るだけで対話しながら進められます。
 
 ```text
 docs/guidelines/agent_distribution_guide.md に沿って、この案件の開発成果を公開したいです。最初に必要な確認から案内してください。
@@ -388,7 +388,7 @@ docs/guidelines/agent_distribution_guide.md に沿って、この案件の開発
 | [`docs/examples/`](docs/examples/README.md) | プロンプト見本 | [`prompts_usage.md`](docs/examples/prompts_usage.md) |
 | [`docs/process/`](docs/process/README.md) | 状態・計測・キャッシュ | `last_phase_summary.md`, `impl_progress.md`, `eval_report.md`, `docs/process/.verify_cache.json`, `phase4_evidence.json`, `change_packet.md` |
 | [`docs/artifacts/`](docs/artifacts/) | 開発成果物・帳票 | `SW105` / `SWP6` / `SW205` / `REV101_*` / `BUG101` / `TM101` |
-| [`tools/`](tools/README.md) | 決定論的ツール群 | 検証・評価・安全監査・他ツール設定・配布自動化ツール一式（`dada_verify.py`, `dada_sync.py`, `eval_harness.py`, `release_audit.py`, `setup_adapter.py` ほか） |
+| [`tools/`](tools/README.md) | 決定論的ツール群 | 検証・評価・安全監査・他ツール設定・安全更新・配布自動化ツール一式（`dada_verify.py`, `dada_upgrade.py`, `dada_sync.py`, `eval_harness.py`, `release_audit.py`, `setup_adapter.py` ほか全 19 ファイル） |
 | [`tests/`](tests/) | 案件共通自動テスト | ルート `README.md` 置換後も衝突せず完走する回帰テスト（`unittest`・導入先案件のテストは `tests/app/` 分離推奨） |
 | [`tests_template/`](tests_template/) | 本体保守テスト | 本テンプレートの `README.md`・ガイド・配布テンプレートを検証（案件配布対象外） |
 | [`.env.example`](.env.example) | 環境変数ひな形 | `.env.local` コピー元（Git 除外対象） |
@@ -421,6 +421,6 @@ DADA プロセス（ワークスペースルール・スキル定義・ガイド
   - 逆瀬川（`@gyakuse`）『[生成AI以前と以後でエンジニアの文章はどう変わったのか](https://nyosegawa.com/posts/qiita-writing-before-after-ai/)』
   - 情報処理推進機構（IPA）『[ESPR Ver.2.0：組込みソフトウェア向け開発プロセスガイド](https://www.ipa.go.jp/archive/publish/secbooks20071119.html)』
   - Anthropic『[Building Effective Agents](https://www.anthropic.com/research/building-effective-agents)』 / IEEE Std 29148-2018
-  - 認知心理学（先行オーガナイザー・認知負荷理論）・国語学（情報構造・修飾語順・多義的接続表現の単義化）・ISO/IEC/IEEE 26514 / OASIS DITA / IEC/IEEE 82079-1（JIS Z 82079-1） / ミニマリズム理論（v7.3.5 執筆・レビュー基準として参照）。v7.3.6 では GitHub Issue `#1`〜`#17`（検証フェーズ認識・`R-ADD` 集計・403 短期 TTL キャッシュ・`dada_sync.py`・証拠バンドル・上流 2 エージェント統合モード等）を反映しました。
+  - 認知心理学（先行オーガナイザー・認知負荷理論）・国語学（情報構造・修飾語順・多義的接続表現の単義化）・ISO/IEC/IEEE 26514 / OASIS DITA / IEC/IEEE 82079-1（JIS Z 82079-1） / ミニマリズム理論（執筆・レビュー基準として参照）。
 - **外部パッケージ／API**: `tools/*.py`・`tests/*.py`・`tests_template/*.py` は Python 3.8 以降の標準ライブラリのみで基本動作します。任意導入する `janome` や Office ライブラリ、API（`gemini-decision-2`, `gemini-decision-1`, `context7`）には各提供元の規約が適用されます。
 - **リポジトリ名変更のお知らせ**: 本リポジトリは **`AntigravityTemplate`** から **`DADAProcess`** へ名称変更しました（`https://github.com/yamaPiT/DADAProcess`）。既存クローンは `git remote set-url origin https://github.com/yamaPiT/DADAProcess.git` で更新できます。

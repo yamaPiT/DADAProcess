@@ -14,7 +14,7 @@
     --input / --file 共通化、--target ファイル誤指定案内、docs/process/.verify_cache.json 統合キャッシュ、
     および docs/process/check_report.md 出力を行う。
 対応機能ID（トレーサビリティ）：
-    UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003 (REQ-003), UNIT-005 (REQ-006), UNIT-008 / v7.3.2: UNIT-006 (REQ-006) / v7.3.3: UNIT-002 (REQ-003, REQ-004, REQ-005) / v7.3.4: UNIT-003 (REQ-002, REQ-003, REQ-004) / v7.3.5: UNIT-002 (REQ-003) / v7.3.6: UNIT-010 (REQ-009), UNIT-011 (REQ-010), UNIT-014 (REQ-013)
+    UNIT-004 (REQ-001, REQ-002) / 互換: UNIT-002, UNIT-003 (REQ-003), UNIT-005 (REQ-006), UNIT-008 / v7.3.2: UNIT-006 (REQ-006) / v7.3.3: UNIT-002 (REQ-003, REQ-004, REQ-005) / v7.3.4: UNIT-003 (REQ-002, REQ-003, REQ-004) / v7.3.5: UNIT-002 (REQ-003) / v7.3.6: UNIT-010 (REQ-009), UNIT-011 (REQ-010), UNIT-014 (REQ-013), UNIT-018 (REQ-017), UNIT-020 (REQ-019)
 """
 
 from __future__ import annotations
@@ -431,7 +431,7 @@ def _collect_scope_files(
         for p in art_dir.glob("*.md"):
             if p.name.startswith(("SW105", "SWP6", "SW205", "REV101", "BUG101")):
                 tracked.add(p.resolve())
-            elif p.name.startswith("TM101") and phase in ("2", "3", "4", "all") and dada_check.is_filled_tm101(p):
+            elif p.name.startswith("TM101") and phase in ("3", "4", "all") and dada_check.is_filled_tm101(p):
                 tracked.add(p.resolve())
 
     # --changed-ids auto のキャッシュキー整合のため last_phase_summary.md を常時追跡する
@@ -672,8 +672,8 @@ def _resolve_asdoq_targets(
         if doc_id in docs:
             chosen_prof = profile if profile != "general" else default_prof
             targets.append((docs[doc_id].path, chosen_prof))
-    # 記入済みの TM101 が実在する場合のみ phase 2/3/4/all の検査対象へ自動包含 (IMP-008 / v7.3.4 UNIT-003)
-    if phase in ("2", "3", "4", "all"):
+    # 記入済みの TM101 が実在する場合のみ phase 3/4/all の検査対象へ自動包含（--phase 2 は未同期ノイズ抑止 / v7.3.6 UNIT-020）
+    if phase in ("3", "4", "all"):
         tm_path = dada_check.find_artifact(root, "TM101")
         if tm_path is not None and dada_check.is_filled_tm101(tm_path):
             targets.append((tm_path, "general"))
@@ -1804,16 +1804,26 @@ def _reconcile_swp6_results(root: Path) -> Dict[str, Any]:
     }
 
 
+def _detect_default_test_cmd(root: Path) -> str:
+    """テスト構成（tests/ 直下 vs tests/app/ 分離）に応じた既定テストコマンドを選択する（v7.3.6 UNIT-018）。"""
+    tests_dir = root / "tests"
+    app_dir = tests_dir / "app"
+    has_root_tests = tests_dir.is_dir() and any(tests_dir.glob("test_*.py"))
+    if not has_root_tests and app_dir.is_dir():
+        return "python -B -m unittest discover -s tests/app"
+    return "python -B -m unittest discover -s tests"
+
+
 def emit_evidence_bundle(
     root: Path,
     test_cmd: Optional[str] = None,
     verify_result: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """docs/process/phase4_evidence.json（証拠バンドル）を生成・保存する（v7.3.6 UNIT-014）。"""
+    """docs/process/phase4_evidence.json（証拠バンドル）を生成・保存する（v7.3.6 UNIT-014, UNIT-018）。"""
     import shlex
     import subprocess
 
-    cmd_str = test_cmd or "python -B -m unittest discover -s tests"
+    cmd_str = test_cmd or _detect_default_test_cmd(root)
     test_result: Dict[str, Any] = {
         "ran": 0,
         "failures": 0,
@@ -1824,9 +1834,17 @@ def emit_evidence_bundle(
     }
     t0 = time.perf_counter()
     try:
-        tokens = shlex.split(cmd_str, posix=False)
+        tokens = [
+            t[1:-1] if len(t) >= 2 and t[0] == '"' and t[-1] == '"' else t
+            for t in shlex.split(cmd_str, posix=False)
+        ]
         child_env = dict(os.environ)
         child_env["PYTHONDONTWRITEBYTECODE"] = "1"
+        src_dir = root / "src"
+        if src_dir.is_dir():
+            existing_pp = child_env.get("PYTHONPATH", "")
+            src_str = str(src_dir.resolve())
+            child_env["PYTHONPATH"] = f"{src_str}{os.pathsep}{existing_pp}" if existing_pp else src_str
         proc = subprocess.run(
             tokens,
             cwd=str(root),
@@ -1851,10 +1869,15 @@ def emit_evidence_bundle(
         test_result["errors"] = int(m_err.group(1)) if m_err else 0
         test_result["skipped"] = int(m_skip.group(1)) if m_skip else 0
         test_result["exit_code"] = int(proc.returncode)
+        if test_result["exit_code"] != 0:
+            test_result["warning"] = f"test command exited with {test_result['exit_code']}"
+        elif test_result["ran"] == 0:
+            test_result["warning"] = "no tests discovered (ran=0)"
     except Exception as exc:
         test_result["exit_code"] = 2
         test_result["errors"] = 1
         test_result["error_detail"] = str(exc)[:200]
+        test_result["warning"] = f"test execution error: {str(exc)[:120]}"
 
     file_hashes = _collect_evidence_hashes(root)
     counts = (verify_result or {}).get("counts", {})
@@ -1908,6 +1931,13 @@ def verify_evidence_bundle(root: Path) -> Tuple[int, str]:
         return 1, f"EVIDENCE-VERIFY: NG | hash_mismatch={len(mismatched_files)} | sample={','.join(mismatched_files[:5])}"
     if not swp6_rec.get("ok"):
         return 1, f"EVIDENCE-VERIFY: NG | swp6_reconcile=NG | mismatched={swp6_rec.get('mismatched')} | missing={len(swp6_rec.get('missing', []))}"
+    tr = data.get("test_result")
+    if isinstance(tr, dict):
+        tr_exit = int(tr.get("exit_code", 0))
+        tr_ran = int(tr.get("ran", 0))
+        if tr_exit != 0 or tr_ran == 0:
+            reason = f"test_exit={tr_exit}" if tr_exit != 0 else "ran=0"
+            return 1, f"EVIDENCE-VERIFY: NG | test_result={reason}"
     return 0, f"EVIDENCE-VERIFY: OK | files={len(data['file_hashes'])} | swp6_matched={swp6_rec.get('matched')}"
 
 
@@ -2012,14 +2042,23 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"[ERROR] 検証実行エラー: {exc}", file=sys.stderr)
         return 2
 
-    # 4.5 --emit-evidence 指定時は証拠バンドル JSON を出力する（v7.3.6 UNIT-014）
+    # 4.5 --emit-evidence 指定時は証拠バンドル JSON を出力する（v7.3.6 UNIT-014, UNIT-018）
     if args.emit_evidence:
         ev_payload = emit_evidence_bundle(root, test_cmd=args.test_cmd, verify_result=result)
+        ev_tr = ev_payload["test_result"]
+        ev_ok = (
+            int(ev_tr.get("exit_code", 0)) == 0
+            and int(ev_tr.get("ran", 0)) > 0
+            and bool(ev_payload["swp6_reconcile"]["ok"])
+        )
+        ev_label = "OK" if ev_ok else "WARN"
+        warn_suffix = f" | warning={ev_tr['warning']}" if ev_tr.get("warning") else ""
         ev_line = (
-            f"EVIDENCE-EMIT: OK | path={EVIDENCE_BUNDLE_REL.as_posix()} | "
+            f"EVIDENCE-EMIT: {ev_label} | path={EVIDENCE_BUNDLE_REL.as_posix()} | "
             f"files={len(ev_payload['file_hashes'])} | "
-            f"test_exit={ev_payload['test_result']['exit_code']} | "
-            f"swp6_ok={ev_payload['swp6_reconcile']['ok']}"
+            f"ran={ev_tr.get('ran', 0)} | "
+            f"test_exit={ev_tr['exit_code']} | "
+            f"swp6_ok={ev_payload['swp6_reconcile']['ok']}{warn_suffix}"
         )
         print(ev_line)
 
